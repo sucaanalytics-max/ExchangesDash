@@ -623,6 +623,19 @@ function monthExpiryCounts(label, segKey)   { return sourcesExpiryCounts(src => 
 function fyExpiryCounts(fyStr, segKey)      { return sourcesExpiryCounts(src => src.daily_all.filter(r => r.fy === fyStr), segKey); }
 function tailExpiryCounts(from, to, segKey) { return sourcesExpiryCounts(src => src.daily_all.slice(from, to), segKey); }
 
+// Average daily value of segment segKey over each exchange's trailing rows
+// `from`..`to` (slice indices), summed over the view's exchanges (as the
+// enriched files' weekly windows are combined); null when no exchange has rows.
+// Used for windows the enriched files don't carry ("Last 10 Days").
+function tailAvg(from, to, segKey) {
+  const f = getRevFieldObj(segKey).dField;
+  const avgs = segSources(segKey).map(src => {
+    const rows = src.daily_all.slice(from, to);
+    return rows.length ? rows.reduce((a, r) => a + (+r[f] || 0), 0) / rows.length : null;
+  }).filter(v => v != null);
+  return avgs.length ? avgs.reduce((a, v) => a + v, 0) : null;
+}
+
 // The 125 trading days ending at a month's last trading day (as getM6mAvg)
 function m6ExpiryCounts(monthLabel, segKey) {
   return sourcesExpiryCounts(src => {
@@ -979,6 +992,7 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
 
   // Fee-basis / modelled flags of the trailing windows behind each figure
   const fl5 = tailFlags(-5, undefined, segKey), flp5 = tailFlags(-10, -5, segKey);
+  const fl10 = tailFlags(-10, undefined, segKey);
   const fl20 = tailFlags(-20, undefined, segKey), fl45 = tailFlags(-45, undefined, segKey);
   const flDow = mergeFlags(dayFull.map(d => weekdayFlags(d, 1, segKey)));
   const chgOrNA = (val, ...flags) => anyModelled(...flags) ? CMP_MODELLED_SPAN : wireChg(val);
@@ -1004,6 +1018,7 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
   const wRows = [
     `<tr class="xl-r-cur"><td>${lastFiveLabel(l5Title)}${lastFiveChip(l5List, l5Title)}</td><td>${xlValPlain(wl5.value, 2)}${flagTags(fl5)}</td><td>${chgOrNA(wl5.wow, fl5, flp5)}</td><td>${chgOrNA(wl5.wo10w, fl45)}</td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-5, undefined, segKey)))}</tr>`,
     `<tr><td>Prev 5 Days</td><td>${xlValPlain(wp5.value, 2)}${flagTags(flp5)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10, -5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, -5, segKey)))}</tr>`,
+    `<tr><td>Last 10 Days</td><td>${xlValPlain(tailAvg(-10, undefined, segKey), 2)}${flagTags(fl10)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, undefined, segKey)))}</tr>`,
     `<tr><td>Last 20 Days</td><td>${xlValPlain(w20.value, 2)}${flagTags(fl20)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-20)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-20, undefined, segKey)))}</tr>`,
     `<tr><td>Last 45 Days</td><td>${xlValPlain(w50.value, 2)}${flagTags(fl45)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-45)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-45, undefined, segKey)))}</tr>`,
     `<tr><td>Mon–Fri Avg (Latest)</td><td>${xlValPlain(dowLatestAvg, 2)}${flagTags(flDow)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioLatestWeekdays()))}${expTd('', showExp && expiryCountHTML(latestWeekdaysExpiryCounts(segKey)))}</tr>`,
@@ -1249,7 +1264,9 @@ function rsPhoneSummary(ex, raw, enr, segKey) {
     w20 = d20.length ? Math.round(d20.reduce((a, r) => a + (r[rf.dField] || 0), 0) / d20.length * 10000) / 10000 : 0;
   }
   const tail = (from, to) => rowsFlags(daily.slice(from, to), segKey);
-  const f5 = tail(-5), fp5 = tail(-10, -5), f20 = tail(-20), f45 = tail(-45);
+  const f5 = tail(-5), fp5 = tail(-10, -5), f10 = tail(-10), f20 = tail(-20), f45 = tail(-45);
+  const d10 = daily.slice(-10);
+  const w10 = d10.length ? d10.reduce((a, r) => a + (+r[rf.dField] || 0), 0) / d10.length : null;
   const dow = seg.day_of_week || {};
   const wdFlags = (d, n) => rowsFlags(daily.filter(r => r.day === d).slice(-n), segKey);
   const monFriAvg = WEEKDAYS.reduce((a, d) => a + ((dow[d] || {}).latest || 0), 0) / WEEKDAYS.length;
@@ -1259,6 +1276,7 @@ function rsPhoneSummary(ex, raw, enr, segKey) {
     { label: 'Last 5 Days', value: l5.value, flags: f5, cur: true, l5: true,
       chg: naWow ? null : l5.wow, na: naWow, chg2: na45 ? null : l5.wo10w, na2: na45 },
     { label: 'Prev 5 Days', value: p5.value, flags: fp5 },
+    { label: 'Last 10 Days', value: w10, flags: f10 },
     { label: 'Last 20 Days', value: w20, flags: f20 },
     { label: 'Last 45 Days', value: w45.value, flags: f45 },
     { label: 'Mon–Fri Avg (Latest)', value: monFriAvg, flags: mergeFlags(WEEKDAYS.map(d => wdFlags(d, 1))) },
