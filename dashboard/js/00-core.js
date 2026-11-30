@@ -656,11 +656,11 @@ const EXCHANGE_TABS = {
   bse: [
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
-    { id: 'intraday',   label: 'Live Predictor',       icon: 'temporal' },
+    { id: 'intraday',   label: 'Live Predictor',       icon: 'live' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
-    { id: 'participants', label: 'Participants',        icon: 'share' },
+    { id: 'participants', label: 'Participants',        icon: 'users' },
   ],
   mcx: [
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },

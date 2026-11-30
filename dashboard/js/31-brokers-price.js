@@ -1,4 +1,4 @@
-// dashboard/js/31-brokers-price.js — Brokers → Price vs ADR: each broker's share
+// dashboard/js/31-brokers-price.js — Brokers → Regression (price vs ADR): each broker's share
 // price against a moving average (DMA) of its published daily ADR.
 // - Price ÷ ADR-DMA over the chosen period, with its mean and ±1σ / ±2σ bands.
 // - The regression of price on ADR-DMA by ExchangesDash's own method
@@ -160,7 +160,7 @@ async function buildBrokersPrice() {
     Today's ADR-DMA${dma} is ${rxCr(last.rev_ma, 2)}${last.in_fit ? '' : ' and includes projected ADR'}.</p>` : '';
   const partialNote = res.partial ? rxAlert(`<strong>${periodName} is partly covered.</strong> ${escHtml(basisLabel)} ADR starts on ${escHtml(fmtLongDate(adr.start))}, so prices paired with its ${dma}-day average start on ${escHtml(fmtLongDate(res.partial.from))}: ${fmtNum(res.partial.months, 1)} of ${BRK_PRICE_PERIODS.find(p => p[0] === st.period)[2]} months. Every figure below is over that span.`, 'info') : '';
   el.innerHTML = `<div class="brk-wrap">${brkRunBar({ legend: false })}<div class="rx">${controls}${partialNote}
-    <section class="rx-kpis" aria-label="Price vs ADR">
+    <section class="rx-kpis" aria-label="Regression">
       ${rxKpi('Close', rxRupee(last.price, 2), escHtml(fmtLongDate(last.date)))}
       ${rxKpi(`ADR-DMA${dma}`, rxCr(last.rev_ma, 2), `${escHtml(basisLabel)} · to the session before`)}
       ${rxKpi('Price ÷ ADR-DMA', fmtNum(ratioNow, 1), rs ? `mean ${fmtNum(rs.mean, 1)} · ${z == null ? '' : `${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}σ`} over ${periodLabel}` : 'no in-fit days')}

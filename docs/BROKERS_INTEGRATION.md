@@ -46,6 +46,12 @@ registerBrokerView({
 });
 ```
 
+Tab names, order and icons follow the Exchanges sidebar where a tab does the same job, so the
+modes read alike: Revenue Summary (`summary`), Daily Revenue (`daily`), PAT Predictor (`pat`, in the
+Revenue Predictor's slot), Regression (`price`), Valuation Model (`val`), then the broker-only F&O vs
+Exchanges (`fo`) and Calibration (`calib`). Keep that when adding or renaming a tab; tab ids stay as
+they are.
+
 The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the rest:
 - It creates one `<section class="tab-content">` per tab, `brokerSection(id, tab)` returns it, and
   the view needs no markup in `index.html`.
@@ -73,7 +79,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026; P/E;
   discount rates), `patRecompute` in
   `33-brokers-pat.js` re-runs the engine's PAT recompute (a port of its `src/engine/pat_kit.py`)
-  from the kit rows the engine publishes in `sb_pat_lines`, and the Valuation tab re-weights its ADR
+  from the kit rows the engine publishes in `sb_pat_lines`, and the Valuation Model tab re-weights its ADR
   method with it; at the defaults it must reproduce the published lines (checked on load), and
   `tests/test_broker_pat.py` runs it on the engine's vectors (`tests/fixtures/pat_vectors_*.json`). The Valuation
   tab's three method weights are inputs as well: the net value and upside are re-weighted on the page with the reader's

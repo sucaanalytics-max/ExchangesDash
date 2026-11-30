@@ -10,7 +10,7 @@
 // P&L. The engine publishes the inputs' defaults and the constants behind them (`inputs`
 // rows, k_* / in_*); when the reader edits an input, patRecompute() re-runs the engine's
 // recompute (the contract's algorithm, src/engine/pat_kit.py there) in the browser. Edits
-// are kept in memory only (BRK_PAT_LIVE, which the Valuation tab reads), never saved.
+// are kept in memory only (BRK_PAT_LIVE, which the Valuation Model tab reads), never saved.
 
 // Section headers in the P&L tables, before the first line of each block
 const BRK_PAT_SECTIONS = {
@@ -328,7 +328,7 @@ function brkPatPredictor(el, pat, summary, kit) {
   rows.forEach(r => { pubRow[`${r.period_key}|${r.line}|${r.scenario}`] = r; });
   const D = kit.defaults;
   const bad = brkPatCheck(kit, rows), locked = bad.length > 0;
-  // the reader's inputs: kept in memory for this broker's run (the Valuation tab reads them too)
+  // the reader's inputs: kept in memory for this broker's run (the Valuation Model tab reads them too)
   let live = BRK_PAT_LIVE[broker];
   if (!live || live.run !== runId || locked) live = null;
   const copy = x => ({ g: x.g, gm: x.gm ?? x.g, pe: [...x.pe], disc: x.disc, today: x.today });
@@ -441,7 +441,7 @@ function brkPatPredictor(el, pat, summary, kit) {
 
   const checkNote = locked ? rxAlert(`<strong>The inputs are switched off: recomputing at the published defaults does not give the published figures.</strong> ${bad.slice(0, 4).map(x => `${escHtml(x.key.replace(/\|$/, '').replace(/\|/g, ' · '))}: published ${fmtNum(x.published, 4)}, recomputed ${fmtNum(x.recomputed, 4)}`).join('; ')}${bad.length > 4 ? `; and ${bad.length - 4} more` : ''}. The figures below are the engine's as published.`) : '';
   el.innerHTML = `<div class="brk-wrap">${summary.run ? brkRunBar({ legend: false, tags: 'fp' }) : ''}<div class="rx brk-pat">
-    ${rxAlert(`<strong>PAT model, as the engine published it</strong> (${brkPatRunNote(pat, summary)}). ${kit.proj.length ? `${escHtml(kit.fy1q.filter(q => !kit.proj.includes(q)).join(' and ') || 'No quarter')} ${kit.fy1q.length - kit.proj.length === 1 ? 'is' : 'are'} ${name}'s filed results; the rest is projected from the engine's ADR. ` : ''}${locked ? '' : 'Change the broking or MTF QoQ growth, a P/E or a discount rate and the page recomputes the build-up, the predictor, both P&Ls and the Valuation tab\'s ADR method with the engine\'s own rules. Your edits stay on this page and are not saved.'}`, 'info')}
+    ${rxAlert(`<strong>PAT model, as the engine published it</strong> (${brkPatRunNote(pat, summary)}). ${kit.proj.length ? `${escHtml(kit.fy1q.filter(q => !kit.proj.includes(q)).join(' and ') || 'No quarter')} ${kit.fy1q.length - kit.proj.length === 1 ? 'is' : 'are'} ${name}'s filed results; the rest is projected from the engine's ADR. ` : ''}${locked ? '' : 'Change the broking or MTF QoQ growth, a P/E or a discount rate and the page recomputes the build-up, the predictor, both P&Ls and the Valuation Model tab\'s ADR method with the engine\'s own rules. Your edits stay on this page and are not saved.'}`, 'info')}
     ${checkNote}
     ${buildup}
     ${predictor}
@@ -519,9 +519,9 @@ function brkPatPredictor(el, pat, summary, kit) {
     });
     root.querySelector('[data-pat-reset]').disabled = locked || !edited;
     root.querySelector('[data-pat-state]').textContent = locked ? 'Inputs switched off.'
-      : edited ? `Showing your inputs (${growthText(st)}); recalculated lines are tinted. The Valuation tab's ADR method uses them too.`
+      : edited ? `Showing your inputs (${growthText(st)}); recalculated lines are tinted. The Valuation Model tab's ADR method uses them too.`
         : 'Showing the published figures.';
-    // the Valuation tab's ADR method reads this
+    // the Valuation Model tab's ADR method reads this
     if (edited) BRK_PAT_LIVE[broker] = { run: runId, inp: { ...st, pe: [...st.pe] }, edited: true,
       targets: Object.fromEntries(BRK_PAT_SCENARIOS.map(([s]) => [s, re[`${fy2}|target_today|${s}`]])),
       desc: inputsText(st) };

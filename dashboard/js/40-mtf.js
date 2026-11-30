@@ -225,7 +225,7 @@ function mtfPeriodRows(points, gran) {
 }
 
 // The Summary tab's tables for a view's points (oldest first, as mtfSeries gives
-// them), laid out like the exchanges' Revenue Summary and the brokers' Summary.
+// them), laid out like the exchanges' Revenue Summary and the brokers' Revenue Summary.
 // Every figure is the average book over the reporting days it covers (the book
 // is a balance: averaged, never summed). A window is { value, first, last, days }.
 //   fy  every FY, newest first; yoy = vs the FY before
@@ -608,7 +608,7 @@ function mtfDateTick(labels, byDay) {
   };
 }
 
-// ── Summary tab: the workbook-style tables (Revenue Summary / brokers' Summary layout)
+// ── Summary tab: the workbook-style tables (Revenue Summary / brokers' Revenue Summary layout)
 // ₹ Cr cell (#,##0.00, as the workbooks show it); its title says which days it averages
 function mtfXlVal(w) {
   if (!w) return '<span class="xl-num">—</span>';

@@ -6,7 +6,7 @@
 // in 00-core.js; docs/BROKERS_INTEGRATION.md), registered at the end of this file.
 
 // The broker views: pill id, sb_brokers.broker_id, label, whether it has a PAT
-// Predictor tab (with a Valuation tab), and whether it has a Valuation tab without one
+// Predictor tab (with a Valuation Model tab), and whether it has a Valuation Model tab without one
 // (Motilal Oswal: only the consolidated P/B bands, AB 19 Nov 2026)
 const BRK_VIEWS = [
   { view: 'angel', broker: 'ANGELONE', label: 'Angel One', pat: true },
@@ -52,7 +52,7 @@ const BRK_TAG_TITLES = {
   estimate: () => 'Estimate: includes days after the last reported period, projected from exchange data',
 };
 
-// Daily ADR chart segments (Consolidated = F&O + Cash + Commodities + MTF). A broker
+// Daily Revenue chart segments (Consolidated = F&O + Cash + Commodities + MTF). A broker
 // publishes one of the MTF segments: gross revenue, or net interest income (MOSL).
 const BRK_DAILY_SEGMENTS = [
   { key: 'fo', label: 'F&O' }, { key: 'cash', label: 'Cash' },
@@ -65,7 +65,7 @@ let BRK = { mode: 'live', brokers: null, summary: null, daily: null, calib: null
 
 // The PAT Predictor's inputs as the reader edited them, per broker id: { run, inp, edited, targets
 // { bear, base, bull } (FY 2028 target price today), desc }. Set by js/33-brokers-pat.js while an input
-// differs from the published default, read by the Valuation tab's ADR method (js/34). Memory only.
+// differs from the published default, read by the Valuation Model tab's ADR method (js/34). Memory only.
 const BRK_PAT_LIVE = {};
 
 // Never add query parameters beyond these: /api/* is cached at Vercel's edge
@@ -427,8 +427,8 @@ function brkMonthTicks(dates, max) {
   return scale => { scale.ticks = scale.ticks.filter(t => keep.has(t.value)); };
 }
 
-// The A / E legend describes the tags on the Summary, Daily ADR and Calibration
-// tabs; tabs without those tags (Price vs ADR, F&O vs Exchanges, PAT) pass legend: false.
+// The A / E legend describes the tags on the Revenue Summary, Daily Revenue and Calibration
+// tabs; tabs without those tags (Regression, F&O vs Exchanges, PAT) pass legend: false.
 // `tags` puts the show / hide toggle for the marks in the bar: 'ae' with the legend, 'fp' on the PAT tab.
 function brkRunBar({ legend = true, tags = legend ? 'ae' : null } = {}) {
   const run = BRK.summary.run;
@@ -459,7 +459,7 @@ document.addEventListener('change', e => {
   buildBrokersSummary();
 });
 
-// ── Daily ADR ────────────────────────────────────────────────────────────────
+// ── Daily Revenue ────────────────────────────────────────────────────────────
 async function buildBrokersDaily() {
   const el = brkSection('daily'), summary = BRK.summary;
   if (!summary.run) { el.innerHTML = `<div class="brk-wrap">${brkRunBar()}${brkNoRunHTML()}</div>`; return; }
@@ -564,19 +564,23 @@ async function buildBrokersCalibration() {
 }
 
 // ── Registration: one view per broker in the Brokers pill ─────────────────────
+// Tab names, order and icons follow the Exchanges sidebar (EXCHANGE_TABS in
+// 00-core.js) where a tab does the same job: Revenue Summary, a predictor,
+// Regression (price on the revenue DMA, computeShareModel), Valuation Model; the
+// broker-only tabs follow. Tab ids are unchanged (section ids, brkBuild dispatch).
 BRK_VIEWS.forEach(def => registerBrokerView({
   id: def.view,
   label: def.label,
   tabs: [
-    { id: 'summary', label: 'ADR Summary', icon: 'revenue' },
-    { id: 'daily', label: 'Daily ADR', icon: 'prediction' },
-    { id: 'calib', label: 'Calibration', icon: 'advanced' },
-    { id: 'price', label: 'Price vs ADR', icon: 'share' },
-    { id: 'fo', label: 'F&O vs Exchanges', icon: 'temporal' },
+    { id: 'summary', label: 'Revenue Summary', icon: 'revenue' },
+    { id: 'daily', label: 'Daily Revenue', icon: 'calendar' },
     ...(def.pat ? [{ id: 'pat', label: 'PAT Predictor', icon: 'prediction' }] : []),
-    ...(def.pat || def.val ? [{ id: 'val', label: 'Valuation', icon: 'revenue' }] : []),
+    { id: 'price', label: 'Regression', icon: 'share' },
+    ...(def.pat || def.val ? [{ id: 'val', label: 'Valuation Model', icon: 'advanced' }] : []),
+    { id: 'fo', label: 'F&O vs Exchanges', icon: 'versus' },
+    { id: 'calib', label: 'Calibration', icon: 'inputs' },
   ],
-  titles: { summary: `${def.label}: ADR Summary`, daily: `${def.label}: Daily ADR`, calib: `${def.label}: Calibration`, price: `${def.label}: Share price vs ADR`, fo: `${def.label}: F&O vs exchange revenue`, pat: `${def.label}: PAT Predictor`, val: `${def.label}: Valuation` },
+  titles: { summary: `${def.label}: Revenue Summary (ADR)`, daily: `${def.label}: Daily Revenue`, calib: `${def.label}: Calibration`, price: `${def.label}: Regression — share price vs ADR`, fo: `${def.label}: F&O vs exchange revenue`, pat: `${def.label}: PAT Predictor`, val: `${def.label}: Valuation Model` },
   load: owns => brkLoad(def, BRK.mode, owns),
   build: brkBuild,
   onShow: brkShow,

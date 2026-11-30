@@ -1,4 +1,4 @@
-// dashboard/js/34-brokers-valuation.js — Brokers → Valuation (Angel One, Groww; Motilal Oswal's P/B): the
+// dashboard/js/34-brokers-valuation.js — Brokers → Valuation Model (Angel One, Groww; Motilal Oswal's P/B): the
 // valuation the brokers-dashboard engine publishes after each ADR run
 // (src/engine/valuation.py there; table sb_valuation_lines, read through
 // /api/brokers?view=valuation). Three methods, triangulated by weight:
