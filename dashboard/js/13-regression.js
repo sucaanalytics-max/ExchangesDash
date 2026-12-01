@@ -239,11 +239,6 @@ function shareRangeStart(ser, range, regStart) {
   return d.toISOString().slice(0, 10);
 }
 
-function filterShareSeries(ser, range, regStart) {
-  const cutoff = shareRangeStart(ser, range, regStart);
-  return ser.filter(r => r.date >= cutoff);
-}
-
 // ========================
 // REGRESSION TAB — share price vs the revenue moving average, one builder
 // for NSE, BSE and MCX. The answer (price vs fair value, and the price ÷ MA
@@ -383,7 +378,9 @@ function shareHeroHTML(ex, s, d, fit, w, lag) {
   main += `<div class="rx-mono">${eq}</div>
     <p class="rx-foot" style="margin-top:3px">n ${fmtNum(d.n, 0)} sessions · fitted over ${fitSpan} · revenue lagged ${lagTxt} · R² ${d.reg.r_squared.toFixed(2)}, r ${d.reg.pearson_r.toFixed(2)} (in-sample) · ${priceWhen}</p>`;
   if (fit.key !== 'fit') {
-    main += `<p class="rx-foot" style="margin-top:3px">${rxChip(fit.clamped ? `Fit from ${rxDate(regStart)}, the regression start` : `Re-fitted on the last ${fit.label}`, 'data')}
+    const chip = fit.clamped ? `Fit from ${rxDate(regStart)}, the regression start`
+      : fit.key === 'from' ? `Re-fitted from ${rxDate(fit.from)}` : `Re-fitted on the last ${fit.label}`;
+    main += `<p class="rx-foot" style="margin-top:3px">${rxChip(chip, 'data')}
       Every figure on this tab is fitted on the range picked below. The published fair value used elsewhere (banner, Valuation tab, share file) stays the full-window fit from ${rxDate(regStart)}.</p>`;
   }
 
@@ -409,7 +406,7 @@ function shareHeroHTML(ex, s, d, fit, w, lag) {
   const how = rxHow('How this model works', `<ul>
     <li>Each close is paired with the ${w}-session average of daily transaction revenue up to the previous session${lag ? `, shifted back a further ${lag} sessions` : ''}. The average runs over every revenue day, so missing quotes do not shorten it.</li>
     <li>The fit is ordinary least squares over the sessions from ${rxDate(fit.from)}${ex === 'mcx' ? '; modelled MCX revenue (before 2 Sep 2024) is left out' : ''}. R² and r describe that same window (in-sample), as do the price ÷ MA mean and σ.</li>
-    <li>The Range buttons re-fit on their span, but never before ${rxDate(regStart)}, where the published fit starts; the fair value shown on other tabs is always that full-window fit.</li>
+    <li>The Range buttons re-fit on their span, and a "fit from" date re-fits on the sessions from that date (the MA still runs over every revenue day before it), but never before ${rxDate(regStart)}, where the published fit starts; the fair value shown on other tabs is always that full-window fit.</li>
     <li>Slope significance uses Newey-West standard errors (bandwidth 1.3·√n), which allow for the autocorrelation Durbin-Watson measures.</li>
     <li>Holdout: the model is refitted on the first 80 % of the window and scored on the last 20 % against “price unchanged”.</li>
     <li>A fair value is shown only with ≥ ${SHARE_GATE.minN} sessions, a positive slope with t ≥ ${SHARE_GATE.minT}, and a revenue MA that moved ≥ ${Math.round(SHARE_GATE.minSpread * 100)} %.</li>
@@ -431,16 +428,23 @@ function buildShareAnalysis(ex) {
 
   const name = SHARE_EXCHANGE_NAMES[ex];
   const regStart = s.regression_start;
-  const state = { dma: SHARE_MA_WINDOWS.includes(s.ma_window) ? s.ma_window : 45, lag: 0, range: 'fit' };
+  // range 'from': the "fit from" date in state.from (ISO) instead of a Range button
+  const state = { dma: SHARE_MA_WINDOWS.includes(s.ma_window) ? s.ma_window : 45, lag: 0, range: 'fit', from: null };
   // The Range re-fits the model: 'fit' is the published window (no fitStart,
   // so the figures match the share file); a fixed span starts where its chart
-  // does, held at regression_start.
+  // does, held at regression_start; a "fit from" date fits and charts from that
+  // date, also held at regression_start. chartFrom: the charts' first date.
   const fitScope = () => {
+    if (state.range === 'from') {
+      const from = shareFitFrom(regStart, state.from);
+      return { key: 'from', fitStart: state.from, from, chartFrom: from, clamped: state.from < regStart, label: `from ${rxDate(state.from)}` };
+    }
     const start = shareRangeStart(s.series || [], state.range, regStart);
     const fitStart = state.range === 'fit' ? undefined : start;
-    return { key: state.range, fitStart, from: shareFitFrom(regStart, fitStart), clamped: fitStart !== undefined && start < regStart,
+    return { key: state.range, fitStart, from: shareFitFrom(regStart, fitStart), chartFrom: start, clamped: fitStart !== undefined && start < regStart,
       label: { '1m': 'month', '3m': '3 months', '6m': '6 months', '1y': 'year', '2y': '2 years' }[state.range] || state.range };
   };
+  const ser = s.series || [];
   const cache = {};
   const model = (w, lag) => {
     const { fitStart } = fitScope();
@@ -457,7 +461,8 @@ function buildShareAnalysis(ex) {
     <div class="rx-bar" role="toolbar" aria-label="Model and chart controls">
       <div class="rx-grp"><span class="rx-lbl">MA window</span>${rxSeg('dma', SHARE_MA_WINDOWS.map(w => [w, w + ' D']), state.dma, 'Revenue moving-average window')}</div>
       <div class="rx-grp"><span class="rx-lbl">Extra lag</span>${rxSeg('lag', SHARE_LAGS.map(l => [l, l ? l + ' D' : 'None']), state.lag, 'Extra revenue lag')}</div>
-      <div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('range', shareRanges(s.series || [], regStart), state.range, 'Fit and chart range')}</div>
+      <div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('range', shareRanges(ser, regStart), state.range, 'Fit and chart range')}
+        <label class="rx-from"><span class="rx-lbl">or fit from</span><input class="rx-in rx-date-in" type="date" data-rx="from" min="${regStart}"${ser.length ? ` max="${ser[ser.length - 1].date}"` : ''} aria-label="Fit and chart from this date"></label></div>
       <p class="rx-foot" data-rx="r2"></p>
     </div>
     ${rxPanel({ title: 'Share price: actual vs model', meta: `₹ · <span data-rx="span"></span>`, attrs: 'data-rx-chartblock',
@@ -496,7 +501,7 @@ function buildShareAnalysis(ex) {
       const lagTxt = state.lag ? ` with a ${state.lag}-session lag` : '';
       q('hero').innerHTML = fit.key === 'fit'
         ? rxAlert(`Too few overlapping price and revenue sessions to fit a ${state.dma}-session MA${lagTxt}.`)
-        : rxAlert(`<strong>Too few sessions in this range.</strong> Fewer than 10 sessions from ${rxDate(fit.from)} have a ${state.dma}-session revenue MA${lagTxt}, so there is nothing to fit. Pick a longer range.`);
+        : rxAlert(`<strong>Too few sessions in this range.</strong> Fewer than 10 sessions from ${rxDate(fit.from)} have a ${state.dma}-session revenue MA${lagTxt}, so there is nothing to fit. ${fit.key === 'from' ? 'Pick an earlier date.' : 'Pick a longer range.'}`);
       q('checks').innerHTML = '';
       return null;
     }
@@ -509,7 +514,7 @@ function buildShareAnalysis(ex) {
     const d = model(state.dma, state.lag);
     const fit = fitScope();
     ['shPrice', 'shResid', 'shAb', 'shRatio', 'shScatter', 'shIndex'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } });
-    const view = d ? filterShareSeries(d.series, state.range, regStart) : [];
+    const view = d ? d.series.filter(r => r.date >= fit.chartFrom) : [];
     // No model for this range (renderText says why): hide the charts rather than leave stale legends
     el.querySelectorAll('[data-rx-chartblock]').forEach(n => { n.style.display = view.length ? '' : 'none'; });
     if (!view.length) return;
@@ -745,7 +750,20 @@ function buildShareAnalysis(ex) {
 
   rxOnSeg(el, 'dma', v => { state.dma = +v; renderText(); renderCharts(); });
   rxOnSeg(el, 'lag', v => { state.lag = +v; renderText(); renderCharts(); });
-  rxOnSeg(el, 'range', v => { state.range = v; renderText(); renderCharts(); });
+  // A "fit from" date takes over from the Range buttons (none pressed); a Range
+  // button clears the date, and clearing the date goes back to the published fit.
+  const fromIn = q('from');
+  const showFrom = () => {
+    fromIn.classList.toggle('is-edited', state.range === 'from');
+    el.querySelectorAll('[data-rx-seg="range"] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === state.range)));
+  };
+  fromIn.addEventListener('change', () => {
+    if (fromIn.value) { state.range = 'from'; state.from = fromIn.value; }
+    else if (state.range === 'from') state.range = 'fit';
+    else return;
+    showFrom(); renderText(); renderCharts();
+  });
+  rxOnSeg(el, 'range', v => { state.range = v; fromIn.value = ''; showFrom(); renderText(); renderCharts(); });
   renderText();
   renderCharts();
   RX_TAB_REFRESH.share = renderCharts;

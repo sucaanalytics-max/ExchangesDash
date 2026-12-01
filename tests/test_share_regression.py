@@ -298,14 +298,15 @@ class RangeRefit(unittest.TestCase):
 # rxOnSeg's click handlers are kept so a Range click can be replayed, and
 # Chart.js drawing is stubbed out.
 TAB_JS = SHARE_RANGE_JS + [
-    "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "filterShareSeries", "SHARE_EXCHANGE_NAMES",
+    "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
     "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats",
     "buildShareAnalysis",
     "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
 TAB_HARNESS = r"""(() => {
   const nodes = {}, clicks = {}, blocks = [0, 1, 2].map(() => ({ style: {} }));
-  const node = k => nodes[k] || (nodes[k] = { innerHTML: '', textContent: '', hidden: false, style: {},
+  const node = k => nodes[k] || (nodes[k] = { innerHTML: '', textContent: '', hidden: false, style: {}, value: '', dataset: {},
+    classList: { toggle: () => {} }, setAttribute: () => {},
     addEventListener: (t, f) => { clicks[k] = f; }, querySelectorAll: () => [] });
   const root = { set innerHTML(v) {}, querySelector: sel => node(sel),
     querySelectorAll: sel => sel === '[data-rx-chartblock]' ? blocks : [node(sel)] };
@@ -316,13 +317,19 @@ TAB_HARNESS = r"""(() => {
   globalThis.rxFixHeight = () => {};
   globalThis.fmtTradeDate = iso => iso;
   const pick = v => clicks['[data-rx-seg="range"]']({ target: { closest: () => ({ getAttribute: () => 'false', dataset: { value: v } }) } });
+  // A "fit from" date typed into the date input ('' clears it)
+  const pickFrom = v => { node('[data-rx="from"]').value = v; clicks['[data-rx="from"]'](); };
   const shot = () => ({ hero: node('[data-rx="hero"]').innerHTML, checks: node('[data-rx="checks"]').innerHTML,
     r2: node('[data-rx="r2"]').innerHTML, charts: blocks.map(b => b.style.display || ''),
     abMsg: node('[data-rx="abMsg"]').innerHTML, abHidden: node('[data-rx="abWrap"]').hidden,
-    abLeg: node('[data-rx="legAb"]').innerHTML, abNote: node('[data-rx="abNote"]').textContent });
+    abLeg: node('[data-rx="legAb"]').innerHTML, abNote: node('[data-rx="abNote"]').textContent,
+    from: node('[data-rx="from"]').value });
   buildShareAnalysis('bse');
-  const out = { fit: shot() };
-  for (const v of RANGES) { pick(v); out[v] = shot(); }
+  // Range keys by name; { from } steps, in order, in out.steps
+  const out = { fit: shot(), steps: [] };
+  for (const v of RANGES) {
+    if (typeof v === 'object') { pickFrom(v.from); out.steps.push(shot()); } else { pick(v); out[v] = shot(); }
+  }
   return out;
 })()"""
 
@@ -367,6 +374,39 @@ class RangeRefitTab(unittest.TestCase):
         # The controls still work: picking the full window brings the model and charts back
         self.assertIn("fitted over", tab["fit"]["hero"])
         self.assertEqual(tab["fit"]["charts"], [""] * 3)
+
+    def test_fit_from_date_refits_and_range_clears_it(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[150],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        later = dates[260]
+        tab = self.run_tab(out, [{"from": later}, {"from": dates[20]}, "3m", {"from": later}, {"from": ""}])
+        on_date, early, again, cleared = tab["steps"]
+        # From a date: re-fitted on the sessions from it, the same fit the Python method gives
+        n = sr.fit_model(prices, rev, 10, later)["n"]
+        self.assertIn(f"n {n} sessions", on_date["hero"])
+        self.assertIn("Re-fitted from", on_date["hero"])
+        self.assertIn("stays the full-window fit", on_date["hero"])
+        self.assertNotEqual(on_date["checks"], tab["fit"]["checks"])
+        self.assertEqual(on_date["charts"], [""] * 3)
+        # A date before regression_start is held there, and says so
+        self.assertIn("the regression start", early["hero"])
+        # A Range button clears the date; typing it again gives the same fit
+        self.assertEqual(tab["3m"]["from"], "")
+        self.assertIn("Re-fitted on the last 3 months", tab["3m"]["hero"])
+        self.assertEqual(again["hero"], on_date["hero"])
+        # Clearing the date goes back to the published fit
+        self.assertEqual(cleared["hero"], tab["fit"]["hero"])
+
+    def test_fit_from_date_with_too_few_sessions(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[150],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        tab = self.run_tab(out, [{"from": dates[-3]}])
+        self.assertIn("Pick an earlier date", tab["steps"][0]["hero"])
+        self.assertEqual(tab["steps"][0]["charts"], ["none"] * 3)
 
 
 
