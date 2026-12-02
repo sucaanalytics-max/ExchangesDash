@@ -1,0 +1,20 @@
+{
+  "updated_at": "2026-12-02",
+  "notes": "Hand-edited sell-side 12-month targets per exchange, shown on each exchange's Valuation Model tab (js/14-valuation.js); display only, not in the triangulation. source_url null where the note is for the broker's clients only.",
+  "exchanges": {
+    "bse": [
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "Underperform", "target_price": 3500, "methodology": "32x Mar-29E (FY29) EPS ₹108.5; prev PT ₹3,100 (Capital Market Monitor, Nov'26)", "source_url": null },
+      { "broker": "MOSL", "date": "2026-08-04", "rating": "Neutral", "target_price": 3900, "methodology": "40x FY28E EPS (1QFY27 update)", "source_url": null },
+      { "broker": "PL Capital", "date": "2026-06-18", "rating": "BUY", "target_price": 4850, "methodology": "Residual income; 50x FY28E P/E (initiating coverage)", "source_url": null },
+      { "broker": "UBS", "date": "2026-05-18", "rating": "Neutral (downgrade from Buy)", "target_price": 4500, "methodology": "Residual income + CDSL; 46x FY28E P/E", "source_url": null },
+      { "broker": "Haitong", "date": "2026-05-08", "rating": "Outperform", "target_price": 4360, "methodology": "SoTP: 40x FY28E core EPS + CDSL ₹80 + net cash ₹200", "source_url": null },
+      { "broker": "HDFC/HSIE", "date": "2026-05-08", "rating": "ADD", "target_price": 4300, "methodology": "40x core FY28E PAT + CDSL + net cash ex-SGF", "source_url": null }
+    ],
+    "mcx": [
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 4715, "methodology": "46x Mar-29E (FY29) EPS ₹102.5; prev PT ₹4,300 (Capital Market Monitor, Nov'26)", "source_url": null }
+    ],
+    "nse": [
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 2600, "methodology": "41x Mar-29E (FY29) EPS ₹63.94, a 25 % premium to BSE; prev PT ₹2,125 (Capital Market Monitor, Nov'26)", "source_url": null }
+    ]
+  }
+}
