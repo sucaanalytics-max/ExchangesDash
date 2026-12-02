@@ -24,6 +24,15 @@ const SHARES_OUTSTANDING_CR = {
   nse: { value: 247.5, as_of: '2026-06-30', source: 'paid-up equity capital ₹247.50 Cr at ₹1 face value, audited Q1 FY27 results (30 Jul 2026)', chip: 'Results filing · Jun 2026', kind: 'data' },
 };
 
+// How the Regression method's Bear / Bull spread around its base, per stock:
+// 'rupee' = base ∓ the fit's standard error of estimate (₹, the same width at every price);
+// 'pct' = base × (A/B mean ∓ A/B σ), the Regression tab's actual ÷ model spread (shareAbStats),
+// so the band widens with the price. MCX's miss from the line grows with its price: over its
+// 470 sessions from 1 Nov 2024 (to 1 Dec 2026) ± 1 SE held 98 % of days below ₹2,000 but
+// 36 % at ₹3,000 and above, ± 1 A/B σ 80 % and 48 % (68 % overall). BSE's was mixed
+// (71 % vs 72 % overall, better at low prices on ₹), so it stays on rupees; NSE has no fit yet.
+const VALUATION_REG_BAND = { bse: 'rupee', mcx: 'pct', nse: 'rupee' };
+
 function sharesChip(ex) {
   const s = SHARES_OUTSTANDING_CR[ex];
   return `<span class="rx-chip rx-chip--${s.kind}" title="${escHtml(s.source)}">${s.chip}</span>`;
@@ -257,11 +266,20 @@ function valuationAdrModel(v, adrFY, shares) {
   return { adrFY, txn, oi: v.oi, total, margin: v.margin, pat, eps, pe, fwd, mid, now };
 }
 
-// Regression at an ADR, [bear, base, bull]: intercept + slope × ADR, ∓ the fit's standard
-// error of estimate (the same as moving ADR by ∓ se ÷ slope); null without a fit
-function valuationRegression(fit, adr) {
+// The band valuationRegression applies: 'pct' when asked for and the fit carries A/B stats,
+// otherwise 'rupee'
+function valuationRegBand(fit, band) {
+  return band === 'pct' && fit && valuationNum(fit.abMean) && valuationNum(fit.abSd) ? 'pct' : 'rupee';
+}
+
+// Regression at an ADR, [bear, base, bull]: base = intercept + slope × ADR. Band 'rupee'
+// (the default): base ∓ the fit's standard error of estimate (the same as moving ADR by
+// ∓ se ÷ slope). Band 'pct' (VALUATION_REG_BAND): base × (A/B mean ∓ A/B σ), centred on
+// base, so Base is the same either way. null without a fit.
+function valuationRegression(fit, adr, band) {
   if (!fit || !valuationNum(fit.se) || !valuationNum(adr)) return null;
   const base = fit.intercept + fit.slope * adr;
+  if (valuationRegBand(fit, band) === 'pct') return [base * (fit.abMean - fit.abSd), base, base * (fit.abMean + fit.abSd)];
   return [base - fit.se, base, base + fit.se];
 }
 
@@ -290,7 +308,8 @@ function valuationTriangulate(vals, w) {
 
 // Both triangulations for one exchange. c: the data (valuationContextFor) — start quarter,
 // its ADR to date (qAdr), the 45-session ADR (adr45), the fit { intercept, slope, se } and
-// ratio { mean, sd } (either null); v: the inputs (valuationInputsFor); shares in Cr.
+// ratio { mean, sd } (either null), regBand (VALUATION_REG_BAND; absent = 'rupee');
+// v: the inputs (valuationInputsFor); shares in Cr.
 // As in the workbook (its "Tusk Input" block), the ADR estimate is the start quarter's ADR
 // in the estimate table: Regression and Ratio are priced at it, and the ADR model grows it
 // to the next FY (pathEst / adrModelEst). The 45 DMA table's ADR model grows the quarter's
@@ -302,7 +321,7 @@ function valuationModel(c, v, shares) {
   const pathEst = estIsDma ? path : valuationAdrPath(c.start, v.adr, v.g);
   const adrModelEst = estIsDma ? adrModel : valuationAdrModel(v, pathEst.adr, shares);
   const tri = (adr, a) => {
-    const vals = { reg: valuationRegression(c.fit, adr), ratio: valuationRatio(c.ratio, adr), adr: a.eps != null ? a.now : null };
+    const vals = { reg: valuationRegression(c.fit, adr, c.regBand), ratio: valuationRatio(c.ratio, adr), adr: a.eps != null ? a.now : null };
     return { adr, vals, ...valuationTriangulate(vals, [v.w0, v.w1, v.w2]) };
   };
   return { path, adrModel, pathEst, adrModelEst, dma: tri(c.adr45, adrModel), est: tri(v.adr ?? c.adr45, adrModelEst), estIsDma };
@@ -334,6 +353,8 @@ function valuationFitFields(share, from) {
   const regStart = useFrom ? from : (share && share.regression_start) || null;
   const supported = !!model && (model.meth ? model.meth.fair_value_supported : !useFrom && share.latest?.price_pred != null);
   const se = supported ? shareResidualSE(model.series, model.reg, regStart) : null;
+  // Actual ÷ model over the same fitted sessions (the Regression tab's A/B band)
+  const ab = se ? shareAbStats(shareAbSeries(model.series), regStart) : null;
   const ratio = model ? shareRatioStats(model.series, regStart) : null;
   const inFit = r => (r.in_fit === undefined ? r.date >= regStart : r.in_fit);
   const fitRows = model ? model.series.filter(inFit) : [];
@@ -341,7 +362,8 @@ function valuationFitFields(share, from) {
   const modelled = ((share && share.revenue_daily) || []).filter(r => r.modelled).map(r => r.date);
   const pubRows = published ? published.series.filter(r => (r.in_fit === undefined ? r.date >= share.regression_start : r.in_fit)) : [];
   return {
-    fit: se ? { intercept: model.reg.intercept, slope: model.reg.slope, se: se.se, n: se.n, r2: model.reg.r_squared } : null,
+    fit: se ? { intercept: model.reg.intercept, slope: model.reg.slope, se: se.se, n: se.n, r2: model.reg.r_squared,
+      abMean: ab ? ab.mean : null, abSd: ab ? ab.sd : null, abN: ab ? ab.n : null } : null,
     fitWhy: !model ? (canFit && useFrom ? `fewer than 10 sessions with a full ${w}-session MA from ${rxDate(from)}` : noModel)
       : !supported ? `fit withheld: ${(model.meth?.gate_reasons || ['not significant']).join('; ')}`
       : !se ? 'too few sessions in the fit' : '',
@@ -404,7 +426,8 @@ function valuationShareData(ex) {
 // { ex, c: valuationContextFor's result or null, error } for one exchange
 async function valuationExchange(ex) {
   const [raw, share] = await Promise.all([valuationOnShow(ex) ? DATA : todayRatesData(ex), valuationShareData(ex)]);
-  const c = raw ? valuationContextFor(raw, share) : null;
+  const c0 = raw ? valuationContextFor(raw, share) : null;
+  const c = c0 && { ...c0, regBand: VALUATION_REG_BAND[ex] || 'rupee' };
   return { ex, c, error: !raw ? 'daily data did not load' : !c ? 'no daily rows' : null };
 }
 
@@ -582,6 +605,7 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
 
   // Workings: the ADR model block, the ADR path, the regression and ratio figures
   const fit = c.fit, ratio = c.ratio, win = c.win, winNote = valuationWindowNote(win);
+  const regPct = valuationRegBand(fit, c.regBand) === 'pct';
   // ADR path: from the quarter's ADR to date (45 DMA table) and, with an estimate, from it (estimate table)
   const two = !m.estIsDma;
   const pathRows = m.path.path.map((p, i) => `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${i === 0 ? (two ? `to date (${c.qN} sessions) / your estimate` : `to date, ${c.qN} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`}</td></tr>`).join('');
@@ -592,7 +616,7 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
       + excel(m.adrModelEst, `estimate table · from your ADR estimate`, `ADR model ${fy1} from the ADR estimate, Bear / Base / Bull`)
     : excel(m.adrModel, 'same in both tables', `ADR model ${fy1}, Bear / Base / Bull`);
   const regAt = (label, adr) => {
-    const r = valuationRegression(fit, adr), k = valuationRatio(ratio, adr);
+    const r = valuationRegression(fit, adr, c.regBand), k = valuationRatio(ratio, adr);
     return `<tr><td>${label}</td><td>${adrTxt(adr)}</td><td>${r ? `${fmtNum(r[0], 0)} / ${fmtNum(r[1], 0)} / ${fmtNum(r[2], 0)}` : '—'}</td><td>${k ? `${fmtNum(k[0], 0)} / ${fmtNum(k[1], 0)} / ${fmtNum(k[2], 0)}` : '—'}</td></tr>`;
   };
   const how = `<details class="rx-panel rx-val-how"${open ? ' open' : ''}>
@@ -614,7 +638,10 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
         <div class="rx-scroll"><table class="rx-table rx-wrap-lab">
           <tbody>
             <tr><td>Fit</td><td class="rx-wrap">${fit ? `${escHtml(c.ticker)} · price = ₹${fmtNum(fit.intercept, 1)} + ${fmtNum(fit.slope, 2)} × ADR · R² ${fmtNum(fit.r2, 2)}<br>` : `<span class="rx-foot">${escHtml(c.fitWhy)}</span><br>`}${valuationWindowText(win)}${winNote ? `<br><span class="rx-foot">${escHtml(winNote)}</span>` : ''}${win.from ? `<br><span class="rx-foot">Published fit (Regression tab): from ${rxDate(win.pubStart)}, ${fmtNum(win.pubN, 0)} sessions, MA over all revenue</span>` : ''}</td></tr>
-            <tr><td>Standard error of estimate</td><td class="rx-wrap">${fit ? `₹${fmtNum(fit.se, 0)}: Bear / Bull = base ∓ ₹${fmtNum(fit.se, 0)}, the same as moving ADR by ∓ ${fmtNum(fit.se / fit.slope, 2)} Cr` : '—'}</td></tr>
+            ${regPct
+              ? `<tr><td>Actual ÷ model (A/B)</td><td class="rx-wrap">mean ${fmtNum(fit.abMean, 3)}×, σ ${fmtNum(fit.abSd, 3)}× over ${fmtNum(fit.abN, 0)} sessions: Bear / Bull = base × (mean ∓ σ), base × ${fmtNum(fit.abMean - fit.abSd, 3)} / × ${fmtNum(fit.abMean + fit.abSd, 3)}, so the band widens with the price</td></tr>
+            <tr><td>Standard error of estimate</td><td class="rx-wrap">₹${fmtNum(fit.se, 0)}, for reference: ${escHtml(SHARE_EXCHANGE_NAMES[ex])}’s miss from the line grows with its price, so its band is in % (A/B), not ₹ ∓ this</td></tr>`
+              : `<tr><td>Standard error of estimate</td><td class="rx-wrap">${fit ? `₹${fmtNum(fit.se, 0)}: Bear / Bull = base ∓ ₹${fmtNum(fit.se, 0)}, the same as moving ADR by ∓ ${fmtNum(fit.se / fit.slope, 2)} Cr` : '—'}</td></tr>`}
             <tr><td>Price ÷ revenue MA</td><td class="rx-wrap">${ratio ? `mean ${fmtNum(ratio.mean, 1)}×, σ ${fmtNum(ratio.sd, 1)}×: Bear / Base / Bull = (mean − σ / mean / mean + σ) × ADR` : `<span class="rx-foot">${escHtml(c.ratioWhy)}</span>`}</td></tr>
           </tbody></table></div>
         <div class="rx-scroll" style="margin-top:8px"><table class="rx-table">
