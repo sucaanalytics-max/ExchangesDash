@@ -17,15 +17,16 @@
 // docs/superpowers/specs/2026-07-02-bse-excel-valuation-replication-design.md).
 // NSE's 247.5 is its paid-up equity capital (₹247.50 Cr at ₹1 face value) in
 // the audited Q1 FY27 results; reported PAT ÷ EPS gives 247.4–247.6 every quarter.
-// MCX's 25.4514 is the 25,45,14,090 public shares in its shareholding pattern for
-// 30 Sep 2026 (filed on BSE; face value ₹2). It leaves out the
-// 4,77,755 shares its employee welfare trust holds (ESOP trust, treated as treasury
-// shares in EPS); with them, 25,49,91,845 (25.4992 Cr) are issued. The filing shows no
-// further dilution. It replaced 25.45, hard-coded with no source.
+// MCX's 25.4992 is the 25,49,91,845 shares issued in its shareholding pattern for
+// 30 Sep 2026 (filed on BSE; face value ₹2; ₹51.00 Cr paid-up), including the 4,77,755
+// its employee welfare trust holds. It is MCX's own EPS basis: in the Q2 FY27 results
+// (3 Nov 2026) basic and diluted EPS are equal, and reported PAT ÷ EPS gives
+// 25.4975–25.4997 Cr in every column (Q2 454.57 ÷ 17.83, H1 868.01 ÷ 34.04,
+// FY26 1,331.55 ÷ 52.22). It replaced 25.45, hard-coded with no source.
 // chip/kind: the input's provenance tag on the Predictor and Valuation tabs.
 const SHARES_OUTSTANDING_CR = {
   bse: { value: 40.79, as_of: '2026-06-18', source: 'PL Capital initiation, 18 Jun 2026 (407.88m); MOSL 1QFY27 update, 4 Aug 2026 (408m)', chip: 'Broker reports · Jun 2026', kind: 'data' },
-  mcx: { value: 25.4514, as_of: '2026-09-30', source: 'shareholding pattern, 30 Sep 2026 (BSE): 25,45,14,090 public shares, excluding 4,77,755 held by the employee welfare trust; 25,49,91,845 issued', chip: 'Shareholding filing · Sep 2026', kind: 'data' },
+  mcx: { value: 25.4992, as_of: '2026-09-30', source: 'shareholding pattern, 30 Sep 2026 (BSE): 25,49,91,845 shares issued, incl. 4,77,755 held by the employee welfare trust; the EPS basis of the Q2 FY27 results (basic = diluted; PAT ÷ EPS 25.50 Cr)', chip: 'Shareholding filing · Sep 2026', kind: 'data' },
   nse: { value: 247.5, as_of: '2026-06-30', source: 'paid-up equity capital ₹247.50 Cr at ₹1 face value, audited Q1 FY27 results (30 Jul 2026)', chip: 'Results filing · Jun 2026', kind: 'data' },
 };
 
