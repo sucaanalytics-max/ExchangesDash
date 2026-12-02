@@ -17,10 +17,15 @@
 // docs/superpowers/specs/2026-07-02-bse-excel-valuation-replication-design.md).
 // NSE's 247.5 is its paid-up equity capital (₹247.50 Cr at ₹1 face value) in
 // the audited Q1 FY27 results; reported PAT ÷ EPS gives 247.4–247.6 every quarter.
+// MCX's 25.4514 is the 25,45,14,090 public shares in its shareholding pattern for
+// 30 Sep 2026 (filed on BSE; face value ₹2). It leaves out the
+// 4,77,755 shares its employee welfare trust holds (ESOP trust, treated as treasury
+// shares in EPS); with them, 25,49,91,845 (25.4992 Cr) are issued. The filing shows no
+// further dilution. It replaced 25.45, hard-coded with no source.
 // chip/kind: the input's provenance tag on the Predictor and Valuation tabs.
 const SHARES_OUTSTANDING_CR = {
   bse: { value: 40.79, as_of: '2026-06-18', source: 'PL Capital initiation, 18 Jun 2026 (407.88m); MOSL 1QFY27 update, 4 Aug 2026 (408m)', chip: 'Broker reports · Jun 2026', kind: 'data' },
-  mcx: { value: 25.45, as_of: null, source: 'hard-coded, unverified', chip: 'Hard-coded · unverified', kind: 'warn' },
+  mcx: { value: 25.4514, as_of: '2026-09-30', source: 'shareholding pattern, 30 Sep 2026 (BSE): 25,45,14,090 public shares, excluding 4,77,755 held by the employee welfare trust; 25,49,91,845 issued', chip: 'Shareholding filing · Sep 2026', kind: 'data' },
   nse: { value: 247.5, as_of: '2026-06-30', source: 'paid-up equity capital ₹247.50 Cr at ₹1 face value, audited Q1 FY27 results (30 Jul 2026)', chip: 'Results filing · Jun 2026', kind: 'data' },
 };
 
