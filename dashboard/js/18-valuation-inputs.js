@@ -12,8 +12,10 @@
 // valuationModel in js/14-valuation.js.
 
 // Table rows: sec = section heading; key = editable input (a number, or a date with
-// type 'date'); out = read-only figure (valuationInputsCell); note = the line under the label
-function valuationInputsRows(qLabel, fy) {
+// type 'date'); out = read-only figure (valuationInputsCell); note = the line under the label.
+// band: the exchange's Regression band (VALUATION_REG_BAND), which the SE and A/B notes name.
+function valuationInputsRows(qLabel, fy, band) {
+  const pct = band === 'pct';
   const y1 = valuationFYShort(fy), y0 = valuationFYShort(fy - 1);
   return [
     { sec: 'Inputs · saved in this browser' },
@@ -47,7 +49,8 @@ function valuationInputsRows(qLabel, fy) {
     { out: 'a', label: 'Intercept a, ₹' },
     { out: 'b', label: 'Slope b, ₹ per ₹ Cr ADR' },
     { out: 'r2', label: 'R²', note: 'in-sample' },
-    { out: 'se', label: 'Standard error, ₹', note: 'Regression Bear / Bull = base ∓ this' },
+    { out: 'se', label: 'Standard error, ₹', note: pct ? 'for reference; Regression Bear / Bull use the A/B band below' : 'Regression Bear / Bull = base ∓ this' },
+    { out: 'ab', label: 'Actual ÷ model (A/B), mean ∓ σ ×', note: pct ? 'Regression Bear / Bull = base × (mean ∓ σ)' : 'the Regression tab’s A/B band; not used here (Bear / Bull are ₹ ∓ SE)' },
     { out: 'rMean', label: 'Price ÷ MA, mean ×' },
     { out: 'rSd', label: 'Price ÷ MA, σ ×', note: 'Ratio Bear / Bull = mean ∓ σ' },
     { out: 'pub', label: 'Published fit', note: 'the Regression tab’s: MA over all revenue' },
@@ -90,6 +93,7 @@ function valuationInputsCell(key, d, v, m) {
     case 'b': return c.fit ? fmtNum(c.fit.slope, 2) : dash;
     case 'r2': return c.fit ? fmtNum(c.fit.r2, 2) : dash;
     case 'se': return c.fit ? fmtNum(c.fit.se, 0) : dash;
+    case 'ab': return c.fit && valuationNum(c.fit.abMean) && valuationNum(c.fit.abSd) ? `${fmtNum(c.fit.abMean, 3)} ∓ ${fmtNum(c.fit.abSd, 3)}` : dash;
     case 'pub': return c.win.pubStart && c.win.pubN ? `from ${rxDate(c.win.pubStart)} <span class="rx-vi-sub">${fmtNum(c.win.pubN, 0)} sessions</span>` : dash;
     case 'rMean': return c.ratio ? fmtNum(c.ratio.mean, 1) : dash;
     case 'rSd': return c.ratio ? fmtNum(c.ratio.sd, 1) : dash;
@@ -130,7 +134,7 @@ function openValuationDrawer(ctx) {
   const latest = () => data.c && data.c.lastDate;
   const anyC = data.c;
   const qLabel = anyC ? `Q${anyC.start.q} ${valuationFYShort(anyC.start.fy)}` : 'This quarter';
-  const rows = valuationInputsRows(qLabel, anyC ? anyC.start.fy + 1 : defaults.fy);
+  const rows = valuationInputsRows(qLabel, anyC ? anyC.start.fy + 1 : defaults.fy, VALUATION_REG_BAND[ex]);
   let overrides = readValuationOverrides();
 
   // Sections: inputs and the data-from date in view; reference figures folded
