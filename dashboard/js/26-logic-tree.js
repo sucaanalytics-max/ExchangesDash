@@ -11,13 +11,13 @@
 // Leaf: LT_MATRIX[momentum][valuation][above | below].
 // Revenue checks use finished sessions; the price is the live quote while the market
 // is open (re-read every minute while the tab is on screen), else the last close.
-// Thresholds, weights and score anchors: `logic_tree` in data/valuation_inputs.json.
+// Thresholds and score anchors: `logic_tree` in data/valuation_inputs.json. The score's weights are
+// each exchange's own Valuation Model weights (this browser's edits included): `ltWithWeights`.
 
 const LT_DEFAULTS = {
   windows: { short: 10, mid: 20, long: 45 },
   momentum: { strong: 30, moderate: 5, flat: -5 },      // % gap of the mid ADR over the long ADR
   score: { attractive: 7, fair: 5, override: 3 },
-  weights: { reg: 45, ratio: 45, adr: 10 },
   // [distance from the base case in that method's SDs, score]: −1 SD ≈ 7.5, mean = 5,
   // +1 SD ≈ 4–5 (4.5 used), +2 SD ≈ 2, from the call; linear between, held flat beyond the ends
   anchors: [[-2, 10], [-1, 7.5], [0, 5], [1, 4.5], [2, 2], [3, 0]],
@@ -51,9 +51,6 @@ function ltSettingsFrom(json) {
   const sc = b.score_bands || {};
   if (['attractive', 'fair', 'override'].every(k => num(sc[k])) && sc.attractive > sc.fair && sc.fair > sc.override) s.score = { attractive: sc.attractive, fair: sc.fair, override: sc.override };
   else if (b.score_bands) bad.push('score_bands');
-  const wt = b.weights_pct || {};
-  if (['regression', 'ratio', 'adr_model'].every(k => num(wt[k]) && wt[k] >= 0) && wt.regression + wt.ratio + wt.adr_model > 0) s.weights = { reg: wt.regression, ratio: wt.ratio, adr: wt.adr_model };
-  else if (b.weights_pct) bad.push('weights_pct');
   const a = b.score_anchors;
   if (Array.isArray(a) && a.length >= 2 && a.every(p => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]))
       && a.every((p, i) => i === 0 || (p[0] > a[i - 1][0] && p[1] <= a[i - 1][1]))) s.anchors = a.map(p => [p[0], p[1]]);
@@ -96,6 +93,11 @@ function ltScoreAt(z, anchors) {
     if (z <= z1) return s0 + (s1 - s0) * (z - z0) / (z1 - z0);
   }
   return anchors[anchors.length - 1][1];
+}
+
+// The tree's settings with one exchange's Valuation Model weights (w0 / w1 / w2, in %)
+function ltWithWeights(s, v) {
+  return { ...s, weights: { reg: v.w0, ratio: v.w1, adr: v.w2 } };
 }
 
 // Check 2: each method's distance and score, and the weighted score over the methods with a value
@@ -192,8 +194,9 @@ async function ltExchange(ex, defaults, s) {
   const { v } = valuationInputsFor(defaults, readValuationOverrides(), ex, c0.lastDate);
   const c = valuationFitted(c0, v.from);
   const m = valuationModel(c, v, SHARES_OUTSTANDING_CR[ex].value);
-  const st = { ex, c, rows, vals: m.dma.vals, adr45: m.dma.adr, price: c.cmp, live: c.cmpLive ? { hhmm: null } : null, error: null };
-  return ltRead(st, s);
+  const sx = ltWithWeights(s, v);
+  const st = { ex, c, rows, vals: m.dma.vals, adr45: m.dma.adr, price: c.cmp, live: c.cmpLive ? { hhmm: null } : null, error: null, s: sx };
+  return ltRead(st, sx);
 }
 
 function ltRead(st, s) {
@@ -307,9 +310,9 @@ function ltTabHTML(st, s) {
   const how = rxHow('How this reads the brief, and what is still an assumption', `<ul class="lt-how">
     <li>The ADR checks use finished sessions (to ${rxDate(st.c.lastDate)}), at today’s rates; special sessions are left out as everywhere else. They move once a day, when the day’s revenue lands.</li>
     <li>The price is the live quote while the market is open, read again every minute while this tab is on screen; otherwise the last close.</li>
-    <li>Bear / Base / Bull are the Valuation Model tab’s 45 DMA table, with this browser’s inputs (P/E, growth, data-from date); the tree’s own weights are ${valuationPct(s.weights.reg)} / ${valuationPct(s.weights.ratio)} / ${valuationPct(s.weights.adr)}.</li>
+    <li>Bear / Base / Bull are the Valuation Model tab’s 45 DMA table, with this browser’s inputs (P/E, growth, data-from date); the score’s weights are that tab’s own for ${name} (Regression / Ratio / ADR model ${valuationPct(s.weights.reg)} / ${valuationPct(s.weights.ratio)} / ${valuationPct(s.weights.adr)}), so an edit in its drawer moves the tree too.</li>
     <li>Assumptions not yet confirmed by the desk: the brief’s “A/B” is the Ratio method (price ÷ revenue MA); each method’s SD is its Bull − Base (Regression: the fit’s standard error; Ratio: σ of price ÷ MA; ADR model: one P/E step); +1 SD scores 4.5.</li>
-    <li>Thresholds, weights and score anchors live in the <code>logic_tree</code> block of data/valuation_inputs.json.</li></ul>`);
+    <li>Thresholds and score anchors live in the <code>logic_tree</code> block of data/valuation_inputs.json.</li></ul>`);
   return `<div class="rx">
     ${notes.join('')}
     <div class="rx-val-bar"><span><strong>${name}</strong> · ${rxRupee(st.price, 2)} <span class="rx-foot">${when}</span></span>
@@ -338,13 +341,14 @@ async function buildLogicTree(ex) {
     el.innerHTML = `<div class="rx">${rxAlert(`<strong>No logic tree:</strong> data/valuation_inputs.json did not load (${escHtml(defaults.error || set.error)}).`)}</div>`;
     return;
   }
-  const s = set.s;
-  const st = await ltExchange(ex, defaults, s);
+  const s0 = set.s;
+  const st = await ltExchange(ex, defaults, s0);
   if (seq !== LT_BUILD_SEQ || currentExchange !== ex) return;
   if (st.error) {
     el.innerHTML = `<div class="rx">${rxAlert(`<strong>No logic tree for ${escHtml(SHARE_EXCHANGE_NAMES[ex] || ex)}:</strong> ${escHtml(st.error)}.`)}</div>`;
     return;
   }
+  const s = st.s;
   let others = null;
   const fillStrip = () => {
     const strip = el.querySelector('[data-lt-strip]');
@@ -369,7 +373,7 @@ async function buildLogicTree(ex) {
   RX_TAB_REFRESH.logictree = tick;
   const rest = VALUATION_EXCHANGES.filter(e => e !== ex);
   await ensureFreshMarketData(rest.filter(e => !valuationOnShow(e)));
-  const got = await Promise.all(rest.map(e => ltExchange(e, defaults, s).catch(err => ({ ex: e, error: (err && err.message) || 'failed' }))));
+  const got = await Promise.all(rest.map(e => ltExchange(e, defaults, s0).catch(err => ({ ex: e, error: (err && err.message) || 'failed' }))));
   if (seq !== LT_BUILD_SEQ || currentExchange !== ex) return;
   others = got;
   fillStrip();

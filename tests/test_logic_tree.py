@@ -7,9 +7,10 @@ import unittest
 from helpers import NODE, ROOT, js_eval
 
 TREE_JS = ["VALUATION_METHODS", "LT_DEFAULTS", "LT_MOM", "LT_VAL", "LT_OVERRIDE_LEAF", "LT_MATRIX",
-           "ltSettingsFrom", "ltMean", "ltMomentum", "ltZ", "ltScoreAt", "ltValuation", "ltLeaf",
+           "ltSettingsFrom", "ltWithWeights", "ltMean", "ltMomentum", "ltZ", "ltScoreAt", "ltValuation", "ltLeaf",
            "ltEvaluate", "ltPriceAt", "ltProjection"]
-S = "ltSettingsFrom(null)"
+S = "ltWithWeights(ltSettingsFrom(null), {w0: 45, w1: 45, w2: 10})"   # the brief's 45 / 45 / 10
+S_MCX = "ltWithWeights(ltSettingsFrom(null), {w0: 20, w1: 40, w2: 40})"  # MCX's Valuation Model weights
 
 # MCX on 4 Dec 2026: the Valuation Model's 45 DMA table (rounded), Bear / Base / Bull
 MCX_VALS = {"reg": [3133, 3483, 3833], "ratio": [3283, 3860, 4438], "adr": [3763, 4222, 4681]}
@@ -43,6 +44,20 @@ class Score(unittest.TestCase):
         self.assertEqual(v["band"], "rich")
         self.assertFalse(v["override"])
         self.assertEqual(v["wUsed"], 100)
+
+    def test_mcx_at_its_own_model_weights(self):
+        # the tree uses each exchange's Valuation Model weights (decided 4 Dec 2026)
+        got = js_eval(TREE_JS, f"[ltValuation(DATA, 4082.7, {S_MCX}), ltPriceAt(DATA, {S_MCX}, 5), ltPriceAt(DATA, {S_MCX}, 3)]", MCX_VALS)
+        self.assertAlmostEqual(got[0]["score"], 4.77, delta=0.01)
+        self.assertEqual(got[0]["band"], "rich")
+        self.assertAlmostEqual(got[1], 4024, delta=5)
+        self.assertAlmostEqual(got[2], 4727, delta=5)
+
+    def test_a_zero_weight_method_is_left_out(self):
+        v = js_eval(TREE_JS, "ltValuation(DATA, 2359.5, ltWithWeights(ltSettingsFrom(null), {w0: 0, w1: 0, w2: 100}))",
+                    {"reg": [2000, 2100, 2200], "ratio": [2000, 2100, 2200], "adr": [2108.5, 2359.5, 2610.6]})
+        self.assertEqual(v["used"], ["adr"])
+        self.assertAlmostEqual(v["score"], 5, places=6)
 
     def test_a_missing_method_rescales_the_weights(self):
         # NSE: listed too recently for a regression or ratio, so the ADR model alone
@@ -127,16 +142,15 @@ class Settings(unittest.TestCase):
         s = js_eval(TREE_JS, "ltSettingsFrom(DATA)", f)
         self.assertTrue(s["fromFile"])
         self.assertEqual(s["bad"], [])
-        self.assertEqual(s["weights"], {"reg": 45, "ratio": 45, "adr": 10})
+        self.assertNotIn("weights", s)   # the weights come from the Valuation Model, not this block
         self.assertEqual(s["windows"], {"short": 10, "mid": 20, "long": 45})
 
     def test_unusable_values_keep_their_defaults(self):
         bad = {"logic_tree": {"momentum_gap_pct": {"strong": 5, "moderate": 30, "flat": -5},
-                              "score_anchors": [[0, 5], [1, 6]], "weights_pct": {"regression": 20, "ratio": 40, "adr_model": 40}}}
+                              "score_anchors": [[0, 5], [1, 6]]}}
         s = js_eval(TREE_JS, "ltSettingsFrom(DATA)", bad)
         self.assertEqual(sorted(s["bad"]), ["momentum_gap_pct", "score_anchors"])
         self.assertEqual(s["momentum"], {"strong": 30, "moderate": 5, "flat": -5})
-        self.assertEqual(s["weights"], {"reg": 20, "ratio": 40, "adr": 40})
 
     def test_no_block(self):
         s = js_eval(TREE_JS, "ltSettingsFrom({})")

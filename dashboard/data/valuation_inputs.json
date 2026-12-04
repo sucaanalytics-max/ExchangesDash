@@ -19,11 +19,10 @@
     }
   },
   "logic_tree": {
-    "notes": "The Logic Tree tab (js/26-logic-tree.js): the desk's ADR momentum x valuation tree from the brief of 3 Dec 2026 (Slack #dec-ideas). windows_sessions: the short / mid / long ADR windows (10d vs 20d is check 3, 20d vs 45d check 1). momentum_gap_pct: the mid ADR's gap over the long ADR at which momentum is Strong / Moderate / Flat (below flat: Negative). score_bands: Attractive from, Fair from, and the override below which the tree says hold / sell whatever the momentum. weights_pct: the tree's own weights for the Valuation Model's three methods (the brief's 45/45/10 to start; the Valuation Model's targets keep their own weights). score_anchors: [distance of the price from a method's base case in that method's SDs, score], linear between, flat beyond the ends; from the call: -1 SD about 7.5, mean 5, +1 SD about 4-5, +2 SD about 2.",
+    "notes": "The Logic Tree tab (js/26-logic-tree.js): the desk's ADR momentum x valuation tree from the brief of 3 Dec 2026 (Slack #dec-ideas). windows_sessions: the short / mid / long ADR windows (10d vs 20d is check 3, 20d vs 45d check 1). momentum_gap_pct: the mid ADR's gap over the long ADR at which momentum is Strong / Moderate / Flat (below flat: Negative). score_bands: Attractive from, Fair from, and the override below which the tree says hold / sell whatever the momentum. The score's weights are each exchange's own Valuation Model weights above (editable in the drawer), not the brief's 45/45/10 (decided 4 Dec 2026). score_anchors: [distance of the price from a method's base case in that method's SDs, score], linear between, flat beyond the ends; from the call: -1 SD about 7.5, mean 5, +1 SD about 4-5, +2 SD about 2.",
     "windows_sessions": { "short": 10, "mid": 20, "long": 45 },
     "momentum_gap_pct": { "strong": 30, "moderate": 5, "flat": -5 },
     "score_bands": { "attractive": 7, "fair": 5, "override": 3 },
-    "weights_pct": { "regression": 45, "ratio": 45, "adr_model": 10 },
     "score_anchors": [[-2, 10], [-1, 7.5], [0, 5], [1, 4.5], [2, 2], [3, 0]]
   }
 }
