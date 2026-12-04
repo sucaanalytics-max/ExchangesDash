@@ -2,7 +2,7 @@
 
 Trading-revenue analytics for NSE, BSE and MCX: daily revenue and averages, P&L and PAT prediction, share-price regressions, valuation models, and a live intraday revenue tracker with an end-of-day forecast. Python jobs on GitHub Actions write JSON that a static dashboard on Vercel reads.
 
-Repository notes for contributors (data flow, business rules, how to verify changes) are in [`CLAUDE.md`](CLAUDE.md).
+Repository notes for contributors (data flow, business rules, how to verify changes) are in [`CLAUDE.md`](CLAUDE.md), with the detail per area in [`docs/areas/`](docs/areas/).
 
 ## How it works
 

@@ -141,7 +141,7 @@ pd.read_sql("""
 
 ## 5. Backtest checklist
 
-These are the rules in `CLAUDE.md` ("Business rules") that change results. Read that section once.
+These are the rules in `CLAUDE.md` ("Business rules") that change results; the full text of each is in `docs/areas/business-rules.md`. Read that file once.
 
 1. **Rates.** Every revenue figure in `*_daily` is at **today's** statutory rates, as on the dashboard. For revenue as actually charged, use `*_eff`. Slab-era periods are flat estimates there:
    - NSE to 2024-09-30;
