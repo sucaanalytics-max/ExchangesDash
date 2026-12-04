@@ -13,8 +13,9 @@
 -- wall clock, and only today's session is written (pre-open, holiday and
 -- prior-day readings are skipped upstream).
 --
--- Run once in the Supabase SQL editor (project used by ExchangesDash), then set
--- the repository variable ENABLE_LIVE_SAMPLES = true.
+-- Applied to the NSE-BSE project on 4 Dec 2026, and ENABLE_LIVE_SAMPLES set to
+-- true the same day. Past sessions were rebuilt from git history with
+-- scripts/backfill_live_samples.py.
 -- ============================================================================
 
 begin;
@@ -42,13 +43,12 @@ comment on table public.live_samples is
 create index if not exists live_samples_latest
   on public.live_samples (exchange, trade_date desc, elapsed_minutes desc);
 
--- Read-only for the public roles (the same figures the public live JSON shows);
--- writes need the service-role key, which bypasses RLS.
+-- RLS on with no policy, like nse_daily / bse_daily: the publishable key reads
+-- nothing (the dashboard sits behind sign-in), the service-role key writes, and
+-- vatsal_ro reads through the default SELECT grant (analyst_readonly_role.sql).
 alter table public.live_samples enable row level security;
 drop policy if exists "public_read_live_samples" on public.live_samples;
-create policy "public_read_live_samples" on public.live_samples
-  for select to anon, authenticated using (true);
-revoke insert, update, delete, truncate on public.live_samples from anon, authenticated;
+revoke all on public.live_samples from anon, authenticated;
 
 -- Newest sample per exchange
 create or replace view public.live_latest with (security_invoker = true) as
@@ -68,7 +68,7 @@ select exchange, trade_date,
 from public.live_samples
 group by exchange, trade_date;
 
-grant select on public.live_latest, public.live_days to anon, authenticated;
+revoke all on public.live_latest, public.live_days from anon, authenticated;
 
 commit;
 

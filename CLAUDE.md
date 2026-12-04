@@ -23,7 +23,7 @@ GitHub Actions run the writers. The daily update, the mirror and the live polls 
 | `mcx_pipeline.py` | same, plus MCX-only 01:45 UTC Tue–Sat and 00:30 UTC Sat–Sun | `mcx_*`, read from the separate "OctoTusk + MCX" Supabase project (`mcx_daily_revenue`, `mcx_commodity_daily`) |
 | `nse_commodity_pipeline.py` | a step after `mcx_pipeline.py` | `nse_commodity_daily.json` |
 | `*_share_analysis.py` | after each daily job | `*_share_analysis.json` |
-| `*_live_poller.py` + `live_common.py` | `*-live.yml`, every 5 min, Mon–Fri 08:55–16:30 IST | `*_live.json`, `*_live_hourly.json`, `*_hourly_history.json`; Supabase `live_samples` if `ENABLE_LIVE_SAMPLES` |
+| `*_live_poller.py` + `live_common.py` | `*-live.yml`, every 5 min, Mon–Fri 08:55–16:30 IST | `*_live.json`, `*_live_hourly.json`, `*_hourly_history.json`; Supabase `live_samples` (on since 4 Dec 2026; past sessions: `backfill_live_samples.py`) |
 | `excel_sync.py` | after daily jobs | OneDrive Excel (append-only) |
 | `mtf_pipeline.py` | `mtf-update` job each slot, plus 19:15 UTC MTF-only | `mtf_daily.json`, `mtf_stocks_latest.json`, `nse_mtf_daily.json`, `mtf_brokers.json`, `mtf_broker_live.json` |
 | `participants_pipeline.py`, `participants_report.py` | `participants-update` job each slot | `participants_<source>.json`, `participants_monthly.json`, `participants_daily.json` |
