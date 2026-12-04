@@ -4027,3 +4027,22 @@ body.rx-drawer-on { overflow: hidden; }
 @media (max-width: 640px) {
   .rx-table.rx-scen th:first-child, .rx-table.rx-scen td:first-child { position: sticky; left: 0; z-index: 1; background: var(--rx-surface); box-shadow: inset -1px 0 0 var(--rx-rule); }
 }
+
+/* ── Logic Tree tab (js/26-logic-tree.js): the path through the desk's tree is
+   the amber (--rx-warn) outline; every other branch stays quiet. */
+.lt-tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.lt-col h3 { margin: 0 0 2px; }
+.lt-q { margin: 0 0 8px; font-size: 12px; color: var(--rx-muted); min-height: 2.6em; }
+.lt-node { border: 1px solid var(--rx-rule); background: var(--rx-surface); padding: 7px 10px; margin-bottom: 6px; font-size: 12.5px; color: var(--rx-muted); line-height: 1.4; }
+.lt-node b { display: block; color: var(--rx-ink); font-weight: 600; font-size: 13px; }
+.lt-node span { font-variant-numeric: tabular-nums; }
+.lt-node.is-on { border: 2px solid var(--rx-warn-rule); background: var(--rx-warn-bg); color: var(--rx-ink); padding: 6px 9px; }
+.lt-node.is-on b { color: var(--rx-warn); }
+.lt-leaf { margin: 10px 0 0; font-size: 14px; }
+.lt-proj { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; }
+.lt-matrix th[colspan] { text-align: center; }
+.lt-matrix td.lt-cell { white-space: normal; min-width: 110px; text-align: left; vertical-align: top; }
+.lt-matrix td.lt-cell.is-prop { color: var(--rx-muted); }
+.lt-matrix td.lt-cell.is-on { background: var(--rx-warn-bg); box-shadow: inset 0 0 0 2px var(--rx-warn-rule); color: var(--rx-ink); font-weight: 600; }
+.lt-matrix sup { font-size: 9px; margin-left: 2px; }
+.lt-how { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }

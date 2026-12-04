@@ -628,6 +628,7 @@ const NAV_ICONS = {
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
+  tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></svg>',
   briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
 };
 
@@ -641,6 +642,8 @@ const NAV_ICONS = {
 // its own exchange's participant data and NSDL's market-wide FPI flows
 // Valuation inputs are a drawer on the Valuation Model tab (js/18-valuation-inputs.js),
 // not a tab of their own
+// Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
+// under each exchange's own view
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
 // under the All view only
 const EXCHANGE_TABS = {
@@ -650,6 +653,7 @@ const EXCHANGE_TABS = {
     { id: 'intraday',   label: 'Live Predictor',      icon: 'live' },
     { id: 'share',      label: 'Regression',          icon: 'share' },
     { id: 'valuation',  label: 'Valuation Model',     icon: 'advanced' },
+    { id: 'logictree',  label: 'Logic Tree',          icon: 'tree' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'participants', label: 'Participants',      icon: 'users' },
   ],
@@ -659,6 +663,7 @@ const EXCHANGE_TABS = {
     { id: 'intraday',   label: 'Live Predictor',       icon: 'live' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
+    { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'participants', label: 'Participants',        icon: 'users' },
   ],
@@ -667,6 +672,7 @@ const EXCHANGE_TABS = {
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
+    { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
     { id: 'competition', label: 'Competition',          icon: 'versus' },
   ],
   all: [
@@ -688,6 +694,7 @@ const TAB_TITLES = {
     intraday: 'Live Predictor',
     share: 'Regression',
     valuation: 'Valuation Model',
+    logictree: 'Logic Tree — ADR momentum × valuation, live',
     contracts: 'Contracts to Premium — NSE + BSE',
     participants: 'Participants — FII, DII, Pro, Client (NSE + NSDL)',
   },
@@ -697,6 +704,7 @@ const TAB_TITLES = {
     intraday: 'Live Predictor',
     share: 'Regression',
     valuation: 'Valuation Model',
+    logictree: 'Logic Tree — ADR momentum × valuation, live',
     contracts: 'Contracts to Premium — NSE + BSE',
     participants: 'Participants — FII, DII, Pro, Client (BSE + NSDL)',
   },
@@ -705,6 +713,7 @@ const TAB_TITLES = {
     prediction: 'Revenue Predictor',
     share: 'Regression',
     valuation: 'Valuation Model',
+    logictree: 'Logic Tree — ADR momentum × valuation, live',
     competition: 'Competition — NSE against MCX in commodity derivatives',
   },
   all: {
