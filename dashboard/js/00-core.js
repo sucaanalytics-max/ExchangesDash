@@ -645,7 +645,8 @@ const NAV_ICONS = {
 // Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
 // under each exchange's own view
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
-// under the All view only
+// under the All view only; so is Futures vs Cash (js/27-basis.js), which covers
+// the whole group's F&O names from its own file
 const EXCHANGE_TABS = {
   nse: [
     { id: 'revenue',    label: 'Revenue Summary',    icon: 'revenue' },
@@ -679,6 +680,7 @@ const EXCHANGE_TABS = {
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'signals',    label: 'Results Signals',     icon: 'list' },
+    { id: 'basis',      label: 'Futures vs Cash',     icon: 'versus' },
   ],
   nsebse: [
     { id: 'revenue',      label: 'Revenue Summary',     icon: 'revenue' },
@@ -720,6 +722,7 @@ const TAB_TITLES = {
     revenue: 'Combined Revenue — NSE + BSE + MCX',
     contracts: 'Contracts to Premium — NSE + BSE',
     signals: 'Results Signals — activity into results',
+    basis: 'Futures vs Cash — swaps, carry and calendar spreads',
   },
   nsebse: {
     revenue: 'NSE + BSE Revenue Summary',

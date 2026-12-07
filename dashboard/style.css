@@ -3244,6 +3244,11 @@ a.rx-link { display: inline; }
 /* Results Signals (24-signals.js): the results-date and activity-measure cells wrap narrower */
 .rx-table td.sig-cal { white-space: normal; min-width: 190px; text-align: left; }
 .rx-table td.sig-measure { white-space: normal; min-width: 150px; text-align: left; }
+/* Futures vs Cash (27-basis.js): the chart's measure switch and name picker on one row */
+.basis-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 12px; }
+.basis-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rx-muted); }
+.rx-in.basis-sel { width: auto; text-align: left; cursor: pointer; }
+.rx-table td.basis-flags { white-space: normal; min-width: 200px; text-align: left; }
 .rx-table .rx-num-in { width: 76px; }
 .rx-table-cap { position: sticky; left: 0; }
 

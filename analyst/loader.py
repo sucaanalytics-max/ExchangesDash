@@ -330,6 +330,24 @@ def _india_vix_window(d):
                        "from": d.get("from"), "to": d.get("to"), **(d.get("stats") or {})}}
 
 
+def _futures_basis_days(d):
+    """futures_basis: the stored {fields, rows} inputs, one row per (session, symbol), with the
+    derived basis from `series` for the stocks."""
+    t, s = d.get("days") or {}, d.get("series") or {}
+    fields = t.get("fields") or []
+    at = {x: i for i, x in enumerate(s.get("dates") or [])}
+    out = []
+    for r in t.get("rows") or []:
+        row = dict(zip(fields, r))
+        i, ser = at.get(row.get("date")), (s.get("names") or {}).get(row.get("symbol"))
+        if i is not None:
+            row["nifty_ann"] = (s.get("nifty_ann") or [None] * (i + 1))[i]
+            for k in ("ann", "rev_gain", "term"):
+                row[k] = ser[k][i] if ser else None
+        out.append(row)
+    return out
+
+
 def _results_calendar(d):
     """One row per known results meeting, plus each name's provisional next date."""
     out = []
@@ -585,6 +603,18 @@ _reg("results_calendar", f"{D}results_calendar.json", _results_calendar,
      caveats=_static("Provisional dates are last year's for the same quarter + 52 weeks, not announcements.",
                      "filed_at is IST: the exchange's dissemination time, else the submission time; null until found. "
                      "Each name's next results with the rule's entry / exit closes are in .raw['names'][id]['next']."))
+_reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
+     "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
+     "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",
+     None, caveats=_static(
+         "ann, rev_gain and term are fractions (0.12 = 12 % a year); ann adds dividends going ex before the near "
+         "expiry (.raw['dividends']); rev_gain is after 0.3 % costs at the Nifty's carry. Expiries are the first "
+         "after the session. The rules, and what blocks them (ban lists in .raw['bans'], dividends), are in "
+         ".raw['names'] for the latest session and futures_basis_signals for the last 60.",
+         "About a year of sessions is kept (the backtest behind the rules is the Signal Book's, from 2019)."))
+_reg("futures_basis_signals", f"{D}futures_basis.json", _key("signals"),
+     "Futures vs cash: the swap, carry and calendar rules' first session per name, rule and monthly series, "
+     "last 60 sessions (blocked days left out)", None, date_key="first")
 _reg("valuation_inputs", f"{D}valuation_inputs.json", _none,
      "Shared valuation defaults (hand-edited); use .raw", None, date_key=None)
 _reg("signal_tree_backtest", "data/signal_tree/backtest.json", _none,
