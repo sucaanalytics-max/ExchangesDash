@@ -346,7 +346,8 @@ def _results_calendar(d):
 
 
 def _nse_forecast(d):
-    """pnl_predicted_quarters, one row per quarter; the current one carries its sessions."""
+    """pnl_predicted_quarters, one row per quarter (horizon: ended, current or next); the current one
+    carries its sessions."""
     pred, model = d.get("pnl_predictor") or {}, d.get("pnl_forecast_model") or {}
 
     def key(q):
@@ -513,7 +514,8 @@ _reg("nse_pnl_fy", f"{D}nse_dashboard_data.json", _key("pnl_fy"), "NSE P&L by fi
                      "nse_pnl_fy's hand-kept rows. Files before Dec 2026 have no is_predicted here: their "
                      "FY 2027 row summed hand-kept forecasts for Q3 and Q4."))
 _reg("nse_forecast", f"{D}nse_enriched_data.json", _nse_forecast,
-     "NSE P&L forecast: the pipeline's default forecast (ratio model) for the quarter trading and the next",
+     "NSE P&L forecast: the pipeline's default forecast (ratio model) for any ended quarter awaiting results, "
+     "the quarter trading and the next (horizon ended / current / next)",
      "₹ Cr", date_key=None,
      caveats=_static("Re-made every run from the trading data to date (a date ref gives the forecast as it "
                      "stood then), at today's fee rates. transaction_rev is on NSE's reported basis: "

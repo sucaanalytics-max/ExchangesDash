@@ -168,6 +168,23 @@ class Pipeline(unittest.TestCase):
         eff_fy = {r["fy"]: r for r in eff["dashboard"]["pnl_fy"]}["FY 2027"]
         self.assertAlmostEqual(eff_fy["pat"], fy["pat"] - pred["Q4 FY 2027"]["pat"] + 1234.5, places=2)
 
+    def test_an_ended_quarter_keeps_a_row_until_its_results_are_in(self):
+        """Q3 has ended (5 sessions of Q4 traded) and is not reported: the published
+        pnl carries the model's Q3 from all its sessions, so FY 2027 still adds up."""
+        pnl = [reported("Q1 FY 2027", 3000), reported("Q2 FY 2027", 60 * 40 + 45)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = nse.build_outputs(self.rows(), pnl, [], {})
+        pred = out["enriched"]["pnl_predicted_quarters"]
+        self.assertEqual(pred["Q3 FY 2027"]["horizon"], "ended")
+        self.assertEqual(pred["Q3 FY 2027"]["trading_days"], 60)
+        rows = {r["quarter"]: r for r in out["dashboard"]["pnl"]}
+        q3 = rows["Q3 FY 2027"]
+        self.assertEqual((q3["forecast"], q3["pat"], q3["trading_days"]), ("model", pred["Q3 FY 2027"]["pat"], 60))
+        self.assertIn("all 60 sessions", q3["source"])
+        self.assertIn("Default forecast", rows["Q4 FY 2027"]["source"])
+        fy = {r["fy"]: r for r in out["dashboard"]["pnl_fy"]}["FY 2027"]
+        self.assertEqual(fy["predicted_quarters"], ["Q3 FY 2027", "Q4 FY 2027"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -190,3 +190,25 @@ class OtherTransactionCharges(unittest.TestCase):
         self.assertAlmostEqual(nxt["other_txn_rev"], 0.75 * days, places=2)
         self.assertEqual(nxt["special_rev"], 0)
         self.assertAlmostEqual(nxt["transaction_rev"], 55.75 * days, places=2)
+
+    def test_an_ended_quarter_awaiting_results_is_estimated_from_all_its_sessions(self):
+        """From a quarter's end to its results day: its own revenue, not an
+        extrapolation, so it is not left without a row (nse_pnl's hand-kept
+        forecasts were deleted on 7 Dec 2026)."""
+        pnl = [self._pnl("Q1 FY 2026", 3000), self._pnl("Q2 FY 2026", 3100)]
+        quarterly = [{"quarter": q, "days": n, "total_rev": r} for q, n, r in
+                     (("Q1 FY 2026", 60, 2950), ("Q2 FY 2026", 65, 3050), ("Q3 FY 2026", 61, 3200), ("Q4 FY 2026", 2, 110))]
+        special = [{"date": "2025-10-21", "fy_quarter": "Q3 FY 2026", "total_rev": 19.33}]
+        pred = {"transaction_rev_extrapolated": 3300.0, "daily_avg_rev": 55.0, "expected_trading_days": 60,
+                "other_txn_per_day": 0.75, "other_txn_rev": 45.0, "special_rev": 0}
+        got = nse.compute_predicted_quarters(pred, pnl, quarterly, special)
+        self.assertEqual(sorted(got, key=nse.quarter_sort_key), ["Q3 FY 2026", "Q4 FY 2026", "Q1 FY 2027"])
+        self.assertEqual([got[q]["horizon"] for q in ("Q3 FY 2026", "Q4 FY 2026", "Q1 FY 2027")],
+                         ["ended", "current", "next"])
+        ended = got["Q3 FY 2026"]
+        self.assertEqual((ended["trading_days"], ended["segments_rev"], ended["special_rev"], ended["other_txn_rev"]),
+                         (61, 3200.0, 19.33, 45.75))
+        self.assertAlmostEqual(ended["transaction_rev"], 3200 + 19.33 + 0.75 * 61, places=2)
+        # once reported, it is the reported row's, not the estimate's
+        got = nse.compute_predicted_quarters(pred, pnl + [self._pnl("Q3 FY 2026", 3260)], quarterly, special)
+        self.assertNotIn("Q3 FY 2026", got)
