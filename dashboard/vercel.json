@@ -3,6 +3,9 @@
   "functions": {
     "api/brokers.js": {
       "regions": ["bom1"]
+    },
+    "api/brokers-inputs.js": {
+      "regions": ["bom1"]
     }
   },
   "crons": [
@@ -74,6 +77,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
+        }
+      ]
+    },
+    {
+      "source": "/api/brokers-inputs",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
         }
       ]
     },

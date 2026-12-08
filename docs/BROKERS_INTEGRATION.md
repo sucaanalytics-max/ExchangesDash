@@ -76,7 +76,8 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   `dashboard/vercel.json`, and never add cache-busting query parameters to `/api/*` URLs.
 - **Numbers:** the front end shows what the engine published (`sb_summary_cells`,
   `sb_daily_revenue`, `sb_calibration`). It never re-computes ADR. One exception: when the reader
-  edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026; P/E;
+  edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026, and
+  FY29's own pair since 8 Dec 2026, which compound from Q4 FY28 and move only the FY29 column; P/E;
   discount rates), `patRecompute` in
   `33-brokers-pat.js` re-runs the engine's PAT recompute (a port of its `src/engine/pat_kit.py`)
   from the kit rows the engine publishes in `sb_pat_lines`, and the Valuation Model tab re-weights its ADR
@@ -90,7 +91,17 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   slope × ADR by ∓ the band) and `valuation.ratio` ((mean ∓ 1 SD) × ADR) on the window's published fit. At the
   published ADR (`adr_now`) it must reproduce the published regression and ratio lines, checked on load
   (`brkValAdrCheck`, to ₹0.005); if it doesn't, the input is not offered and the page shows the published figures only.
-  `tests/test_broker_pat.py` runs it on a published Groww run. These edits are never saved. Motilal Oswal has a Valuation
+  `tests/test_broker_pat.py` runs it on a published Groww run. **Save as default** (AB, 8 Dec 2026: no gate for the
+  reader, for everyone, and the engine's next run): the PAT inputs, the method weights and the ADR basis (not a typed
+  ADR) can be saved through `dashboard/api/brokers-inputs.js` into the brokers project's `sb_input_defaults`
+  (migration `20261208_sb_input_defaults.sql` there). GET reads the table with the publishable key; POST calls
+  `sb_save_input_defaults` with a token only the server holds (`BROKERS_SAVE_TOKEN`, Vercel env, set by this repo's
+  owner, who sends the brokers side only its SHA-256 for `private.sb_set_save_token_hash`), only as JSON from the
+  dashboard's own origin. The tabs start from the saved values (recalculated on the
+  page, tinted, until the engine publishes at them: `run_pat.py` reads a saved value over the `sb_assumptions` row of
+  the same key and names it in the rule; `valuation.py` publishes `adr_qtd` and `adr_basis_dma` beside `adr_now`).
+  Every Save is logged with the values it replaced (`sb_input_saves`); tests in `tests/test_brokers_inputs_api.py`.
+  Other edits stay in memory. Motilal Oswal has a Valuation
   tab without a PAT model (`val: true` in `BRK_VIEWS`): it shows only the consolidated P/B the engine publishes in
   `sb_valuation_lines` (sections `pb`, `pb_bands`, `pb_book`), with mean ± 1 / 2 SD bands per period (3M, 6M, 1Y, 2Y, 3Y,
   since Apr 2025; a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and

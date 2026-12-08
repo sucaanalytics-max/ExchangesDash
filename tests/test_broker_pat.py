@@ -19,7 +19,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 BROKERS = ("ANGELONE", "GROWW")
 PAT = ["brkPeriodOrder", "BRK_FY_MONTHS", "BRK_PAT_SCENARIOS", "BRK_PAT_REV", "BRK_PAT_COST", "BRK_PAT_FIXED_Q",
        "BRK_PAT_FIXED_FY2", "BRK_PAT_TOTALS", "BRK_PAT_TREASURY", "BRK_PAT_KIT_KEYS", "BRK_PAT_KIT_BROKER",
-       "brkPatKit", "patRecompute", "brkPatTol", "brkPatCheck"]
+       "brkPatKit", "brkPatGrowth", "patRecompute", "brkPatTol", "brkPatCheck"]
 
 
 def vectors(broker):
@@ -30,7 +30,7 @@ def recompute_cases(doc):
     """[{key: recomputed}] per case, from patRecompute on the kit of doc's rows."""
     return js_eval(PAT, """(() => { const { kit, missing } = brkPatKit(DATA.rows);
       if (!kit) throw new Error('kit incomplete: ' + missing.join(', '));
-      return DATA.cases.map(c => patRecompute(kit, c.g, c.pe, c.disc, c.today, c.gm)); })()""", doc)
+      return DATA.cases.map(c => patRecompute(kit, c.g, c.pe, c.disc, c.today, c.gm, c.g29, c.gm29)); })()""", doc)
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -110,6 +110,43 @@ class EngineVectors(unittest.TestCase):
         self.assertGreater(mtf["FY 2028|mtf|"], base["FY 2028|mtf|"] + 100)
         self.assertGreater(mtf["FY 2028|pat|"], base["FY 2028|pat|"])
 
+    def test_fy29_follows_fy28(self):
+        # FY 2029 (engine, 8 Dec 2026): four more quarters on the growth path, every other line from FY28 by FY28's
+        # rules; a P&L column only (no valuation)
+        for broker in BROKERS:
+            doc = vectors(broker)
+            inp = {r["line"]: r["value"] for r in doc["rows"] if r["period_key"] == "inputs"}
+            b0, m0, d29 = inp["k_adr_broking0"], inp["k_adr_mtf0"], inp["k_fy29_days"]
+            self.assertEqual(js_eval(PAT, "brkPatKit(DATA.rows).kit.fy3", doc), "FY 2029")
+            for case, out in zip(doc["cases"], recompute_cases(doc)):
+                g, gm = case["g"], case["gm"]
+                g29, gm29 = case.get("g29", g), case.get("gm29", gm)   # FY29's own rates from Q4 FY28 (step 5) on
+                fy29 = [out[f"Q{k} FY 2029|adr_consol|"] for k in (1, 2, 3, 4)]
+                self.assertAlmostEqual(out["FY 2029|adr_consol|"], sum(fy29) / 4, places=9)
+                self.assertAlmostEqual(out["FY 2029|adr_broking|"], b0 * (1 + g) ** 5 * sum((1 + g29) ** k for k in (1, 2, 3, 4)) / 4, places=9)
+                self.assertAlmostEqual(out["FY 2029|adr_mtf|"], m0 * (1 + gm) ** 5 * sum((1 + gm29) ** k for k in (1, 2, 3, 4)) / 4, places=9)
+                self.assertAlmostEqual(out["FY 2029|op_revenue|"], out["FY 2029|adr_consol|"] * d29, places=6)
+                parts = sum(out[f"FY 2029|{k}|"] for k in ("op_revenue", "treasury_rev", "other_inc"))
+                self.assertAlmostEqual(parts, out["FY 2029|total_income|"], places=6)
+                self.assertAlmostEqual(out["FY 2029|other|"], out["FY 2028|other|"], places=9)
+                if broker == "GROWW":
+                    self.assertGreaterEqual(out["FY 2029|finance|"], 4 * inp["k_finance_base"] - 1e-9)
+                self.assertFalse([k for k in out if k.startswith("FY 2029|") and not k.endswith("|")])
+
+    def test_fy29_rates_move_only_fy29(self):
+        # FY29's own QoQ rates (8 Dec 2026): nothing up to Q4 FY28 moves, FY29 does
+        for broker in BROKERS:
+            doc = vectors(broker)
+            cases, outs = doc["cases"], recompute_cases(doc)
+            d = next(i for i, c in enumerate(cases) if c["name"] == "defaults")
+            f = next(i for i, c in enumerate(cases) if "g29" in c and c["g"] == cases[d]["g"] and c["gm"] == cases[d]["gm"])
+            for k, v in outs[d].items():
+                if "FY 2029" not in k:
+                    self.assertAlmostEqual(outs[f][k], v, places=9, msg=(broker, k))
+            self.assertNotAlmostEqual(outs[f]["FY 2029|pat|"], outs[d]["FY 2029|pat|"], places=3)
+            dflt = js_eval(PAT, "brkPatKit(DATA.rows).kit.defaults", doc)
+            self.assertEqual((dflt["g29"], dflt["gm29"]), (dflt["g"], dflt["gm"]))
+
     def test_omitted_gm_is_the_published_default(self):
         doc = vectors("GROWW")
         a, b = js_eval(PAT, """(() => { const { kit } = brkPatKit(DATA.rows);
@@ -148,6 +185,16 @@ class OlderRuns(unittest.TestCase):
         self.assertIn("in_qoq_growth", out["missing"])
         self.assertIn("k_step Q1 FY 2028", out["missing"])
 
+    def test_run_before_fy29_shows_three_years(self):
+        # a run published before 8 Dec 2026 has no FY 2029 rows and no k_fy29_days: no FY29, and the check still passes
+        for broker in BROKERS:
+            doc = vectors(broker)
+            rows = [r for r in doc["rows"] if "FY 2029" not in r["period_key"] and r["line"] != "k_fy29_days"]
+            out = js_eval(PAT, """(() => { const { kit } = brkPatKit(DATA); const d = kit.defaults;
+              return [kit.fy3, kit.fy3q, brkPatCheck(kit, DATA),
+                      Object.keys(patRecompute(kit, d.g, d.pe, d.disc, d.today, d.gm)).filter(k => k.includes('FY 2029'))]; })()""", rows)
+            self.assertEqual(out, [None, [], [], []], broker)
+
     def test_one_missing_input_is_reported(self):
         doc = vectors("GROWW")
         rows = [r for r in doc["rows"] if not (r["line"] == "in_pe" and r["scenario"] == "bull") and r["line"] != "k_prev_float"]
@@ -179,7 +226,7 @@ class OlderRuns(unittest.TestCase):
         out = js_eval(PAT, "(({ kit }) => [kit.broker, kit.fy1, kit.fy2, kit.fy0, kit.proj, kit.defaults])(brkPatKit(DATA.rows))",
                       vectors("ANGELONE"))
         self.assertEqual(out[:5], ["ANGELONE", "FY 2027", "FY 2028", "FY 2026", ["Q3 FY 2027", "Q4 FY 2027"]])
-        self.assertEqual(out[5], {"g": 0.03, "gm": 0.03, "pe": [22, 27, 32], "disc": 0.2, "today": 0.1})
+        self.assertEqual(out[5], {"g": 0.03, "gm": 0.03, "g29": 0.03, "gm29": 0.03, "pe": [22, 27, 32], "disc": 0.2, "today": 0.1})
 
     def test_run_without_mtf_growth_row_grows_mtf_at_the_broking_rate(self):
         doc = vectors("GROWW")

@@ -16,6 +16,10 @@
 // So is the ADR the regression and ratio methods value (AB, 14 Nov 2026): the reader's ₹ Cr / day
 // replaces the current quarter's ADR in both (brkValAtAdr, from the window's published fit), and
 // Default puts the published one back; memory only, per broker and run.
+// Save as default (AB, 8 Dec 2026): the weights and the ADR basis (not a typed ADR, which would go stale) can be saved
+// for every reader through /api/brokers-inputs (brkSaveDefaults, js/33); the page starts from them and the engine
+// publishes at them on its next run (val_weights, val_adr_basis; the engine's adr_qtd / adr_basis_dma lines say
+// which basis a run used).
 
 const BRK_VAL_METHODS = [['regression', 'Regression'], ['ratio', 'Ratio analysis'], ['adr', 'ADR (PAT model)']];
 const BRK_VAL_SCEN = [['bear', 'Bear'], ['base', 'Base'], ['bull', 'Bull']];
@@ -26,12 +30,19 @@ const BRK_VAL_SCEN = [['bear', 'Bear'], ['base', 'Base'], ['bull', 'Bull']];
 const BRK_VAL_WINDOWS = [['all', 'All'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['2y', '2Y'], ['3y', '3Y'], ['apr25', 'Since Apr 2025']];
 BRK.valView = { win: 'all' };
 // The method weights as the reader set them, per broker id: { run, w: { method: fraction } }. Kept only
-// while they differ from the published weights; memory only, never saved.
+// while they differ from the published weights; memory only (Save as default saves them for everyone).
 const BRK_VAL_W = {};
 // The reader's ADR for the regression and ratio methods, per broker id: { run, basis, adr } (₹ Cr / day; basis
 // 'qtd' the current quarter's average so far, as published, or 'dma' the latest 45-day ADR). Kept only while it
-// differs from the published one; memory only, never saved.
+// differs from the default; memory only (Save as default saves the basis for everyone).
 const BRK_VAL_ADR = {};
+
+// The saved default weights { method: fraction } (val_weights 'regression,ratio,adr'), or null
+function brkValSavedWeights(saved) {
+  const xs = String(saved?.val_weights?.value_text || '').split(',').map(Number);
+  if (xs.length !== BRK_VAL_METHODS.length || !xs.every(x => isFinite(x) && x >= 0) || !(xs.reduce((a, b) => a + b, 0) > 0)) return null;
+  return Object.fromEntries(BRK_VAL_METHODS.map(([m], i) => [m, xs[i]]));
+}
 // The ADR bases of the toggle above the valuation: [key, label]
 const BRK_VAL_ADR_BASES = [['dma', '45-DMA'], ['qtd', 'quarter average']];
 
@@ -122,7 +133,13 @@ function brkValScale(w) {
 // ast: { basis, adr } the ADR the regression and ratio methods use and the basis toggle's pick (edited in place),
 // adr0 the published one (the quarter's average so far), dmaNow the latest 45-DMA, fit the window's published fit
 // (brkValAtAdr), adrQ the quarter, basisLbl / basisVal a basis's label and ADR; ast is null when the fit isn't published.
-function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive, runId, broker, ast, adr0, fit, adrQ, dmaNow, basisLbl, basisVal, adrSub }) {
+// Wd / Bd: the default weights and basis (saved, else published); pubBasis the basis of the published figures;
+// saved: brkSavedLoad's answer.
+function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive, runId, broker, ast, adr0, fit, adrQ, dmaNow, basisLbl, basisVal, adrSub, Wd, Bd, pubBasis, saved }) {
+  const canSave = !!saved?.can_save;
+  const noSave = saved ? 'Saving is not set up yet' : "Couldn't read the saved defaults: reload to save";
+  const whenOf = key => brkSavedWhen(saved?.saved, [key]);
+  let wNote = '', bNote = '';                       // the last Save from this page, for the status lines
   const ins = [...root.querySelectorAll('[data-vw]')];
   const adrIn = root.querySelector('[data-vadr]');
   const near = (a, b) => Math.abs(a - b) < 1e-9;
@@ -130,7 +147,7 @@ function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive,
   const sameAdr = (a, b) => Math.round(a * 100) === Math.round(b * 100);
   const pctTxt = x => `${fmtNum(x * 100, 0)} %`;
   const adrTxt = a => `₹${fmtNum(a, 2)} Cr / day`;
-  const setInputs = () => ins.forEach(i => { i.value = String(+(wst[i.dataset.vw] * 100).toFixed(4)); });
+  const setInputs = () => ins.forEach(i => { i.value = String(+(wst[i.dataset.vw] * 100).toFixed(2)); });   // 33.33, not 33.3333
   const setAdr = () => { if (adrIn) adrIn.value = ast.adr.toFixed(2); };
   const paint = () => {
     const { sum, scaled } = brkValScale(wst);
@@ -177,10 +194,16 @@ function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive,
     sumCell.classList.toggle('brk-val-off', !near(sum, 1));
     if (near(sum, 1)) sumCell.removeAttribute('title'); else sumCell.title = 'The weights do not add up to 100 %: the net value uses them scaled to 100 %';
     ins.forEach(i => i.classList.toggle('is-edited', !near(wst[i.dataset.vw], W[i.dataset.vw])));
-    root.querySelector('[data-val-reset]').disabled = !edited;
-    root.querySelector('[data-val-state]').textContent = !edited ? `Published weights: ${BRK_VAL_METHODS.map(([m, l]) => `${l} ${pctTxt(W[m])}`).join(', ')}.`
+    const wDef = BRK_VAL_METHODS.every(([m]) => near(wst[m], Wd[m]));
+    root.querySelector('[data-val-reset]').disabled = wDef;
+    const wSave = root.querySelector('[data-val-wsave]');
+    wSave.disabled = wDef || !scaled || !canSave;
+    wSave.title = !canSave ? noSave : wDef ? 'These are the default weights' : 'Make these weights (scaled to 100 %) the default for everyone; the engine publishes at them on its next daily run';
+    const wTxt = w => BRK_VAL_METHODS.map(([m, l]) => `${l} ${pctTxt(w[m])}`).join(', ');
+    root.querySelector('[data-val-state]').textContent = !edited ? `Published weights: ${wTxt(W)}.`
       : !scaled ? 'Your weights add up to 0 %: there is no weighted value.'
-        : `Showing your weights${near(sum, 1) ? '' : `, which add up to ${pctTxt(sum)} and are scaled to 100 %`}; the net value and upside are recalculated (tinted). Not saved.`;
+        : wDef ? `${wNote || `Default weights saved ${whenOf('val_weights') ? `on ${whenOf('val_weights')}` : 'on the dashboard'}`}: ${wTxt(Wd)}. The engine publishes at them on its next daily run; until then the net value and upside are recalculated here (tinted).`
+          : `Showing your weights${near(sum, 1) ? '' : `, which add up to ${pctTxt(sum)} and are scaled to 100 %`}; the net value and upside are recalculated (tinted).${canSave ? ' Save as default to make them everyone\'s.' : ''}`;
     if (edited) BRK_VAL_W[broker] = { run: runId, w: { ...wst } }; else delete BRK_VAL_W[broker];
     if (ast) {
       const b0 = basisVal(ast.basis), typed = !sameAdr(ast.adr, b0);   // typed: the input differs from the basis
@@ -188,18 +211,22 @@ function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive,
       const def = root.querySelector('[data-val-adr-default]');
       def.disabled = !typed;
       def.textContent = `Default: ${basisLbl(ast.basis)} ${fmtNum(b0, 2)}`;
-      const vsQ = `${rxSignedPct(ast.adr / adr0 - 1)} vs ${adrQ ? `${adrQ}'s` : 'the quarter\'s'} average ${fmtNum(adr0, 2)}`;
+      const desc = k => (k === 'dma' ? `the 45-DMA${dmaNow ? ` on ${fmtLongDate(dmaNow.date)}` : ''}` : `${adrQ ? `${adrQ}'s` : 'the current quarter\'s'} average ADR so far`);
+      const bSave = root.querySelector('[data-val-bsave]');
+      bSave.disabled = ast.basis === Bd || !canSave;
+      bSave.title = !canSave ? noSave : ast.basis === Bd ? `${basisLbl(Bd)} is the default basis` : `Make ${basisLbl(ast.basis)} the default basis for everyone (a typed ADR is not saved); the engine publishes at it on its next daily run`;
+      const bTxt = ast.basis !== Bd ? ''
+        : Bd !== pubBasis ? ` ${bNote || `${basisLbl(Bd)} is the default basis, saved ${whenOf('val_adr_basis') ? `on ${whenOf('val_adr_basis')}` : 'on the dashboard'}`}: the engine publishes at it on its next daily run.`
+          : bNote ? ` ${bNote}.` : '';
       root.querySelector('[data-val-adr-state]').textContent = !adrOn
-        ? `Regression and ratio at ${adrQ ? `${adrQ}'s` : 'the current quarter\'s'} average ADR so far, ${adrTxt(adr0)} (published).`
-        : !typed && ast.basis === 'dma'
-          ? `Regression and ratio at the 45-DMA, ${adrTxt(ast.adr)} on ${fmtLongDate(dmaNow.date)} (${vsQ}); they, the net value and the upside are recalculated (tinted). Not saved.`
-          : `Regression and ratio at your ADR, ${adrTxt(ast.adr)} (${vsQ}); they, the net value and the upside are recalculated (tinted). Not saved.`;
-      if (adrOn || ast.basis !== 'qtd') BRK_VAL_ADR[broker] = { run: runId, basis: ast.basis, adr: ast.adr }; else delete BRK_VAL_ADR[broker];
+        ? `Regression and ratio at ${desc(pubBasis)}, ${adrTxt(adr0)} (published).${bTxt}`
+        : `Regression and ratio at ${typed ? 'your ADR' : desc(ast.basis)}, ${adrTxt(ast.adr)} (${rxSignedPct(ast.adr / adr0 - 1)} vs the published ${fmtNum(adr0, 2)}); they, the net value and the upside are recalculated (tinted).${bTxt}${typed ? ' A typed ADR is not saved: Save as default keeps the basis only.' : ''}`;
+      if (adrOn || ast.basis !== Bd) BRK_VAL_ADR[broker] = { run: runId, basis: ast.basis, adr: ast.adr }; else delete BRK_VAL_ADR[broker];
       // the ADR KPI tile: the ADR behind the regression, ratio and net value shown
       setK('adr-lbl', adrOn ? 'ADR in use' : 'Current ADR');
       setK('adr-v', `${rxCr(adrOn ? ast.adr : adr0, 2)}<small> / day</small>`);
       setK('adr-s', adrOn
-        ? escHtml(`${!typed && ast.basis === 'dma' ? `45-DMA on ${fmtLongDate(dmaNow.date)}` : 'your ADR'} · published: ${adrQ ? `${adrQ} average` : 'quarter average'} ${fmtNum(adr0, 2)}`)
+        ? escHtml(`${typed ? 'your ADR' : ast.basis === 'dma' ? `45-DMA on ${fmtLongDate(dmaNow.date)}` : `${adrQ ? `${adrQ} average` : 'quarter average'}`} · published: ${pubBasis === 'dma' ? '45-DMA' : adrQ ? `${adrQ} average` : 'quarter average'} ${fmtNum(adr0, 2)}`)
         : escHtml(adrSub));
     }
   };
@@ -227,9 +254,46 @@ function brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive,
     else if (e.target.closest('[data-vw]')) setInputs();
   });
   root.querySelector('[data-val-reset]').addEventListener('click', () => {
-    Object.assign(wst, W);
+    Object.assign(wst, Wd);
     setInputs();
     paint();
+  });
+  // Save as default: the weights (scaled to 100 %), or the basis; the stored values come back and are shown
+  const saveDefault = async (btn, stateSel, inputs, ask, done) => {
+    if (!window.confirm(ask)) return;
+    btn.disabled = true;
+    root.querySelector(stateSel).textContent = 'Saving…';
+    try {
+      const s = await brkSaveDefaults(broker, 'valuation', inputs);
+      saved = { saved: s, can_save: true };
+      done(s);
+    } catch (err) {
+      paint();
+      root.querySelector(stateSel).textContent = `Not saved: ${err.message}.`;
+      return;
+    }
+    paint();
+  };
+  root.querySelector('[data-val-wsave]').addEventListener('click', e => {
+    const { scaled } = brkValScale(wst);
+    if (!scaled) return;
+    saveDefault(e.currentTarget, '[data-val-state]', { val_weights: BRK_VAL_METHODS.map(([m]) => scaled[m]) },
+      `Save these weights as the default for everyone?\n\n${BRK_VAL_METHODS.map(([m, l]) => `${l} ${pctTxt(scaled[m])}`).join(', ')}\n\nEvery reader's Valuation Model starts from them, and the engine publishes at them on its next daily run.`,
+      s => {
+        Wd = brkValSavedWeights(s) || Wd;
+        Object.assign(wst, Wd);
+        wNote = `Saved as everyone's default on ${brkSavedWhen(s, ['val_weights']) || 'the dashboard'}`;
+        setInputs();
+      });
+  });
+  root.querySelector('[data-val-bsave]')?.addEventListener('click', e => {
+    const basis = ast.basis;
+    saveDefault(e.currentTarget, '[data-val-adr-state]', { val_adr_basis: basis },
+      `Save ${basisLbl(basis)} as the default ADR basis for everyone?\n\nEvery reader's regression and ratio start from it, and the engine publishes at it on its next daily run. A typed ADR is not saved.`,
+      s => {
+        Bd = s.val_adr_basis?.value_text || basis;
+        bNote = `${basisLbl(Bd)} saved as everyone's default basis on ${brkSavedWhen(s, ['val_adr_basis']) || 'the dashboard'}`;
+      });
   });
   // Default: back to the picked basis's ADR; the toggle: a basis, and its ADR into the input
   root.querySelector('[data-val-adr-default]')?.addEventListener('click', () => {
@@ -366,6 +430,7 @@ function brkValPeWindows(win, bands) {
 
 async function buildBrokersValuation() {
   const el = brkSection('val'), summary = BRK.summary;
+  const savedReq = brkSavedLoad(BRK_BROKER.id);   // the saved default weights and basis, in parallel
   if (!BRK.val || BRK.valFor !== summary) {
     el.innerHTML = '<div class="brk-wrap"><div class="brk-empty">Loading the valuation…</div></div>';
     let val;
@@ -400,6 +465,8 @@ async function buildBrokersValuation() {
     brkValPbWire(el.firstElementChild, X, st);
     return;
   }
+  const saved = await savedReq;
+  if (BRK.summary !== summary || BRK.val !== val) return;   // the broker or run changed meanwhile
   const avail = BRK_VAL_WINDOWS.filter(([k]) => X.sum[k] || X.bands[k]).map(([k]) => k);
   if (!avail.includes(st.win)) st.win = 'all';
   const win = st.win, fitWin = X.sum[win] ? win : 'all';   // a window only the P/E history covers keeps the All fit
@@ -417,9 +484,14 @@ async function buildBrokersValuation() {
   const ovr = patOn ? brkValReweight(vals, W, vals.adr, close) : null;   // at the published weights
   // the weights as inputs (only with every method's figures published): the reader's, else the published
   const wSaved = BRK_VAL_W[BRK_BROKER.id];
-  const wst = complete ? (wSaved && wSaved.run === val.run.run_id ? { ...wSaved.w } : { ...W }) : null;
-  // the ADR the regression and ratio methods use: the reader's (this run), else the published current ADR
+  const sv = saved?.saved || null;
+  const Wd = (complete && brkValSavedWeights(sv)) || W;          // the default weights: saved, else published
+  const wst = complete ? (wSaved && wSaved.run === val.run.run_id ? { ...wSaved.w } : { ...Wd }) : null;
+  // the ADR the regression and ratio methods use: the reader's (this run), else the default basis's. adr0: the
+  // published one (the quarter's average so far, or the 45-DMA when the run used a saved dma basis)
   const adr0 = inp('adr_now');
+  const pubBasis = inp('adr_basis_dma') === 1 ? 'dma' : 'qtd';
+  const adrQtd = pubBasis === 'qtd' ? adr0 : inp('adr_qtd');     // a run before 8 Dec 2026 has no adr_qtd: adr_now is it
   const fit = { slope: inp('slope'), intercept: inp('intercept'), band: inp('band'), mean: inp('ratio_mean'), sd: inp('ratio_sd') };
   const adrQ = brkValQuarter(val.run.as_of_date);   // the quarter of adr_now: the run's as-of date's
   const adrSub = (I.adr_now?.rule || '').replace(/^mean daily ADR \(broking \+ MTF\) over /, '');   // the ADR tile's line
@@ -428,8 +500,11 @@ async function buildBrokersValuation() {
   if (adrOff.length && adr0) console.warn(`Valuation ${BRK_BROKER.id}: the ADR input is off; the page's regression / ratio formula does not reproduce the published ${adrOff.join(', ')}`);
   const dmaNow = brkValLatestDma(X.days);   // the 45-DMA basis: the series' latest 45-day ADR
   const aSaved = BRK_VAL_ADR[BRK_BROKER.id], aKeep = aSaved && aSaved.run === val.run.run_id;
-  const ast = wst && !adrOff.length
-    ?{ basis: aKeep && (aSaved.basis !== 'dma' || dmaNow) ? aSaved.basis : 'qtd', adr: aKeep ? aSaved.adr : adr0 } : null;
+  const basisVal = k => (k === pubBasis ? adr0 : k === 'dma' ? dmaNow?.dma : adrQtd);
+  const okBasis = k => k === 'qtd' || k === 'dma' ? basisVal(k) != null : false;
+  const Bd = okBasis(sv?.val_adr_basis?.value_text) ? sv.val_adr_basis.value_text : pubBasis;   // the default basis
+  const b0 = aKeep && okBasis(aSaved.basis) ? aSaved.basis : Bd;
+  const ast = wst && !adrOff.length ? { basis: b0, adr: aKeep && okBasis(aSaved.basis) ? aSaved.adr : basisVal(b0) } : null;
   const v = (line, s) => (ovr && ovr[line] ? ovr[line][s] : S[line]?.[s]?.value ?? null);
   const ovrRule = line => (ovr && ovr[line] ? ` title="${escHtml(`recalculated on this page from the PAT Predictor tab's inputs (${patLive.desc})`)}"` : null);
   const winLabel = k => BRK_VAL_WINDOWS.find(w => w[0] === k)[1];
@@ -469,7 +544,6 @@ async function buildBrokersValuation() {
   // the ADR the regression and ratio methods value at (its own panel, right above the valuation): a toggle between
   // the latest 45-DMA and the current quarter's average so far (the published one), and an input for any ADR
   const basisLbl = k => (k === 'dma' ? '45-DMA' : `${adrQ || 'Quarter'} average`);
-  const basisVal = k => (k === 'dma' ? dmaNow?.dma : adr0);
   const adrPanel = ast ? rxPanel({
     title: 'ADR for regression and ratio', meta: '₹ Cr / day, broking + MTF · the PAT model (ADR method) is not affected',
     body: `<div class="brk-val-adr">
@@ -482,6 +556,7 @@ async function buildBrokersValuation() {
       <div><label class="rx-lbl" for="${`brk-${BRK_BROKER.view}-val-adr`}">ADR (type your own)</label>
         <span class="brk-val-adr-in"><input id="${`brk-${BRK_BROKER.view}-val-adr`}" class="rx-in rx-num-in" type="number" step="0.5" min="0" inputmode="decimal" data-vadr aria-describedby="${`brk-${BRK_BROKER.view}-val-adr-st`}"><span class="brk-val-unit">₹ Cr / day</span></span></div>
       <button type="button" class="rx-btn" data-val-adr-default>Default</button>
+      <button type="button" class="rx-btn rx-btn-save" data-val-bsave>Save basis as default</button>
       <p class="rx-foot" id="${`brk-${BRK_BROKER.view}-val-adr-st`}" data-val-adr-state role="status" aria-live="polite"></p></div>`,
   }) : '';
   const triangulation = rxPanel({
@@ -492,16 +567,17 @@ async function buildBrokersValuation() {
         <tr class="rx-sub"><td class="rx-l">Net value (weighted)</td><td data-vsum>100 %</td>${BRK_VAL_SCEN.map(([s]) => `<td data-vv="net|${s}"${tip(S.net?.[s], 'net')}${ovr ? ' class="brk-pat-chg"' : ''}>${fmtNum(v('net', s), 2)}</td>`).join('')}</tr>
         <tr><td class="rx-l">Upside vs the close</td><td></td>${BRK_VAL_SCEN.map(([s]) => { const u = v('upside', s); return `<td data-vv="upside|${s}" class="${u >= 0 ? 'rx-up' : 'rx-dn'}${ovr ? ' brk-pat-chg' : ''}"${tip(S.upside?.[s], 'upside')}>${rxSignedPct(u)}</td>`; }).join('')}</tr>
       </tbody></table></div>
-      ${wst ? `<div class="brk-val-wbar"><button type="button" class="rx-btn" data-val-reset>Reset weights to published</button>
+      ${wst ? `<div class="brk-val-wbar"><button type="button" class="rx-btn" data-val-reset>Reset weights to default</button>
+        <button type="button" class="rx-btn rx-btn-save" data-val-wsave>Save as default</button>
         <p class="rx-foot" data-val-state role="status" aria-live="polite"></p></div>` : ''}`,
     foot: `Regression: ${escHtml(I.slope ? `price = ${fmtNum(inp('slope'), 3)} × 45-day ADR + ${fmtNum(inp('intercept'), 2)}` : '—')}; bear / bull move the slope term by ∓ ${pct(inp('band') || 0)}.
       Ratio: price ÷ 45-day ADR, mean ${fmtNum(inp('ratio_mean'), 2)} ± 1 SD ${fmtNum(inp('ratio_sd'), 2)}, × ${ast ? 'the ADR above' : 'the current quarter\'s ADR'}; the regression too is valued at ${ast ? 'that ADR' : 'it'}.
       ADR: the PAT Predictor tab's FY 2028 target price today (P/E × EPS, discounted)${ovr ? `, here at the inputs you set on that tab (${escHtml(patLive.desc)}), so the ADR row, the net value and the upside are recalculated on this page with the weights in the table; reset them there to see the published figures` : ''}.
-      ${wst ? 'Weights: type your own and the net value and upside are recalculated on this page (Σ weight × price; weights that do not add up to 100 % are scaled to it); edits are not saved.' : ''}
-      ${ast ? `The regression and ratio rows value the ADR in the panel above (published: ${escHtml(adrQ || 'the current quarter')}'s average so far, ${fmtNum(adr0, 2)}); pick the 45-DMA or type your own and they are recalculated with this window's fit, then the net value and upside. Not saved.` : ''}`,
+      ${wst ? 'Weights: type your own and the net value and upside are recalculated on this page (Σ weight × price; weights that do not add up to 100 % are scaled to it); Save as default makes them everyone\'s default and the engine\'s on its next daily run.' : ''}
+      ${ast ? `The regression and ratio rows value the ADR in the panel above (published: ${pubBasis === 'dma' ? 'the 45-DMA' : `${escHtml(adrQ || 'the current quarter')}'s average so far`}, ${fmtNum(adr0, 2)}); pick a basis or type your own and they are recalculated with this window's fit, then the net value and upside. Save basis as default saves the basis (not a typed ADR) for everyone and the engine.` : ''}`,
     how: rxHow('Inputs and their source', `<div class="rx-scroll"><table class="rx-table">
-      <tbody>${Object.values(I).sort((a, b) => a.sort_order - b.sort_order).map(r => `<tr><td class="rx-l">${escHtml(r.label)}</td><td>${r.unit === 'fraction' ? fmtNum(r.value, 3) : fmtNum(r.value, r.unit === 'days' ? 0 : 2)}</td><td class="rx-l rx-wrap">${escHtml(r.rule || '')}</td></tr>`).join('')}</tbody></table></div>
-      <p class="rx-foot">The weights, band, 45-day window and series start are rows of <code>sb_assumptions</code> (key prefix <code>val_</code>) in the brokers-dashboard project, each naming its workbook cell.</p>`),
+      <tbody>${Object.values(I).filter(r => r.line !== 'adr_basis_dma').sort((a, b) => a.sort_order - b.sort_order).map(r => `<tr><td class="rx-l">${escHtml(r.label)}</td><td>${r.unit === 'fraction' ? fmtNum(r.value, 3) : fmtNum(r.value, r.unit === 'days' ? 0 : 2)}</td><td class="rx-l rx-wrap">${escHtml(r.rule || '')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="rx-foot">The weights, band, 45-day window and series start are rows of <code>sb_assumptions</code> (key prefix <code>val_</code>) in the brokers-dashboard project, each naming its workbook cell; weights and an ADR basis saved on this page (<code>sb_input_defaults</code>) are read over them.</p>`),
   });
 
   // ── Charts (the workbook's ADR model sheets), each with its own Timeline (BRK.valView.chart, kept until the
@@ -534,7 +610,7 @@ async function buildBrokersValuation() {
   </div></div>`;
   const root = el.firstElementChild;
   rxOnSeg(root, 'brkValWin', k => { st.win = k; st.chart = {}; buildBrokersValuation(); });
-  if (wst) brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive, runId: val.run.run_id, broker: BRK_BROKER.id, ast, adr0, fit, adrQ, dmaNow, basisLbl, basisVal, adrSub });
+  if (wst) brkValWeightInputs(root, { W, wst, vals, S, ovr, close, patOn, patLive, runId: val.run.run_id, broker: BRK_BROKER.id, ast, adr0, fit, adrQ, dmaNow, basisLbl, basisVal, adrSub, Wd, Bd, pubBasis, saved });
 
   const xTicks = brkValXTicks;
   const rupee = { ticks: { callback: x => '₹' + fmtNum(x, 0) } };
