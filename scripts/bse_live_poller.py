@@ -246,9 +246,64 @@ def fetch_stock_price(ticker="BSE.NS"):
 
 
 # ---------------------------------------------------------------------------
+# Source check (--check): read-only, for .github/workflows/live-sources.yml
+# ---------------------------------------------------------------------------
+FO_SUMMARY_PAGE = "https://www.bseindia.com/markets/derivatives/derireports/deriarchivesum"
+FO_SUMMARY_URL  = f"{BASE}/Mkt_Deri_ArchiveSum_SearchProduct_beta/w"
+
+
+def _summary(lines):
+    """Print `lines` and append them to the job summary when there is one."""
+    text = "\n".join(lines)
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(text + "\n")
+
+
+def check_source():
+    """Print MTurnover/w's rows as BSE sends them (every field), what
+    fetch_turnover makes of them, and today's row (if any) from the F&O
+    summary that the daily pipeline reads no_of_contracts from. Writes no
+    file. Returns 1 only when BSE could not be reached at all."""
+    data = _get(TURNOVER_URL)
+    lines = ["## BSE MTurnover/w", ""]
+    if data:
+        for row in data.get("Data", []) or []:
+            lines.append(f"- **{row.get('HeaderName')}**: `{json.dumps(row, default=str)}`")
+        lines += ["", "Parsed:", "", "```", json.dumps(fetch_turnover(), indent=1), "```", ""]
+    else:
+        lines.append("MTurnover/w could not be reached.")
+
+    today = datetime.now(IST).strftime("%d/%m/%Y")
+    lines += [f"## BSE F&O summary for {today} (Mkt_Deri_ArchiveSum_SearchProduct_beta)", ""]
+    fo_table = None
+    try:
+        SESSION.get("https://www.bseindia.com/", impersonate="chrome", timeout=15)
+        SESSION.get(FO_SUMMARY_PAGE, impersonate="chrome", timeout=15)
+        r = SESSION.get(f"{FO_SUMMARY_URL}?product_type=ALL&dttime={today}&dttimeTo={today}",
+                        headers={"Referer": FO_SUMMARY_PAGE}, impersonate="chrome", timeout=30)
+        if r.status_code == 200 and r.text.strip():
+            body = r.json()
+            fo_table = body.get("table") or body.get("Table") or []
+        else:
+            lines.append(f"HTTP {r.status_code}")
+    except Exception as e:
+        lines.append(f"Error: {e}")
+    if fo_table is not None:
+        lines += [f"- `{json.dumps(row, default=str)}`" for row in fo_table] or ["No row for today."]
+    _summary(lines)
+    return 0 if data or fo_table is not None else 1
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main():
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_source())
+
     now_utc = datetime.now(timezone.utc)
     now_ist = now_utc.astimezone(IST)
     ts_iso  = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")

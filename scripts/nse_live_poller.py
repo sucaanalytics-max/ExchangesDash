@@ -398,10 +398,51 @@ def attach_india_vix(hourly_file, vix):
 
 
 # ---------------------------------------------------------------------------
+# Source check (--check): read-only, for .github/workflows/live-sources.yml
+# ---------------------------------------------------------------------------
+
+def _summary(lines):
+    """Print `lines` and append them to the job summary when there is one."""
+    text = "\n".join(lines)
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(text + "\n")
+
+
+def check_source():
+    """Print getMarketTurnoverSummary's rows as NSE sends them (every field)
+    and what fetch_live_turnover makes of them. Writes no file. Returns 1 only
+    when NSE could not be reached at all."""
+    session = make_session()
+    try:
+        r = session.get(LIVE_TURNOVER, impersonate="chrome", timeout=15)
+        raw = r.json().get("data", {}) if r.status_code == 200 and r.text.strip() else None
+    except Exception as e:
+        print(f"Live turnover error: {e}")
+        raw = None
+    if raw is None:
+        _summary(["## NSE getMarketTurnoverSummary", "", "NSE could not be reached."])
+        return 1
+    lines = ["## NSE getMarketTurnoverSummary", "",
+             f"Top-level keys: `{sorted(raw)}`", ""]
+    for seg in ("equityDerivatives", "equities"):
+        for row in raw.get(seg) or []:
+            lines.append(f"- `{seg}` / **{row.get('instrument')}**: `{json.dumps(row, default=str)}`")
+    lines += ["", "Parsed:", "", "```", json.dumps(fetch_live_turnover(session), indent=1), "```", ""]
+    _summary(lines)
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 def main():
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_source())
+
     now_utc = datetime.now(timezone.utc)
     now_ist = now_utc.astimezone(IST)
     ts_iso  = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
