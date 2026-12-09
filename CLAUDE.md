@@ -15,7 +15,7 @@ This file is the map and the rules that bite. The detail is in `docs/areas/` and
 
 ## Data flow (summary)
 
-GitHub Actions run the writers. The daily update, the mirror and the live polls are dispatched on time by Vercel Cron (`dashboard/api/trigger-scheduled.js`, `trigger-live-polls.js`), because GitHub's own schedule runs hours late and is only a fallback; `SLOTS`, the `crons` in `dashboard/vercel.json` and the workflows' `schedule:` must match (`tests/test_trigger_scheduled.py`). Outputs go to `dashboard/data/` (NSE/BSE copies in `data/`) and, behind repository variables, Supabase.
+GitHub Actions run the writers. The daily update, the mirror, the live polls and the #tex-dash-build bridge (another repo, `HUB_DISPATCH_PAT`) are dispatched on time by Vercel Cron (`dashboard/api/trigger-scheduled.js`, `trigger-live-polls.js`), because GitHub's own schedule runs hours late and is only a fallback; `SLOTS`, the `crons` in `dashboard/vercel.json` and the workflows' `schedule:` must match (`tests/test_trigger_scheduled.py`). Outputs go to `dashboard/data/` (NSE/BSE copies in `data/`) and, behind repository variables, Supabase.
 
 | Writer (`scripts/`) | When | Writes |
 |---|---|---|

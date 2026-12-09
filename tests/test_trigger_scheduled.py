@@ -17,16 +17,23 @@ PATH = "/api/trigger-scheduled"
 # The slots that run MCX only (cron -> job name in SLOTS)
 MCX_ONLY_SLOTS = {"45 1 * * 2-6": "exchange-update-0145-mcx",
                   "30 0 * * 0,6": "exchange-update-0030-mcx-weekend"}
+# The #tex-dash-build bridge in tusk-investments/tex-dash-build (cron -> job name)
+HUB_SLOTS = {"7 3-15 * * 1-5": "tex-dash-build-bridge-07",
+             "37 3-15 * * 1-5": "tex-dash-build-bridge-37",
+             "35 5 * * 6": "tex-dash-build-bridge-saturday"}
+HUB_INPUTS = {"mode": "all", "dry_run": "false"}
 
 # Calls the handler once; prints {status, body, calls} where calls lists each
 # GitHub request as {workflow, ref, inputs}.
 RUNNER = r"""
 const [handlerPath, cfg] = [process.argv[1], JSON.parse(process.argv[2])];
-for (const k of ['CRON_SECRET', 'CRON_TRIGGER_SECRET', 'GITHUB_DISPATCH_PAT']) delete process.env[k];
+for (const k of ['CRON_SECRET', 'CRON_TRIGGER_SECRET', 'GITHUB_DISPATCH_PAT', 'HUB_DISPATCH_PAT']) delete process.env[k];
 Object.assign(process.env, cfg.env);
 const calls = [];
+const targets = [];
 global.fetch = async (url, opts) => {
   calls.push({ workflow: url.split('/workflows/')[1].split('/')[0], ...JSON.parse(opts.body) });
+  targets.push({ repo: url.split('/repos/')[1].split('/actions/')[0], auth: opts.headers.Authorization });
   const status = cfg.ghStatus || 204;
   return { status, ok: status < 300, text: async () => 'GitHub said no' };
 };
@@ -36,7 +43,7 @@ const headers = { authorization: cfg.auth, 'user-agent': cfg.ua || 'curl' };
 if (cfg.schedule) headers['x-vercel-cron-schedule'] = cfg.schedule;
 const res = {
   status(code) { this.code = code; return this; },
-  json(body) { process.stdout.write(JSON.stringify({ status: this.code, body, calls })); },
+  json(body) { process.stdout.write(JSON.stringify({ status: this.code, body, calls, targets })); },
 };
 handler({ headers, query: cfg.query || {} }, res);
 """
@@ -60,7 +67,7 @@ def job_block(text, job):
 @unittest.skipUnless(NODE, "needs node")
 class TriggerScheduled(unittest.TestCase):
     ENV = {"CRON_SECRET": "vercel-cron-secret", "CRON_TRIGGER_SECRET": "external-secret",
-           "GITHUB_DISPATCH_PAT": "pat"}
+           "GITHUB_DISPATCH_PAT": "pat", "HUB_DISPATCH_PAT": "hub-pat"}
 
     def call(self, auth="Bearer vercel-cron-secret", schedule=None, query=None, env=None, gh_status=None):
         cfg = {"env": self.ENV if env is None else env, "auth": auth, "schedule": schedule,
@@ -108,6 +115,31 @@ class TriggerScheduled(unittest.TestCase):
                 self.assertEqual(r["calls"], [{"workflow": "brokers-mirror.yml", "ref": "main",
                                                "inputs": {"mode": "mirror"}}])
 
+    def test_own_slots_dispatch_to_this_repo_with_its_token(self):
+        r = self.call(schedule="30 15 * * 1-5")
+        self.assertEqual(r["targets"], [{"repo": "sucaanalytics-max/ExchangesDash", "auth": "Bearer pat"}])
+
+    def test_hub_slots_dispatch_the_bridge_with_the_hub_token(self):
+        for cron, job in HUB_SLOTS.items():
+            with self.subTest(cron=cron):
+                r = self.call(schedule=cron)
+                self.assertEqual(r["status"], 200)
+                self.assertEqual(r["calls"], [{"workflow": "bridge.yml", "ref": "main", "inputs": HUB_INPUTS}])
+                self.assertEqual(r["targets"], [{"repo": "tusk-investments/tex-dash-build", "auth": "Bearer hub-pat"}])
+                self.assertEqual(r["body"]["repo"], "tusk-investments/tex-dash-build")
+                r = self.call("Bearer external-secret", query={"job": job})
+                self.assertEqual(r["targets"][0]["repo"], "tusk-investments/tex-dash-build")
+
+    def test_hub_slot_without_its_token_dispatches_nothing(self):
+        r = self.call(schedule="7 3-15 * * 1-5", env={**self.ENV, "HUB_DISPATCH_PAT": ""})
+        self.assertEqual(r["status"], 500)
+        self.assertIn("HUB_DISPATCH_PAT", r["body"]["error"])
+        self.assertEqual(r["calls"], [])
+        # and the repo's own token is never sent to the other repository
+        r = self.call(schedule="35 5 * * 6", env={k: v for k, v in self.ENV.items() if k != "HUB_DISPATCH_PAT"})
+        self.assertEqual(r["status"], 500)
+        self.assertEqual(r["calls"], [])
+
     def test_job_parameter_picks_a_slot_without_the_vercel_header(self):
         r = self.call("Bearer external-secret", query={"job": "exchange-update-1530"})
         self.assertEqual(r["status"], 200)
@@ -146,6 +178,7 @@ class TriggerScheduled(unittest.TestCase):
 
     def test_workflow_fallback_schedules_match_the_slots(self):
         slots = self.slots()
+        self.assertEqual({k for k, s in slots.items() if s.get("repo")}, set(HUB_SLOTS))
         for workflow in ("exchange-update.yml", "brokers-mirror.yml"):
             with self.subTest(workflow=workflow):
                 mine = {k for k, s in slots.items() if s["workflow"] == workflow}
