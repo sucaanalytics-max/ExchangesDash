@@ -31,7 +31,7 @@ GitHub Actions run the writers. The daily update, the mirror and the live polls 
 | `intraday_prices.py` | `intraday-prices.yml`, 11:47 UTC (GitHub schedule) | `data/intraday/5m/` |
 | `stock_options_history.py` | `options-history.yml`, 13:30 UTC (GitHub schedule) | `data/options/` |
 | `results_calendar.py` | `results-calendar.yml`, 14:47 UTC (GitHub schedule) | `results_calendar.json` |
-| `futures_basis.py` | `basis-update` job each main slot | `futures_basis.json` (Futures vs Cash tab) |
+| `futures_basis.py` | `basis-update` job each main slot | `futures_basis.json` (Futures vs Cash and Signal Tracker tabs) |
 | `signal_tree_backtest.py` | by hand | `data/signal_tree/` |
 
 Deploys: Vercel's project root is `dashboard/`; `vercel-ignore-build.sh` skips builds for live-only and bot data commits, so the day's data goes live with the `[deploy]` commit pushed after the 15:30 UTC run, the 19:15 UTC MTF run and every manual run.
