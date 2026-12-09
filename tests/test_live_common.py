@@ -45,10 +45,44 @@ class Snapshots(unittest.TestCase):
         self.hourly = self.tmp / "nse_live_hourly.json"
         self.history = self.tmp / "nse_hourly_history.json"
 
-    def snap(self, trade_date, when, total):
+    def snap(self, trade_date, when, total, contracts=None):
         rev = {"has_data": True, "trade_date": trade_date, "total_revenue": total,
                "cash_revenue": 1, "options_revenue": total - 2, "futures_revenue": 1}
+        if contracts is not None:
+            rev.update(fo_contracts=contracts, opt_contracts=contracts - 1000, fut_contracts=1000)
         lc.save_hourly_snapshot(rev, when, self.hourly, self.history, "nse")
+
+    def test_samples_carry_contract_counts(self):
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 10, 15), 12.0, contracts=40_001_000)
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 10, 20), 13.0)   # the feed sent no count
+        a, b = json.loads(self.hourly.read_text())["samples"]
+        self.assertEqual((a["fo_contracts"], a["opt_contracts"], a["fut_contracts"]), (40_001_000, 40_000_000, 1000))
+        self.assertEqual([b[k] for k in lc.CONTRACT_FIELDS], [None, None, None])   # null, never 0
+
+    def test_archive_keeps_the_contracts_curve(self):
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 10, 15), 12.0, contracts=30_000_000)   # +60 min
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 15, 55), 50.0, contracts=150_000_000)  # +400 min
+        self.snap("20-Oct-2026", datetime(2026, 10, 20, 9, 30), 4.0, contracts=1_000_000)
+        day = json.loads(self.history.read_text())["days"][0]
+        c = day["contracts"]
+        self.assertEqual((c["eod"], c["n_samples"]), (150_000_000, 2))
+        self.assertEqual(list(c["checkpoints"]), [label for label, _ in lc.REFERENCE_CHECKPOINTS])
+        # 10:00 (+45) between the open and the +60 poll; 11:00 (+105) between +60 and +400
+        self.assertEqual(c["checkpoints"]["10:00"], {"value": 22_500_000, "fraction": 0.15})
+        v11 = 30e6 + (105 - 60) / (400 - 60) * 120e6
+        self.assertEqual(c["checkpoints"]["11:00"], {"value": round(v11), "fraction": round(v11 / 150e6, 4)})
+        self.assertEqual(c["checkpoints"]["16:00"], {"value": 150_000_000, "fraction": 1.0})
+        # the revenue checkpoints are what they were
+        self.assertEqual(day["checkpoints"]["10:00"]["revenue"], 9.0)
+        self.assertEqual(day["eod_revenue"], 50.0)
+
+    def test_no_contracts_curve_when_counts_started_part_way(self):
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 10, 15), 12.0)                         # no count yet
+        self.snap("19-Oct-2026", datetime(2026, 10, 19, 15, 55), 50.0, contracts=150_000_000)
+        self.snap("20-Oct-2026", datetime(2026, 10, 20, 9, 30), 4.0, contracts=1_000_000)
+        day = json.loads(self.history.read_text())["days"][0]
+        self.assertNotIn("contracts", day)
+        self.assertEqual(day["eod_revenue"], 50.0)                                              # revenue still archived
 
     def test_previous_session_and_preopen_samples_are_skipped(self):
         self.snap("16-Oct-2026", datetime(2026, 10, 19, 9, 5), 60.0)    # API still on Friday

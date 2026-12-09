@@ -245,6 +245,66 @@ function liveCardModel(hourly, history, dailyAll, status) {
   };
 }
 
+// ========================
+// LIVE CONTRACTS — the same card in F&O contracts (crore of contracts), for the
+// Revenue Summary's ₹ ADR | Contracts toggle (23-contracts-view.js). The polls'
+// counts (fo_contracts: NSE index and stock options and futures; BSE its one
+// F&O count, as the contracts view counts them) and the archive's contracts
+// curves (scripts/live_common.py) are placed in the revenue fields, so
+// liveCardModel reads them unchanged. Until the archive holds
+// LIVE_CONTRACTS_MIN_DAYS complete sessions of the day's type with contracts,
+// the estimate and range use the revenue's share-of-day curve instead (shares
+// carry no unit), and the card says so (`curve`).
+// ========================
+const LIVE_CONTRACTS_MIN_DAYS = 3;
+const LIVE_CONTRACTS_PER_CRORE = 1e7;
+
+// The poll file in crore of contracts; polls without a count are left out
+function liveContractsHourly(hourly) {
+  const cr = v => (v == null ? null : v / LIVE_CONTRACTS_PER_CRORE);
+  const samples = ((hourly && hourly.samples) || []).filter(s => s.fo_contracts != null).map(s => ({
+    captured_ist: s.captured_ist, elapsed_minutes: s.elapsed_minutes,
+    total_revenue: cr(s.fo_contracts), options_revenue: cr(s.opt_contracts), futures_revenue: cr(s.fut_contracts),
+    cash_revenue: null, predicted_eod: null, pred_method: null,
+  }));
+  return { ...hourly, samples };
+}
+
+// The archived sessions that have a contracts curve, in crore of contracts
+function liveContractsHistory(history) {
+  const days = ((history && history.days) || []).filter(d => d.contracts && d.contracts.eod > 0).map(d => {
+    const checkpoints = {};
+    Object.entries(d.contracts.checkpoints || {}).forEach(([label, cp]) => {
+      checkpoints[label] = {
+        revenue: cp && cp.value != null ? cp.value / LIVE_CONTRACTS_PER_CRORE : null,
+        fraction: cp && cp.fraction != null ? cp.fraction : null,
+      };
+    });
+    return { date: d.date, weekday: d.weekday, day_type: d.day_type, eod_revenue: d.contracts.eod / LIVE_CONTRACTS_PER_CRORE, checkpoints };
+  });
+  return { days };
+}
+
+// liveCardModel in F&O contracts: `closeRows` are the exchange's contracts rows
+// (contractsDailyRows: total_rev in crore of contracts), holding the official
+// close once the evening data is in. kind 'nocontracts' when today's polls
+// carry no count (before the pollers recorded them, or a feed without one).
+// There is no live-model second opinion for contracts (predModel null).
+function liveContractsCardModel(hourly, history, closeRows, status) {
+  if (!hourly) return { kind: 'unavailable', unit: 'contracts' };
+  const h = liveContractsHourly(hourly);
+  const polled = (hourly.samples || []).some(s => s.elapsed_minutes > 0 && s.total_revenue != null);
+  if (polled && !h.samples.some(s => s.elapsed_minutes > 0)) {
+    return { kind: 'nocontracts', unit: 'contracts', sessDate: hourly.date || null };
+  }
+  const own = liveContractsHistory(history);
+  const type = hourly.day_type || 'normal';
+  const have = own.days.filter(d => d.day_type === type && dayFractionAt(d, SESSION_MINUTES) != null).length;
+  const proxy = have < LIVE_CONTRACTS_MIN_DAYS;
+  const m = liveCardModel(h, proxy ? history : own, closeRows, status);
+  return { ...m, unit: 'contracts', curve: proxy && m.predSource === 'share' ? { from: 'revenue', have, type } : null };
+}
+
 // Day-type filter picked on the tab, per exchange: kept across the 5-minute rebuilds
 const LIVE_VIEW = {};
 
