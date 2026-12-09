@@ -199,11 +199,13 @@ def _valuation_inputs_file():
 
 def _valuation_inputs_16nov():
     """The defaults file as it was on 16 Nov 2026, the date ValuationGoldenNumbers' figures come from: the
-    current file with the inputs the workbook changed by 25 Nov put back (every other value is unchanged)."""
+    current file with the inputs the workbook changed by 25 Nov, and BSE's weights changed on 9 Dec, put back
+    (every other value is unchanged)."""
     f = _valuation_inputs_file()
     f["discount_to_today_pct"] = 9
     ex = f["exchanges"]
     ex["bse"]["editable"]["adr_estimate_cr"] = 24
+    ex["bse"]["editable"]["weights_pct"] = {"regression": 45, "ratio": 10, "adr_model": 45}
     ex["mcx"]["editable"]["adr_estimate_cr"] = 14
     ex["nse"]["editable"].update({"adr_estimate_cr": None, "qoq_growth_pct": 5})
     ex["nse"]["fixed"]["pat_margin_pct"] = 58
@@ -375,11 +377,15 @@ class ValuationTuskInputGolden(unittest.TestCase):
                 self.close(m["adrModelEst"]["now"], k["est"])
                 self.close(m["est"]["vals"]["adr"], k["est"])
 
+    # Inputs the defaults file has changed since this workbook: BSE's method weights (9 Dec 2026)
+    SET_AFTER = {"bse": {"w0": 25, "w1": 25, "w2": 50}}
+
     def test_defaults_file_is_this_workbook(self):
         """dashboard/data/valuation_inputs.json holds the same inputs (other income rounded to ₹0.0001 Cr)."""
         d = js_eval(VALUATION_JS, "valuationDefaultsFrom(DATA)", _valuation_inputs_file())["ex"]
         for ex, k in self.CASES.items():
             for key, want in k["v"].items():
+                want = self.SET_AFTER.get(ex, {}).get(key, want)
                 with self.subTest(ex=ex, key=key):
                     self.assertAlmostEqual(d[ex][key], want, delta=0.0001)
 
@@ -443,8 +449,8 @@ class ValuationInputs(unittest.TestCase):
     def test_file_parses(self):
         parsed = js_eval(VALUATION_JS, "valuationDefaultsFrom(DATA)", _valuation_inputs_file())
         self.assertEqual(parsed["fy"], 2028)
-        self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 45, "w1": 10,
-                                               "w2": 45, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
+        self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 25, "w1": 25,
+                                               "w2": 50, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
                                                "d1": 18, "d2": 6.75})
         # Regression data from: BSE 1 Jan 2025, MCX 1 Nov 2024, NSE all data
         self.assertEqual([parsed["ex"][ex]["from"] for ex in ("bse", "mcx", "nse")], ["2025-01-01", "2024-11-01", None])
@@ -486,7 +492,7 @@ class ValuationInputs(unittest.TestCase):
         })()"""
         got = js_eval(VALUATION_JS, expr, {"file": _valuation_inputs_file()})
         bse, mcx, nse = got["bse"], got["mcx"], got["nse"]
-        self.assertEqual((bse["v"]["pe1"], bse["v"]["adr"], bse["v"]["w0"], bse["v"]["days"]), (48, None, 45, 247))
+        self.assertEqual((bse["v"]["pe1"], bse["v"]["adr"], bse["v"]["w0"], bse["v"]["days"]), (48, None, 25, 247))
         self.assertEqual(bse["edited"], ["adr", "pe1"])
         self.assertEqual((mcx["v"]["g"], mcx["v"]["adr"], mcx["edited"]), (7, 13.8, []))
         self.assertEqual(nse["edited"], [])
