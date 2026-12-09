@@ -40,6 +40,7 @@ MCX reads its own Supabase project (written by the `mcx-vercel` automation); `MC
    - `CRON_TRIGGER_SECRET` — a long random string, shared with the external cron.
    - `GITHUB_DISPATCH_PAT` — fine-grained token for this repository only, permission **Actions: read and write**.
    - `GITHUB_READ_PAT` — only needed if the repository is private (Contents: read).
+   - `HUB_DISPATCH_PAT` — fine-grained token, resource owner **tusk-investments**, repository `tex-dash-build` only, permission **Actions: read and write**. `/api/trigger-scheduled` uses it to start the #tex-dash-build bridge (`bridge.yml`) every 30 minutes; without it those slots answer 500 and nothing else is affected.
 4. Deploy. `dashboard/vercel.json` holds the rewrites, cache headers and ignored-build step.
 
 ### 3. External cron
