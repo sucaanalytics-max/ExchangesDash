@@ -348,6 +348,18 @@ def _futures_basis_days(d):
     return out
 
 
+def _futures_basis_trades(d):
+    """futures_basis' signal tracker: one row per trade and entry (`signal` close, a day `late`)."""
+    out = []
+    for t in (d.get("tracker") or {}).get("trades") or []:
+        base = {k: t.get(k) for k in ("symbol", "label", "kind", "signal", "expiry", "expiry2", "live", "status",
+                                      "marked", "days_left")}
+        for k, e in (t.get("entries") or {}).items():
+            if e:
+                out.append({**base, "entry": k, **e})
+    return out
+
+
 def _results_calendar(d):
     """One row per known results meeting, plus each name's provisional next date."""
     out = []
@@ -615,6 +627,17 @@ _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
 _reg("futures_basis_signals", f"{D}futures_basis.json", _key("signals"),
      "Futures vs cash: the swap, carry and calendar rules' first session per name, rule and monthly series, "
      "last 60 sessions (blocked days left out)", None, date_key="first")
+_reg("futures_basis_trades", f"{D}futures_basis.json", _futures_basis_trades,
+     "Futures vs cash: each signal held as a trade to its series' expiry, one row per trade and entry (at the "
+     "signal close, or a day late at the next close): open ones and those signalled in the last 60 sessions",
+     None, date_key="signal", caveats=_static(
+         "Fractions of the entry cash price (0.01 = 1 %). now: the gain at the `marked` close (the result once "
+         "closed); locked: what the entry locks at expiry; result: closed trades only. swap after 0.3 % costs with "
+         "the proceeds at the Nifty's carry (nifty_ann at entry); carry gross, with the Nifty's carry over the same "
+         "days in bench_now / bench_locked, and result = now - bench_now; calendar after 0.15 % costs, not locked. "
+         "status `missing`: the expiry day's close is not stored. A row with `pending` enters at that date's close.",
+         "Signals before 7 Dec 2026 (live false) fell in the Signal Book's backtest sample. The record over every "
+         "stored session, per rule and entry, is in .raw['tracker']['record']."))
 _reg("valuation_inputs", f"{D}valuation_inputs.json", _none,
      "Shared valuation defaults (hand-edited); use .raw", None, date_key=None)
 _reg("signal_tree_backtest", "data/signal_tree/backtest.json", _none,

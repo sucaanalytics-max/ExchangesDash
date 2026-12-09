@@ -8,7 +8,7 @@
 // watch (next month's carry 4 points below the near month's). The rules and their backtest
 // record are the Capital Markets Signal Book's (section 12, Dec 2026), shown as fixed text.
 
-const BASIS_STATE = { seq: 0, sym: null, measure: 'ann' };
+const BASIS_STATE = { seq: 0, sym: null, measure: 'ann', track: 'open' };
 
 const BASIS_RULES = {
   swap:     { label: 'Swap into the future', short: 'Swap', field: 'rev_gain', chip: 'ok' },
@@ -153,6 +153,136 @@ function basisSignalsHTML(data) {
   </table></div>`;
 }
 
+// ---- Signal tracker: each signal held as a trade (tracker in the file; the script values them)
+
+// The trades one view lists: 'open' ones by days to expiry, or those closed (or past expiry without
+// its close) whose signal came in the last `sessions` stored sessions (the file lists no older
+// ones: tracker.trades_from), latest expiry first
+function basisTrackRows(data, view, sessions) {
+  const tr = (data && data.tracker) || {};
+  const trades = tr.trades || [];
+  const dates = ((data && data.series) || {}).dates || [];
+  const from = tr.trades_from || (dates.length ? dates[Math.max(dates.length - (sessions || 60), 0)] : '');
+  const rows = view === 'open'
+    ? trades.filter(t => t.status === 'open')
+    : trades.filter(t => t.status !== 'open' && t.signal >= from);
+  const by = view === 'open'
+    ? (a, b) => (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.signal < b.signal ? 1 : a.signal > b.signal ? -1 : 0)
+    : (a, b) => (a.expiry < b.expiry ? 1 : a.expiry > b.expiry ? -1 : a.signal < b.signal ? 1 : a.signal > b.signal ? -1 : 0);
+  return rows.slice().sort(by);
+}
+
+function basisShortDate(iso) {
+  return rxDate(iso).replace(/ \d{4}$/, '');
+}
+
+// One entry's gain: 'now' (at the last close, or the final result once closed) or 'locked' (at expiry)
+function basisTrackCell(t, e, which) {
+  const kind = t.kind;
+  if (!e) return '<td><span class="rx-src" title="No close for the next session">—</span></td>';
+  if (e.pending) return `<td><span class="rx-src">enters ${escHtml(basisShortDate(e.date))}</span></td>`;
+  const v = which === 'now' ? e.now : e.locked;
+  if (v == null) {
+    return `<td><span class="rx-src"${kind === 'calendar' ? ' title="Not locked: the next month\'s price at the near expiry decides it"' : ''}>${kind === 'calendar' ? 'not locked' : '—'}</span></td>`;
+  }
+  const bench = which === 'now' ? e.bench_now : e.bench_locked;
+  const sub = kind === 'carry' && bench != null ? `<br><span class="rx-src">Nifty ${rxSignedPct(bench, 2)}</span>`
+    : which === 'locked' && e.locked_ann != null ? `<br><span class="rx-src">${rxSignedPct(e.locked_ann, 1)} a year</span>`
+    : which === 'now' && t.status === 'missing' ? `<br><span class="rx-src">at ${escHtml(basisShortDate(t.marked))}</span>` : '';
+  return `<td><span class="${v >= 0 ? 'rx-up' : 'rx-dn'}">${rxSignedPct(v, 2)}</span>${sub}</td>`;
+}
+
+function basisTrackStatus(t) {
+  if (t.status === 'open') return rxChip(`${t.days_left} d left`, 'data');
+  if (t.status === 'closed') return rxChip(`closed ${escHtml(basisShortDate(t.expiry))}`, 'ok');
+  return `<span title="NSE's files for the expiry day are not stored, so the final close is missing; marked at ${escHtml(rxDate(t.marked))}">${rxChip('expiry close missing', 'warn')}</span>`;
+}
+
+function basisTrackTableHTML(rows, view) {
+  if (!rows.length) {
+    return `<div class="rx-empty"><b>${view === 'open' ? 'No open trades' : 'No trades closed in these sessions'}</b></div>`;
+  }
+  // once closed, a trade's result is what it locked: the open view alone shows both
+  const open = view === 'open', span = open ? 2 : 1;
+  const entry = e => (e && !e.pending ? `${rxRupee(e.S, 2)} / ${rxRupee(e.F, 2)}${e.F2 != null ? ` / ${rxRupee(e.F2, 2)}` : ''}` : '—');
+  const body = rows.map(t => {
+    const s = t.entries.signal, l = t.entries.late;
+    return `<tr>
+      <td><b>${escHtml(t.label)}</b>${t.live ? ` ${rxChip('live', 'ok')}` : ''}</td>
+      <td class="rx-l">${escHtml(BASIS_RULES[t.kind].short)}</td>
+      ${basisTrackCell(t, s, 'now')}${open ? basisTrackCell(t, s, 'locked') : ''}
+      ${basisTrackCell(t, l, 'now')}${open ? basisTrackCell(t, l, 'locked') : ''}
+      <td>${escHtml(basisShortDate(t.signal))}</td>
+      <td class="rx-l">${basisTrackStatus(t)}</td>
+      <td>${entry(s)}</td><td>${entry(l)}</td>
+      <td class="rx-l"><span class="rx-src">${escHtml(t.symbol)} · ${escHtml(rxDate(t.expiry))}</span></td>
+    </tr>`;
+  }).join('');
+  const now = view === 'open' ? 'Now' : 'Result';
+  const nowTip = view === 'open' ? 'The gain if closed at the last close' : 'The gain at expiry, when the future settles at the cash close';
+  return `<div class="rx-scroll"><table class="rx-table basis-track">
+    <thead><tr><th scope="col" rowspan="2">Name</th><th scope="col" rowspan="2" class="rx-l">Rule</th>
+      <th scope="colgroup" colspan="${span}" class="rx-c" title="Entered at the close of the first session the rule held">Entered at the signal close</th>
+      <th scope="colgroup" colspan="${span}" class="rx-c" title="Entered a day late, at the next session's close">Entered a day late</th>
+      <th scope="col" rowspan="2" title="First session the rule held (not blocked) in this series">Signal</th>
+      <th scope="col" rowspan="2" class="rx-l">Status</th>
+      <th scope="colgroup" colspan="2" class="rx-c" title="Cash / future (/ next future, calendar)">Entry closes</th>
+      <th scope="col" rowspan="2" class="rx-l">NSE symbol · expiry</th></tr>
+      <tr><th scope="col" class="rx-hl" title="${nowTip}">${now}</th>
+      ${open ? '<th scope="col" title="What the entry locks at expiry (swap after costs, carry gross)">At expiry</th>' : ''}
+      <th scope="col" class="rx-hl" title="${nowTip}">${now}</th>
+      ${open ? '<th scope="col" title="What the entry locks at expiry">At expiry</th>' : ''}
+      <th scope="col">At signal</th><th scope="col">A day late</th></tr></thead>
+    <tbody>${body}</tbody>
+  </table></div>`;
+}
+
+// The closed trades' record per rule: a day late (the median, how many gained, carry: beat the
+// Nifty, and the worst) first, then the median at the signal close and how many came after the backtest
+function basisRecordHTML(tracker) {
+  const rec = (tracker && tracker.record) || {};
+  const all = rec.all || {}, live = rec.live || {};
+  const rows = Object.keys(BASIS_RULES).map(kind => {
+    const a = all[kind] || {}, s = a.signal || {}, l = a.late || {}, lv = (live[kind] || {}).late || {};
+    return `<tr>
+      <td><b>${escHtml(BASIS_RULES[kind].label)}</b>${kind === 'carry' ? '<br><span class="rx-src">over the Nifty\'s carry</span>' : ''}</td>
+      <td>${fmtNum(s.n || 0, 0)}</td>
+      <td class="rx-hl"><b>${rxSignedPct(l.median, 2)}</b></td>
+      <td>${l.n ? `${fmtNum(l.gained, 0)} of ${fmtNum(l.n, 0)}` : '—'}</td>
+      <td>${rxSignedPct(l.worst, 2)}</td>
+      <td>${rxSignedPct(s.median, 2)}</td>
+      <td>${lv.n ? `${fmtNum(lv.n, 0)} · median ${rxSignedPct(lv.median, 2)}` : 'none closed yet'}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="rx-scroll"><table class="rx-table">
+    <thead><tr><th scope="col">Rule</th>
+      <th scope="col" title="Trades held to an expiry whose close is stored">Closed</th>
+      <th scope="col" class="rx-hl" title="Median result entered a day late, at the next close">Median a day late</th>
+      <th scope="col" title="Day-late entries that gained (carry: beat the Nifty's carry over the same days)">Gained a day late</th>
+      <th scope="col">Worst a day late</th>
+      <th scope="col" title="Median result entered at the signal close (a swap's or carry's is the rule's own figure, locked at entry)">Median at signal</th>
+      <th scope="col" title="Signals from ${escHtml(rxDate(tracker && tracker.live_from))}, after the Signal Book's backtest: closed, and their median a day late">Since ${escHtml(basisShortDate(tracker && tracker.live_from))}</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+function basisTrackerPanelHTML(data) {
+  if (!data.tracker) {
+    return rxPanel({ title: 'Signal tracker', body: '<div class="rx-empty"><b>Not in the file yet</b>The next run of the futures job adds each signal\'s trade.</div>' });
+  }
+  const tr = data.tracker;
+  const n = ((data.rules || {}).signal_sessions) || 60;
+  const nOpen = basisTrackRows(data, 'open', n).length, nClosed = basisTrackRows(data, 'closed', n).length;
+  const views = [['open', `Open (${nOpen})`], ['closed', `Closed, last ${n} sessions (${nClosed})`]];
+  const costs = tr.costs || {};
+  return rxPanel({ title: 'Signal tracker', meta: `each signal held to its series' expiry · marked at the close of ${escHtml(rxDate(data.trade_date))}`,
+    body: `<div class="basis-ctl">${rxSeg('basisTrack', views, BASIS_STATE.track, 'Trades shown')}</div>
+      <div data-basis="track">${basisTrackTableHTML(basisTrackRows(data, BASIS_STATE.track, n), BASIS_STATE.track)}</div>
+      <h3 class="basis-h3">Record of closed trades since ${escHtml(rxDate(tr.from))}</h3>
+      ${basisRecordHTML(tr)}`,
+    foot: `One trade per signal (name, rule and monthly series; blocked days left out), entered at the close of the first session the rule held and, a day late, at the next close. <b>Now</b> is the gain if closed at the last close, <b>Result</b> the gain at expiry, when the future settles at the cash close; <b>At expiry</b> is what the entry locked. Swap after ${fmtNum((costs.swap || 0.003) * 100, 1)} % costs, with the sale proceeds earning the Nifty's carry; carry gross, with the Nifty's carry over the same days beneath; calendar after ${fmtNum((costs.calendar || 0.0015) * 100, 2)} % costs and not locked. A swap or carry entered at the signal close locks the rule's own figure, so its closed results are positive by construction: the day-late columns show what acting on the evening's signal kept. Signals before ${escHtml(rxDate(tr.live_from))} fell in the Signal Book's backtest sample; later ones are marked live.` });
+}
+
 function basisHowHTML() {
   return rxHow('How this is read', `
     <p><b>Where the figures come from.</b> NSE's end-of-day F&amp;O and cash bhavcopies for every session (the near future is the nearest expiry after the day; the cash price is the EQ close), its F&amp;O ban list for the day and the next session, and dividends from its corporate-actions feed, read each weekday evening. A year's figures use calendar days to expiry; the Nifty's is its near future against the index. Figures are at the close: on screen during the day the gaps differ.</p>
@@ -218,6 +348,7 @@ async function buildBasis() {
       body: basisTableHTML(data),
       foot: `Highlighted figures meet their rule; a bold figure without colour meets it but is blocked (hover for why). Basis to expiry adds dividends going ex before expiry to the future. ${notIn ? `No stock futures: ${escHtml(notIn)}.` : ''}`,
       how: basisHowHTML() })}
+    ${basisTrackerPanelHTML(data)}
     ${rxPanel({ title: 'Over time', meta: '<span data-basis="meta"></span>',
       body: `<div class="basis-ctl">${rxSeg('basisMeasure', measures, BASIS_STATE.measure, 'Measure')}
           <label class="basis-pick">Name <select class="rx-in basis-sel" data-basis="sym" aria-label="Name shown">${names.map(m =>
@@ -261,6 +392,11 @@ async function buildBasis() {
   };
   root.querySelector('[data-basis="sym"]').addEventListener('change', e => { BASIS_STATE.sym = e.target.value; draw(); });
   rxOnSeg(root, 'basisMeasure', v => { BASIS_STATE.measure = v; draw(); });
+  rxOnSeg(root, 'basisTrack', v => {
+    BASIS_STATE.track = v;
+    root.querySelector('[data-basis="track"]').innerHTML =
+      basisTrackTableHTML(basisTrackRows(data, v, (data.rules || {}).signal_sessions || 60), v);
+  });
   draw();
   RX_TAB_REFRESH.basis = draw;
 }

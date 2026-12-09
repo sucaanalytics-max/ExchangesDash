@@ -3249,6 +3249,8 @@ a.rx-link { display: inline; }
 .basis-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rx-muted); }
 .rx-in.basis-sel { width: auto; text-align: left; cursor: pointer; }
 .rx-table td.basis-flags { white-space: normal; min-width: 200px; text-align: left; }
+.basis-h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--rx-ink); }
+.rx-table.basis-track thead tr + tr th:first-child { text-align: right; }
 .rx-table .rx-num-in { width: 76px; }
 .rx-table-cap { position: sticky; left: 0; }
 

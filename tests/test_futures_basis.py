@@ -254,6 +254,122 @@ class Build(unittest.TestCase):
             self.assertTrue(json.loads(p.read_text())["ban"]["next"]["posted"])
 
 
+class Tracker(unittest.TestCase):
+    D1, D2, E, NEXT = "2026-12-03", "2026-12-04", "2026-12-29", "2027-01-26"
+    DIVS = {"ok": True, "checked_at": None, "error": None, "events": []}
+
+    def store(self, with_expiry=True, kfin_on_expiry=True):
+        d1, d2, e, nx = self.D1, self.D2, self.E, self.NEXT
+        days = [
+            # Nifty +0.5 % to the expiry both days; KFin's future 1 % below cash (a swap), HDFC AMC's and
+            # 360 ONE's 1 % above (carry), 360 ONE's next month adding little (calendar)
+            [row("NIFTY", 25000, 25125, e, d=d1), row("KFINTECH", 1000, 990, e, d=d1),
+             row("HDFCAMC", 1000, 1010, e, d=d1), row("360ONE", 1000, 1010, e, 1012, nx, d=d1)],
+            [row("NIFTY", 25000, 25125, e, d=d2), row("KFINTECH", 1010, 1001, e, d=d2),
+             row("HDFCAMC", 1005, 1012, e, d=d2), row("360ONE", 1002, 1011, e, 1013, nx, d=d2)],
+        ]
+        if with_expiry:
+            on_e = [row("NIFTY", 25500, 25600, nx, d=e), row("HDFCAMC", 1030, 1040, nx, d=e),
+                    row("360ONE", 1005, 1011, nx, d=e)]
+            days.append(on_e + ([row("KFINTECH", 1020, 1025, nx, d=e)] if kfin_on_expiry else []))
+        return store_with(*days)
+
+    def trades(self, store, next_day="2026-12-30"):
+        out = fb.build(store, self.DIVS, NOW, next_day)["tracker"]
+        return out, {(t["symbol"], t["kind"]): t for t in out["trades"]}
+
+    def test_contract_close(self):
+        r = row("MCX", 1000, 1010, self.E, 1020, self.NEXT, d=self.D1)
+        self.assertEqual([fb.contract_close(r, x) for x in (self.E, self.NEXT, "2027-02-23")], [1010, 1020, None])
+        # on the expiry day the expiring future settles at the cash close
+        self.assertEqual(fb.contract_close(row("MCX", 1005, 1011, self.NEXT, d=self.E), self.E), 1005)
+
+    def test_position_gain(self):
+        entry = {"S": 1000, "F": 990, "F2": 1000, "nifty_ann": 0.073}
+        # swap at expiry (future = cash, wherever the price went): the 1 % discount, 100 days at 7.3 %, less 0.3 %
+        self.assertAlmostEqual(fb.position_gain("swap", entry, 1005, 1005, None, 100, 0)[0], 0.01 + 0.02 - 0.003)
+        # a dividend gone ex meanwhile is forgone by the swap and received by the carry
+        self.assertAlmostEqual(fb.position_gain("swap", entry, 995, 995, None, 0, 5)[0], 0.01 - 0.005 - 0.003)
+        carry = {"S": 1000, "F": 1010, "nifty_ann": 0.073}
+        self.assertEqual(tuple(round(x, 6) for x in fb.position_gain("carry", carry, 990, 995, None, 50, 4)),
+                         (0.009, 0.01))
+        # calendar: short the near at 990, long the next at 1000; near 980, next 995: +10 − 5 on 990
+        self.assertAlmostEqual(fb.position_gain("calendar", entry, None, 980, 995, 10, 0)[0], 5 / 990 - fb.CAL_COSTS)
+
+    def test_closed_trades_end_at_what_they_locked(self):
+        out, t = self.trades(self.store())
+        self.assertEqual(sorted(t), [("360ONE", "calendar"), ("360ONE", "carry"), ("HDFCAMC", "carry"), ("KFINTECH", "swap")])
+        k = t[("KFINTECH", "swap")]
+        self.assertEqual((k["signal"], k["expiry"], k["status"], k["marked"], k["live"], k["days_left"]),
+                         (self.D1, self.E, "closed", self.E, False, 0))
+        sig, late = k["entries"]["signal"], k["entries"]["late"]
+        # 1 % below cash + 0.5 % of carry − 0.3 %: locked at the entry, and so at expiry
+        self.assertEqual((sig["date"], sig["S"], sig["F"], sig["days"]), (self.D1, 1000, 990, 26))
+        self.assertAlmostEqual(sig["locked"], 0.012)
+        self.assertAlmostEqual(sig["locked_ann"], round(0.012 * 365 / 26, 5))
+        self.assertAlmostEqual(sig["now"], 0.012)
+        self.assertEqual(sig["result"], sig["now"])
+        # a day late: 9 below 1010, the Nifty's 0.5 % over 25 days
+        self.assertEqual((late["date"], late["S"], late["F"]), (self.D2, 1010, 1001))
+        self.assertAlmostEqual(late["locked"], 9 / 1010 + 0.005 - 0.003, places=6)
+        self.assertAlmostEqual(late["now"], late["locked"], places=6)
+        h = t[("HDFCAMC", "carry")]["entries"]["signal"]
+        self.assertEqual((h["locked"], h["bench_locked"], h["now"], h["bench_now"], h["result"]), (0.01, 0.005, 0.01, 0.005, 0.005))
+        c = t[("360ONE", "calendar")]
+        self.assertEqual(c["expiry2"], self.NEXT)
+        self.assertIsNone(c["entries"]["signal"]["locked"])
+        self.assertAlmostEqual(c["entries"]["signal"]["now"], ((1010 - 1005) + (1011 - 1012)) / 1010 - fb.CAL_COSTS, places=6)
+        rec = out["record"]["all"]["swap"]
+        self.assertEqual((rec["signal"]["n"], rec["signal"]["gained"], rec["signal"]["median"]), (1, 1, 0.012))
+        self.assertEqual(out["record"]["live"]["swap"]["signal"], {"n": 0, "gained": 0, "median": None, "worst": None})
+        self.assertEqual((out["live_from"], out["from"], out["trades_from"], out["costs"]),
+                         (fb.LIVE_FROM, self.D1, self.D1, {"swap": 0.003, "calendar": 0.0015}))
+
+    def test_the_list_keeps_open_trades_and_recent_signals(self):
+        open_store = self.store(with_expiry=False)
+        fb.add_day(open_store, [row("NIFTY", 25000, 25125, self.E, d="2026-12-07")])
+        closed_store = self.store()
+        fb.add_day(closed_store, [row("NIFTY", 25500, 25600, self.NEXT, d="2026-12-30")])
+        old = fb.SIGNAL_SESSIONS
+        fb.SIGNAL_SESSIONS = 1
+        try:
+            out, t = self.trades(open_store, "2026-12-08")
+            closed, _ = self.trades(closed_store, "2026-12-31")
+        finally:
+            fb.SIGNAL_SESSIONS = old
+        self.assertEqual(out["trades_from"], "2026-12-07")
+        self.assertEqual(({x["status"] for x in t.values()}, len(t)), ({"open"}, 4))   # older signals, still open: kept
+        # closed and signalled before the window: off the list, still in the record; only HDFC AMC's
+        # January carry, signalled on the expiry day (1 % over 28 days), is listed
+        self.assertEqual([(x["symbol"], x["kind"], x["signal"], x["status"]) for x in closed["trades"]],
+                         [("HDFCAMC", "carry", self.E, "open")])
+        self.assertEqual(closed["record"]["all"]["swap"]["signal"]["n"], 1)
+
+    def test_open_trades_are_marked_at_the_latest_close(self):
+        _, t = self.trades(self.store(with_expiry=False), "2026-12-07")
+        k = t[("KFINTECH", "swap")]
+        self.assertEqual((k["status"], k["marked"], k["days_left"]), ("open", self.D2, 25))
+        sig = k["entries"]["signal"]
+        # unwound at 4 Dec's close: cash up 10, future up 11, a day of carry, less costs
+        self.assertAlmostEqual(sig["now"], (1000 - 1010 + 1001 - 990) / 1000 + (0.005 * 365 / 26) / 365 - 0.003, places=6)
+        self.assertIsNone(sig["result"])
+        self.assertAlmostEqual(sig["locked"], 0.012)
+
+    def test_a_signal_at_the_last_close_waits_for_the_next(self):
+        store = self.store(with_expiry=False)
+        store["days"]["rows"] = [r for r in store["days"]["rows"] if r[0] == self.D1]
+        _, t = self.trades(store, self.D2)
+        self.assertEqual(t[("KFINTECH", "swap")]["entries"]["late"], {"date": self.D2, "pending": True})
+
+    def test_an_expiry_without_its_close_is_missing(self):
+        store = self.store(kfin_on_expiry=False)
+        fb.add_day(store, [row("NIFTY", 25500, 25600, self.NEXT, d="2026-12-30")])
+        out, t = self.trades(store, "2026-12-31")
+        k = t[("KFINTECH", "swap")]
+        self.assertEqual((k["status"], k["marked"], k["entries"]["signal"]["result"]), ("missing", self.D2, None))
+        self.assertEqual(out["record"]["all"]["swap"]["signal"]["n"], 0)
+
+
 class FakeResp:
     def __init__(self, status, body=b""):
         self.status_code, self.content = status, body
@@ -349,7 +465,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("buildBasis", (ROOT / "dashboard" / "js" / "02-banner-glance.js").read_text())
 
 
-BASIS_JS = ["fmtNum", "BASIS_RULES", "BASIS_CHART_MIN_TAU", "basisPts", "basisRuleCounts", "basisChartSeries"]
+BASIS_JS = ["fmtNum", "escHtml", "rxDate", "rxSignedPct", "BASIS_RULES", "BASIS_CHART_MIN_TAU", "basisPts", "basisRuleCounts",
+            "basisChartSeries", "basisTrackRows", "basisShortDate", "basisTrackCell"]
 
 
 @unittest.skipUnless(NODE, "needs node")
@@ -389,6 +506,39 @@ class Tab(unittest.TestCase):
         self.assertEqual((got["threshold"]["value"], got["lines"][0]["values"]), (-0.04, [-0.05, -0.07, None]))
         got = js_eval(BASIS_JS, "basisChartSeries(DATA, 'HDFCAMC', 'rev_gain')", self.DATA)
         self.assertEqual(got["lines"][0]["values"], [-0.01, -0.012, -0.02])      # not annualised: kept
+
+    TRADES = {
+        "series": {"dates": ["2026-11-20", "2026-11-23", "2026-12-07", "2026-12-08"]},
+        "tracker": {"trades": [
+            {"symbol": "A", "kind": "swap", "signal": "2026-12-08", "expiry": "2026-12-29", "status": "open"},
+            {"symbol": "B", "kind": "carry", "signal": "2026-12-07", "expiry": "2027-01-26", "status": "open"},
+            {"symbol": "C", "kind": "carry", "signal": "2026-12-01", "expiry": "2026-12-29", "status": "open"},
+            {"symbol": "D", "kind": "swap", "signal": "2026-11-23", "expiry": "2026-11-24", "status": "closed"},
+            {"symbol": "E", "kind": "swap", "signal": "2026-11-20", "expiry": "2026-11-24", "status": "missing"},
+            {"symbol": "F", "kind": "swap", "signal": "2026-10-27", "expiry": "2026-11-24", "status": "closed"},
+        ]},
+    }
+
+    def test_track_rows(self):
+        rows = lambda view, n: [t["symbol"] for t in js_eval(BASIS_JS, f"basisTrackRows(DATA, '{view}', {n})", self.TRADES)]
+        self.assertEqual(rows("open", 60), ["A", "C", "B"])         # nearest expiry first, latest signal first
+        self.assertEqual(rows("closed", 60), ["D", "E"])            # signals in the stored sessions shown
+        self.assertEqual(rows("closed", 3), ["D"])                  # the last 3 sessions start on 23 Nov
+        data = {**self.TRADES, "tracker": {**self.TRADES["tracker"], "trades_from": "2026-11-23"}}
+        self.assertEqual([t["symbol"] for t in js_eval(BASIS_JS, "basisTrackRows(DATA, 'closed', 60)", data)], ["D"])
+
+    def test_track_cells(self):
+        cell = lambda t, e, which: js_eval(BASIS_JS, f"basisTrackCell(DATA.t, DATA.e, '{which}')", {"t": t, "e": e})
+        swap, carry = {"kind": "swap", "status": "open"}, {"kind": "carry", "status": "open"}
+        got = cell(swap, {"now": -0.0002, "locked": 0.0113, "locked_ann": 0.147}, "locked")
+        self.assertIn("+1.13 %", got)
+        self.assertIn("+14.7 % a year", got)
+        self.assertIn('class="rx-dn">−0.02 %', cell(swap, {"now": -0.0002}, "now"))
+        self.assertIn("Nifty +0.17 %", cell(carry, {"now": 0.0072, "bench_now": 0.0017}, "now"))
+        self.assertIn("enters 9 Dec", cell(swap, {"date": "2026-12-09", "pending": True}, "now"))
+        self.assertIn("not locked", cell({"kind": "calendar", "status": "open"}, {"now": 0.001, "locked": None}, "locked"))
+        self.assertIn("at 20 Nov", cell({"kind": "swap", "status": "missing", "marked": "2026-11-20"}, {"now": 0.01}, "now"))
+        self.assertIn("—", cell(swap, None, "now"))
 
 
 if __name__ == "__main__":

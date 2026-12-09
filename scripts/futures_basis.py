@@ -39,11 +39,25 @@ session's ban list (no new futures positions), or a dividend goes ex before the 
 the next expiry, for the calendar): NSE adjusts futures for large dividends and the backtests left
 such series out.
 
+Tracker: each signal (name, rule, monthly series; blocked days left out) is valued as a trade held
+to the near expiry, entered at the close of its first signal session and, a day late, at the next
+session's close (the backtests quote both). With S0 / F0 the entry closes, S / F the latest (on the
+expiry day the future settles at the cash close, so F = S), r the Nifty's basis a year at entry, t the
+calendar days held and D the dividends going ex meanwhile, as a fraction of the entry cash price:
+  swap      (S0 - S - D + F - F0) / S0 + r x t / 365 - 0.3 %     at expiry: the entry's rev_gain
+  carry     (S - S0 + D - (F - F0)) / S0, gross, with the Nifty's r x t / 365 beside it
+            at expiry: the entry's carry
+  calendar  ((F0 - F) + (F2 - F2_0)) / F0 - 0.15 % (short the near future, long the next; not locked
+            until the near expiry, when F2 is the next future's close that day)
+`result` (closed trades) is the swap's and calendar's gain and the carry's gain less the Nifty's;
+`record` sums the closed ones per rule and entry, all stored and from LIVE_FROM (after the backtest);
+`trades` lists the open ones and those signalled in the last SIGNAL_SESSIONS.
+
 Output: dashboard/data/futures_basis.json (the Futures vs Cash tab under the All view). `days` keeps
 the inputs of every stored session ({fields, rows}, the last HISTORY_SESSIONS sessions) and `bans`
 each session's ban list for the group, so every derived figure is rebuilt from them on each run;
 `names` is the latest session, `series` the history for charts, `signals` the rules' first sessions
-per name, series and rule over the last SIGNAL_SESSIONS. Trading days are weekdays less
+per name, series and rule over the last SIGNAL_SESSIONS, `tracker` every stored signal as a trade. Trading days are weekdays less
 trading_calendar's EQUITY_HOLIDAYS (every weekday after HOLIDAYS_KNOWN_TO). A day NSE has not posted
 within PENDING_DAYS goes under `unavailable` and is asked again only with --retry. The file is
 rewritten only when something but generated_at changed.
@@ -105,6 +119,9 @@ CARRY_MIN_EXCESS = 0.03
 CARRY_TAU = (20, 40)
 CAL_MAX_TERM = -0.04
 CAL_MIN_TAU = 20
+CAL_COSTS = 0.0015          # a calendar spread's costs (the Signal Book's backtest)
+LIVE_FROM = "2026-12-07"    # the tab's first evening: earlier signals fell in the Signal Book's sample
+TRACK_ENTRIES = ("signal", "late")
 
 DAY_FIELDS = ["date", "symbol", "S", "F1", "e1", "F2", "e2", "contracts1", "oi1", "lot"]
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -326,6 +343,110 @@ def _ban_flag(bans, iso, sym):
     return None if lst is None else sym in lst
 
 
+# ---------------------------------------------------------------- tracker
+
+def contract_close(row, expiry):
+    """The close of the future expiring on `expiry` in a stored row (the near or the next one), or on
+    the expiry day itself the cash close, at which stock futures settle; None when it has neither."""
+    d = dict(zip(DAY_FIELDS, row))
+    if d["date"] == expiry:
+        return d["S"]
+    return d["F1"] if d["e1"] == expiry else d["F2"] if d["e2"] and d["e2"] == expiry else None
+
+
+def position_gain(kind, entry, S, F, F2, days, div):
+    """(gain as a fraction of the entry price, the Nifty's carry over the same days or None) from an
+    entry to a close: cash S, the position's future F, for the calendar the next future F2; `div` is
+    the dividends gone ex since the entry (see the module docstring)."""
+    S0, F0 = entry["S"], entry["F"]
+    if kind == "calendar":
+        return ((F0 - F) + (F2 - entry["F2"])) / F0 - CAL_COSTS, None
+    bench = entry["nifty_ann"] * days / 365
+    if kind == "swap":
+        return (S0 - S - div + F - F0) / S0 + bench - COSTS, None
+    return (S - S0 + div - (F - F0)) / S0, bench
+
+
+def _open(kind, row, n_ann, expiry, expiry2):
+    """An entry at a stored row's close, or None when the row lacks a price it needs."""
+    F = contract_close(row, expiry)
+    F2 = contract_close(row, expiry2) if kind == "calendar" else None
+    if F is None or n_ann is None or (kind == "calendar" and F2 is None):
+        return None
+    return {"date": row[0], "S": row[2], "F": F, "F2": F2, "nifty_ann": _r(n_ann, 5), "days": _days(row[0], expiry)}
+
+
+def _value(kind, sym, entry, mark, expiry, expiry2, divs):
+    """The entry's figures: what it locks at expiry and its gain at the mark row's close."""
+    if mark is None:
+        return {**entry, "locked": None, "locked_ann": None, "bench_locked": None, "now": None, "bench_now": None}
+    S0, days = entry["S"], entry["days"]
+    div_all, _ = dividends_between(divs, sym, entry["date"], expiry)
+    div_now, _ = dividends_between(divs, sym, entry["date"], mark[0])
+    locked, bench_locked = (None, None) if kind == "calendar" else \
+        position_gain(kind, entry, S0, S0, None, days, div_all)
+    now, bench_now = position_gain(kind, entry, mark[2], contract_close(mark, expiry),
+                                   contract_close(mark, expiry2) if kind == "calendar" else None,
+                                   _days(entry["date"], mark[0]), div_now)
+    return {**entry, "locked": _r(locked, 6), "locked_ann": _r(locked * 365 / max(days, 1), 5) if locked is not None else None,
+            "bench_locked": _r(bench_locked, 6), "now": _r(now, 6), "bench_now": _r(bench_now, 6)}
+
+
+def _stats(results):
+    xs = sorted(results)
+    n = len(xs)
+    med = None if not n else (xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2)
+    return {"n": n, "gained": sum(1 for x in xs if x > 0), "median": _r(med, 6), "worst": _r(xs[0], 6) if n else None}
+
+
+def track(derived, by_date, dates, divs):
+    """Every stored signal as a trade (see the module docstring): {live_from, costs, trades, record}."""
+    first = {}
+    for (iso, sym), m in sorted(derived.items()):
+        for s in m["signals"]:
+            if s["status"] == "signal":
+                first.setdefault((sym, s["kind"], m["e1"]), m)
+    latest = dates[-1] if dates else None
+    n_anns = {iso: nifty_ann(by_date[iso].get(INDEX)) for iso in dates}
+    trades = []
+    for (sym, kind, expiry), m in first.items():
+        expiry2 = m["e2"] if kind == "calendar" else None
+        # the latest stored close with the position's prices, up to the expiry day
+        mark = next((by_date[i][sym] for i in reversed(dates)
+                     if i <= expiry and sym in by_date[i] and _open(kind, by_date[i][sym], 0, expiry, expiry2)), None)
+        status = "open" if latest < expiry else "closed" if mark and mark[0] == expiry else "missing"
+        t0, t1 = m["date"], next_trading_day(m["date"])
+        entries = {"signal": _open(kind, by_date[t0][sym], n_anns[t0], expiry, expiry2), "late": None}
+        if t1 > latest:
+            entries["late"] = {"date": t1, "pending": True}
+        elif t1 < expiry and sym in by_date.get(t1, {}):
+            entries["late"] = _open(kind, by_date[t1][sym], n_anns.get(t1), expiry, expiry2)
+        for k, e in entries.items():
+            if e and not e.get("pending"):
+                v = _value(kind, sym, e, mark, expiry, expiry2, divs)
+                v["result"] = None if status != "closed" else (
+                    _r(v["now"] - v["bench_now"], 6) if kind == "carry" else v["now"])
+                entries[k] = v
+        trades.append({"symbol": sym, "label": LABELS[sym], "kind": kind, "signal": t0, "expiry": expiry,
+                       "expiry2": expiry2, "live": t0 >= LIVE_FROM, "status": status,
+                       "marked": mark[0] if mark else None, "days_left": max(_days(latest, expiry), 0),
+                       "entries": entries})
+    trades.sort(key=lambda t: (t["signal"], t["symbol"], t["kind"]), reverse=True)
+
+    def record(pick):
+        return {kind: {k: _stats([t["entries"][k]["result"] for t in trades
+                                  if t["kind"] == kind and pick(t) and t["status"] == "closed"
+                                  and t["entries"][k] and t["entries"][k].get("result") is not None])
+                       for k in TRACK_ENTRIES} for kind in ("swap", "carry", "calendar")}
+
+    # the record covers every stored signal; the list, the open trades and the last SIGNAL_SESSIONS' signals
+    recent = dates[-SIGNAL_SESSIONS:][0] if dates else None
+    return {"live_from": LIVE_FROM, "from": dates[0] if dates else None, "trades_from": recent,
+            "costs": {"swap": COSTS, "calendar": CAL_COSTS},
+            "trades": [t for t in trades if t["status"] == "open" or t["signal"] >= recent],
+            "record": {"all": record(lambda t: True), "live": record(lambda t: t["live"])}}
+
+
 def build(store, divs_state, now, next_day):
     """The published file from the store: latest session, series, signals."""
     rows = store["days"]["rows"]
@@ -408,6 +529,7 @@ def build(store, divs_state, now, next_day):
         "names": names,
         "not_in_fo": missing,
         "signals": signals,
+        "tracker": track(derived, by_date, dates, divs),
         "series": series,
         "holidays_known_to": HOLIDAYS_KNOWN_TO,
         "days": store["days"],
