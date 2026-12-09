@@ -462,11 +462,16 @@ class Wiring(unittest.TestCase):
         html = (ROOT / "dashboard" / "index.html").read_text()
         self.assertIn('<script src="./js/27-basis.js"></script>', html)
         self.assertIn('id="basisContent"', html)
-        self.assertIn("buildBasis", (ROOT / "dashboard" / "js" / "02-banner-glance.js").read_text())
+        self.assertIn('id="trackContent"', html)
+        glance = (ROOT / "dashboard" / "js" / "02-banner-glance.js").read_text()
+        self.assertIn("buildBasis,", glance)
+        self.assertIn("buildBasisTracker", glance)
+        core = (ROOT / "dashboard" / "js" / "00-core.js").read_text()
+        self.assertIn("{ id: 'track',", core)
 
 
 BASIS_JS = ["fmtNum", "escHtml", "rxDate", "rxSignedPct", "BASIS_RULES", "BASIS_CHART_MIN_TAU", "basisPts", "basisRuleCounts",
-            "basisChartSeries", "basisTrackRows", "basisShortDate", "basisTrackCell"]
+            "basisChartSeries", "basisTrackRows", "basisShortDate", "basisTrackCell", "basisTrackSummary"]
 
 
 @unittest.skipUnless(NODE, "needs node")
@@ -539,6 +544,16 @@ class Tab(unittest.TestCase):
         self.assertIn("not locked", cell({"kind": "calendar", "status": "open"}, {"now": 0.001, "locked": None}, "locked"))
         self.assertIn("at 20 Nov", cell({"kind": "swap", "status": "missing", "marked": "2026-11-20"}, {"now": 0.01}, "now"))
         self.assertIn("—", cell(swap, None, "now"))
+
+    def test_track_summary(self):
+        late = {"n": 37, "gained": 23, "median": 0.0029, "worst": -0.0085}
+        data = {"tracker": {**self.TRADES["tracker"], "record": {"all": {"swap": {"late": late}}}}}
+        got = js_eval(BASIS_JS, "basisTrackSummary(DATA)", data)
+        self.assertEqual(got["open"], 3)
+        self.assertEqual(got["byKind"], {"swap": 1, "carry": 2, "calendar": 0})
+        self.assertEqual(got["late"]["swap"], late)
+        self.assertEqual(got["late"]["carry"], {"n": 0, "gained": 0, "median": None, "worst": None})
+        self.assertEqual(js_eval(BASIS_JS, "basisTrackSummary({})", {})["open"], 0)
 
 
 if __name__ == "__main__":

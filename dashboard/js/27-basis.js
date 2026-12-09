@@ -7,8 +7,11 @@
 // cash-and-carry (basis at least 3 points a year above the Nifty's) and the calendar-spread
 // watch (next month's carry 4 points below the near month's). The rules and their backtest
 // record are the Capital Markets Signal Book's (section 12, Dec 2026), shown as fixed text.
+// The same file's tracker (each signal held as a trade) is the Signal Tracker tab,
+// buildBasisTracker, also under the All view.
 
-const BASIS_STATE = { seq: 0, sym: null, measure: 'ann', track: 'open' };
+// seq guards Futures vs Cash, trackSeq the Signal Tracker tab: both load at once
+const BASIS_STATE = { seq: 0, trackSeq: 0, sym: null, measure: 'ann', track: 'open' };
 
 const BASIS_RULES = {
   swap:     { label: 'Swap into the future', short: 'Swap', field: 'rev_gain', chip: 'ok' },
@@ -283,6 +286,36 @@ function basisTrackerPanelHTML(data) {
     foot: `One trade per signal (name, rule and monthly series; blocked days left out), entered at the close of the first session the rule held and, a day late, at the next close. <b>Now</b> is the gain if closed at the last close, <b>Result</b> the gain at expiry, when the future settles at the cash close; <b>At expiry</b> is what the entry locked. Swap after ${fmtNum((costs.swap || 0.003) * 100, 1)} % costs, with the sale proceeds earning the Nifty's carry; carry gross, with the Nifty's carry over the same days beneath; calendar after ${fmtNum((costs.calendar || 0.0015) * 100, 2)} % costs and not locked. A swap or carry entered at the signal close locks the rule's own figure, so its closed results are positive by construction: the day-late columns show what acting on the evening's signal kept. Signals before ${escHtml(rxDate(tr.live_from))} fell in the Signal Book's backtest sample; later ones are marked live.` });
 }
 
+// The Signal Tracker tab's headline figures: open trades by rule, and each rule's
+// closed trades entered a day late (what acting on the evening's signal kept)
+function basisTrackSummary(data) {
+  const tr = (data && data.tracker) || {};
+  const all = (tr.record || {}).all || {};
+  const open = (tr.trades || []).filter(t => t.status === 'open');
+  const byKind = {}, late = {};
+  Object.keys(BASIS_RULES).forEach(k => {
+    byKind[k] = open.filter(t => t.kind === k).length;
+    late[k] = (all[k] || {}).late || { n: 0, gained: 0, median: null, worst: null };
+  });
+  return { open: open.length, byKind, late };
+}
+
+function basisTrackKpisHTML(data) {
+  const s = basisTrackSummary(data), tr = data.tracker || {};
+  const mix = Object.keys(BASIS_RULES).filter(k => s.byKind[k])
+    .map(k => `${fmtNum(s.byKind[k], 0)} ${escHtml(BASIS_RULES[k].short.toLowerCase())}`).join(' · ');
+  const rule = kind => {
+    const l = s.late[kind];
+    return rxKpi(`${escHtml(BASIS_RULES[kind].short)}, entered a day late`, l.n ? rxSignedPct(l.median, 2) : '—',
+      l.n ? `median of ${fmtNum(l.n, 0)} closed · ${fmtNum(l.gained, 0)} gained · worst ${rxSignedPct(l.worst, 2)}${kind === 'carry' ? '<br>over the Nifty\'s carry' : ''}`
+        : 'none closed yet');
+  };
+  return rxKpis([
+    rxKpi('Open trades', fmtNum(s.open, 0), mix || 'none open', { accent: s.open > 0 }),
+    rule('swap'), rule('carry'), rule('calendar'),
+  ], `Open trades and closed trades since ${rxDate(tr.from)}`);
+}
+
 function basisHowHTML() {
   return rxHow('How this is read', `
     <p><b>Where the figures come from.</b> NSE's end-of-day F&amp;O and cash bhavcopies for every session (the near future is the nearest expiry after the day; the cash price is the EQ close), its F&amp;O ban list for the day and the next session, and dividends from its corporate-actions feed, read each weekday evening. A year's figures use calendar days to expiry; the Nifty's is its near future against the index. Figures are at the close: on screen during the day the gaps differ.</p>
@@ -341,14 +374,13 @@ async function buildBasis() {
   el.innerHTML = `<div class="rx">
     <div class="rx-bar" style="position:static">
       <div class="rx-grp">${status}</div>
-      <p class="rx-foot">Futures against cash at the close of ${escHtml(rxDate(data.trade_date))}; a rule that holds today is acted on at the next session (${escHtml(rxDate(data.next_session))}).</p>
+      <p class="rx-foot">Futures against cash at the close of ${escHtml(rxDate(data.trade_date))}; a rule that holds today is acted on at the next session (${escHtml(rxDate(data.next_session))}). Each signal held as a trade: <button type="button" class="rx-link" data-rx-goto="track">Signal Tracker →</button></p>
     </div>
     ${kpis}
     ${rxPanel({ title: 'Each name\'s near future against its cash close', meta: `${names.length} names with stock futures · ${escHtml(rxDate(data.trade_date))}`,
       body: basisTableHTML(data),
       foot: `Highlighted figures meet their rule; a bold figure without colour meets it but is blocked (hover for why). Basis to expiry adds dividends going ex before expiry to the future. ${notIn ? `No stock futures: ${escHtml(notIn)}.` : ''}`,
       how: basisHowHTML() })}
-    ${basisTrackerPanelHTML(data)}
     ${rxPanel({ title: 'Over time', meta: '<span data-basis="meta"></span>',
       body: `<div class="basis-ctl">${rxSeg('basisMeasure', measures, BASIS_STATE.measure, 'Measure')}
           <label class="basis-pick">Name <select class="rx-in basis-sel" data-basis="sym" aria-label="Name shown">${names.map(m =>
@@ -392,11 +424,40 @@ async function buildBasis() {
   };
   root.querySelector('[data-basis="sym"]').addEventListener('change', e => { BASIS_STATE.sym = e.target.value; draw(); });
   rxOnSeg(root, 'basisMeasure', v => { BASIS_STATE.measure = v; draw(); });
+  draw();
+  RX_TAB_REFRESH.basis = draw;
+}
+
+// The Signal Tracker tab (under the All view): each futures-vs-cash signal held as
+// a trade to its series' expiry, from the same file as Futures vs Cash
+async function buildBasisTracker() {
+  const el = document.getElementById('trackContent');
+  if (!el) return;
+  const seq = ++BASIS_STATE.trackSeq, ex = currentExchange;
+  el.innerHTML = `<div class="rx">${rxPanel({ title: 'Signal tracker', body: '<div class="rx-empty"><b>Loading the futures signals…</b></div>' })}</div>`;
+  const data = await basisLoad();
+  if (seq !== BASIS_STATE.trackSeq || currentExchange !== ex) return;   // rebuilt or switched away while loading
+  VIEW_SOURCES.track = [];   // its own file: not the exchanges' revenue snapshots
+  updateSnapshotNotice();
+  if (!data || !(data.names || []).length) {
+    el.innerHTML = `<div class="rx">${rxPanel({ title: 'Signal tracker', body: '<div class="rx-empty"><b>No futures data yet</b>The evening run fills data/futures_basis.json from NSE\'s files.</div>' })}</div>`;
+    return;
+  }
+  const tr = data.tracker;
+  const chips = [rxChip(`marked at the close of ${escHtml(rxDate(data.trade_date))}`, 'data')];
+  if (tr && tr.live_from) chips.push(rxChip(`live from ${escHtml(rxDate(tr.live_from))}`, 'ok'));
+  el.innerHTML = `<div class="rx">
+    <div class="rx-bar" style="position:static">
+      <div class="rx-grp">${chips.join(' ')}</div>
+      <p class="rx-foot">Each signal of the Futures vs Cash rules held as a trade to its series' expiry: swaps, carry and calendar spreads, entered at the signal close and a day late. <button type="button" class="rx-link" data-rx-goto="basis">Today's rules and figures →</button></p>
+    </div>
+    ${tr ? basisTrackKpisHTML(data) : ''}
+    ${basisTrackerPanelHTML(data)}
+  </div>`;
+  const root = el.firstElementChild;
   rxOnSeg(root, 'basisTrack', v => {
     BASIS_STATE.track = v;
     root.querySelector('[data-basis="track"]').innerHTML =
       basisTrackTableHTML(basisTrackRows(data, v, (data.rules || {}).signal_sessions || 60), v);
   });
-  draw();
-  RX_TAB_REFRESH.basis = draw;
 }
