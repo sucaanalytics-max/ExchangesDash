@@ -173,7 +173,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('id="monthPhasePanel"', revenue)
         self.assertNotIn('id="vixPanel"', revenue)
         vix = section(html, "tab-vix")
-        for panel in ("vixPanel", "vixHistoryPanel", "vixLowRisingPanel", "commodityVixPanel"):
+        for panel in ("vixPanel", "adrDriversPanel", "vixHistoryPanel", "vixLowRisingPanel", "commodityVixPanel"):
             self.assertIn(f'id="{panel}"', vix)
             self.assertNotIn(f'id="{panel}"', revenue)
         self.assertIn('<script src="./js/29-month-phase.js"></script>', html)

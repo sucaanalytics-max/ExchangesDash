@@ -1,4 +1,4 @@
-// dashboard/js/28-adr-drivers.js — ADR drivers panel on Revenue Summary (Exchanges mode): ADR, F&O contracts and India VIX.
+// dashboard/js/28-adr-drivers.js — ADR drivers panel on the VIX tab (Exchanges mode): ADR, F&O contracts and India VIX.
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 // ========================
