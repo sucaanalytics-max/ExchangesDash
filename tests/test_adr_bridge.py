@@ -1,13 +1,13 @@
-"""ADR Drivers tab (dashboard/js/29-adr-bridge.js): periods, the VIX fit and the exact split by driver."""
+"""ADR Drivers tab (dashboard/js/29-adr-bridge.js): periods, India VIX beside them and the exact split by driver."""
 import math
 import unittest
 from datetime import date, timedelta
 
 from helpers import NODE, js_eval
 
-JS = ["cpWeekStart", "ADRD_EXCHANGES", "ADRD_FIT_FROM", "adrdNum", "adrdLogMean", "rxDate",
+JS = ["cpWeekStart", "ADRD_EXCHANGES", "adrdNum", "adrdLogMean", "rxDate",
       "ADRB_GRAINS", "ADRB_COMPARE", "ADRB_MONTHS", "adrbDay", "adrbAddMonths", "adrbAddDays", "adrbKey", "adrbEnd",
-      "adrbCompareKey", "adrbLabel", "adrbPeriods", "adrbFit", "adrbBridge", "adrbModel", "adrbPicked"]
+      "adrbCompareKey", "adrbLabel", "adrbPeriods", "adrbBridge", "adrbModel", "adrbPicked"]
 
 
 def weekdays(start, end):
@@ -73,39 +73,34 @@ class AdrBridge(unittest.TestCase):
         self.assertEqual((d["oc"], d["prem"], d["fut"]), (1e8, 40000.0, 0.0))
         self.assertAlmostEqual(d["cash"], 0.8)
 
-    def test_fit_recovers_the_premium_elasticity(self):
-        vix = lambda i: 12 + (i // 5) % 7
-        r = nse_rows(date(2025, 2, 3), date(2025, 7, 4), vix=vix, ppc=lambda i, v: 1e-5 * v ** 0.8)
-        f = js_eval(JS, "adrbFit(adrbPeriods(DATA, 'nse', Object.fromEntries(DATA.map(r => [r.date, r.vix])), 'week'))", r)
-        self.assertAlmostEqual(f["beta"], 0.8, places=9)
-        self.assertAlmostEqual(f["r"], 1, places=9)
+    def test_vix_closes_of_a_period(self):
+        vix = lambda i: [14.0, 18.0, 12.0, 15.0][i % 4]
+        r = nse_rows(date(2026, 10, 5), date(2026, 10, 8), vix=vix)
+        p = js_eval(JS, "adrbPeriods(DATA, 'nse', Object.fromEntries(DATA.map(r => [r.date, r.vix])), 'week')[0]", r)
+        self.assertEqual((p["vixEnd"], p["vixHi"], p["vixLo"]), (15.0, 18.0, 12.0))
+        self.assertAlmostEqual(p["vix"], 14.75)
 
-    def test_drivers_add_up_exactly_and_vix_explains_a_pure_vix_move(self):
-        # Oct: VIX 12; Nov: VIX 18, 20 % more contracts, premium per contract exactly VIX^0.8
-        def vix(i):
-            return 12.0 if i < 22 else 18.0
-        r = nse_rows(date(2025, 2, 3), date(2026, 11, 30), vix=lambda i: 12 + (i // 5) % 7, ppc=lambda i, v: 1e-5 * v ** 0.8)
-        oct_ = nse_rows(date(2026, 10, 1), date(2026, 11, 30), vix=vix, oc=lambda i: 1.5e8 if i < 22 else 1.8e8,
-                        ppc=lambda i, v: 1e-5 * v ** 0.8, fut=4.0, cash=7.0)
-        r = [x for x in r if x["date"] < "2026-10-01"] + oct_
+    def test_contracts_and_premium_add_up_exactly(self):
+        # Sep → Oct: 20 % more option contracts, 30 % more premium per contract, futures +1, cash −0.5
+        r = nse_rows(date(2026, 9, 1), date(2026, 9, 30)) + nse_rows(
+            date(2026, 10, 1), date(2026, 10, 30), oc=lambda i: 1.8e8, ppc=lambda i, v: 3.5e-4 * 1.3, fut=5.0, cash=6.5)
         b = js_eval(JS, """(() => { const m = adrbModel({ nse: DATA }, 'nse', 'month', 'prev');
-          return m.rows.find(x => x.p.key === '2026-11-01').b; })()""", r)
-        parts = b["contracts"] + b["vix"] + b["other"] + b["fut"] + b["cash"]
-        self.assertAlmostEqual(parts, b["total"], places=9)
+          return m.rows[0].b; })()""", r)
+        self.assertAlmostEqual(b["contracts"] + b["premium"] + b["fut"] + b["cash"], b["total"], places=9)
         L = (b["p1"]["opt"] - b["p0"]["opt"]) / math.log(b["p1"]["opt"] / b["p0"]["opt"])
         self.assertAlmostEqual(b["contracts"], L * math.log(1.2), places=9)
-        # β is fitted on weekly ratios of sums, so it lands within a hair of 0.8
-        self.assertAlmostEqual(b["vix"], L * 0.8 * math.log(18 / 12), delta=1e-3)
-        self.assertAlmostEqual(b["other"], 0, delta=1e-3)
-        self.assertAlmostEqual(b["fut"], 0)
-        self.assertAlmostEqual(b["cash"], 0)
+        self.assertAlmostEqual(b["premium"], L * math.log(1.3), places=9)
+        self.assertAlmostEqual(b["fut"], 1.0)
+        self.assertAlmostEqual(b["cash"], -0.5)
+        self.assertNotIn("vix", b)
 
-    def test_without_vix_the_per_contract_change_is_all_other(self):
-        r = nse_rows(date(2026, 9, 1), date(2026, 10, 30), ppc=lambda i, v: 3e-4 if i < 22 else 3.6e-4)
-        b = js_eval(JS, "(() => { const ps = adrbPeriods(DATA, 'nse', {}, 'month'); return adrbBridge(ps[0], ps[1], 0.8); })()", r)
-        self.assertIsNone(b["vix"])
-        self.assertAlmostEqual(b["other"], b["premium"])
-        self.assertAlmostEqual(b["contracts"] + b["other"] + b["fut"] + b["cash"], b["total"], places=9)
+    def test_bse_without_vix_still_splits(self):
+        rows = [{"date": d, "total_contracts": c, "options_premium_turnover": pr, "opt_rev": pr * 3250e-7 * 2,
+                 "fut_rev": 0.0, "cash_rev": 0.8, "total_rev": pr * 3250e-7 * 2 + 0.8}
+                for d, c, pr in [("2026-11-02", 1e8, 30000.0), ("2026-12-01", 1.2e8, 45000.0)]]
+        b = js_eval(JS, "adrbModel({ bse: DATA }, 'bse', 'month', 'prev').rows[0].b", rows)
+        self.assertIsNone(b["p1"]["vix"])
+        self.assertAlmostEqual(b["contracts"] + b["premium"] + b["fut"] + b["cash"], b["total"], places=9)
 
     def test_rows_newest_first_need_a_compared_period_and_pick_falls_back(self):
         r = nse_rows(date(2026, 7, 1), date(2026, 11, 30))
