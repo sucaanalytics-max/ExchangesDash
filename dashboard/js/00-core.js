@@ -647,6 +647,7 @@ const NAV_ICONS = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
   tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></svg>',
   target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+  waterfall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><rect x="4" y="11" width="3" height="10"/><rect x="10.5" y="7" width="3" height="4"/><rect x="17" y="4" width="3" height="17"/></svg>',
   briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
 };
 
@@ -660,6 +661,8 @@ const NAV_ICONS = {
 // its own exchange's participant data and NSDL's market-wide FPI flows
 // Valuation inputs are a drawer on the Valuation Model tab (js/18-valuation-inputs.js),
 // not a tab of their own
+// ADR Drivers (js/29-adr-bridge.js): a change in ADR split into option contracts, India VIX,
+// the rest of premium per contract, futures and cash, under the NSE and BSE views
 // Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
 // under each exchange's own view
 // VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX and All, the
@@ -671,6 +674,7 @@ const NAV_ICONS = {
 const EXCHANGE_TABS = {
   nse: [
     { id: 'revenue',    label: 'Revenue Summary',    icon: 'revenue' },
+    { id: 'drivers',    label: 'ADR Drivers',        icon: 'waterfall' },
     { id: 'prediction', label: 'Revenue Predictor',   icon: 'prediction' },
     { id: 'intraday',   label: 'Live Predictor',      icon: 'live' },
     { id: 'share',      label: 'Regression',          icon: 'share' },
@@ -682,6 +686,7 @@ const EXCHANGE_TABS = {
   ],
   bse: [
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },
+    { id: 'drivers',    label: 'ADR Drivers',         icon: 'waterfall' },
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
     { id: 'intraday',   label: 'Live Predictor',       icon: 'live' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
@@ -719,6 +724,7 @@ const EXCHANGE_TABS = {
 const TAB_TITLES = {
   nse: {
     revenue: 'Revenue Summary',
+    drivers: 'ADR Drivers — what moved average daily revenue',
     prediction: 'Revenue Predictor',
     intraday: 'Live Predictor',
     share: 'Regression',
@@ -730,6 +736,7 @@ const TAB_TITLES = {
   },
   bse: {
     revenue: 'Revenue Summary',
+    drivers: 'ADR Drivers — what moved average daily revenue',
     prediction: 'Revenue Predictor',
     intraday: 'Live Predictor',
     share: 'Regression',
