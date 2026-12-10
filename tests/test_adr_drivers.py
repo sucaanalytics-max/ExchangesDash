@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from helpers import NODE, js_eval
 
 JS = ["cpWeekStart", "ADRD_EXCHANGES", "ADRD_FIT_FROM", "ADRD_RANGES", "ADRD_COMPARE", "adrdNum", "adrdContracts",
-      "adrdWeeks", "adrdPeriod", "adrdFit", "adrdLogMean", "adrdBridge", "adrdModel"]
+      "adrdWeeks", "adrdPeriod", "adrdFit", "adrdLogMean", "adrdBridge", "adrdModel", "adrdFollowView"]
 
 
 def rows(n_weeks, start=date(2025, 2, 3), vix=lambda i: 15.0, con=lambda i: 1e8, rpc=lambda i, v: 5e-7, cash=1.0, drop_last_friday=False):
@@ -27,6 +27,16 @@ def rows(n_weeks, start=date(2025, 2, 3), vix=lambda i: 15.0, con=lambda i: 1e8,
 
 @unittest.skipUnless(NODE, "node not installed")
 class AdrDrivers(unittest.TestCase):
+    def test_panel_follows_the_view_and_keeps_a_pick(self):
+        got = js_eval(JS, """(() => { const s = { ex: null, view: null }, out = [];
+          for (const [view, pick] of [['nse'], ['bse'], ['bse', 'nse'], ['bse'], ['mcx'], ['nse'], ['all']]) {
+            adrdFollowView(s, view); out.push(s.ex); if (pick) s.ex = pick; }
+          return out; })()""")
+        # NSE → BSE follows the switch (the bug: it stayed on NSE); a pick made on BSE survives a refresh;
+        # MCX and the combined view leave the panel as it was
+        self.assertEqual(got, ["nse", "bse", "bse", "nse", "nse", "nse", "nse"])
+        self.assertEqual(js_eval(JS, "adrdFollowView({ ex: null, view: null }, 'mcx').ex"), "nse")
+
     def test_weeks_average_and_skip_the_unfinished_week(self):
         r = rows(3, drop_last_friday=True)
         w = js_eval(JS, "adrdWeeks(DATA, 'nse', Object.fromEntries(DATA.map(r => [r.date, r.vix])))", r)

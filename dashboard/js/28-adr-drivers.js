@@ -31,7 +31,7 @@ const ADRD_FIT_FROM = '2025-02-01';
 const ADRD_RANGES = [['3m', '3 M', 13], ['6m', '6 M', 26], ['1y', '1 Y', 52], ['fit', 'Since Feb 25', null]];
 // [key, label, weeks in each of the two periods compared: the latest weeks against as many before]
 const ADRD_COMPARE = [['w1', '1 wk', 1], ['w4', '4 wks', 4], ['w13', '13 wks', 13]];
-let ADRD = { ex: null, range: '1y', cmp: 'w4', rowsByEx: null };
+let ADRD = { ex: null, view: null, range: '1y', cmp: 'w4', rowsByEx: null };
 let adrdBuildSeq = 0;
 
 const adrdNum = x => typeof x === 'number' && isFinite(x);
@@ -113,7 +113,7 @@ function adrdLogMean(a, b) {
 }
 
 // ADR change from period p0 to p1 (adrdPeriod's) split into contracts, VIX (through
-// revenue per contract, at elasticity beta), other per-contract change and cash, in ₹ Cr a
+// revenue per contract, at per-contract elasticity beta), other per-contract change and cash, in ₹ Cr a
 // session; the four add up to total = p1.adr − p0.adr. beta null: no VIX split (vix null,
 // the whole per-contract change in other).
 function adrdBridge(p0, p1, beta) {
@@ -170,7 +170,7 @@ function adrdKpisHTML(m) {
   return rxKpis([
     tile('ADR change', b.total, `₹${fmtNum(p0.adr, 1)} → ₹${fmtNum(p1.adr, 1)} Cr`, true),
     tile('From contracts traded', b.contracts, `contracts a day ${ch(p0.c, p1.c)} (${fmtNum(p0.c / CONTRACTS_PER_CRORE, 1)} → ${fmtNum(p1.c / CONTRACTS_PER_CRORE, 1)} cr)`),
-    tile('From India VIX', b.vix, m.fit ? `VIX ${fmtNum(p0.vix, 1)} → ${fmtNum(p1.vix, 1)} (${ch(p0.vix, p1.vix)}) × elasticity ${fmtNum(m.fit.beta, 2)}` : 'no VIX fit'),
+    tile('From India VIX', b.vix, m.fit ? `VIX ${fmtNum(p0.vix, 1)} → ${fmtNum(p1.vix, 1)} (${ch(p0.vix, p1.vix)}) × per-contract elasticity ${fmtNum(m.fit.beta, 2)}` : 'no VIX fit'),
     tile('Other per-contract change', b.other, `revenue per contract ${ch(p0.rpc, p1.rpc)}, less VIX's part`),
     tile('Cash market', b.cash, `₹${fmtNum(p0.cash, 1)} → ₹${fmtNum(p1.cash, 1)} Cr`),
   ], 'ADR change by driver');
@@ -180,7 +180,7 @@ function adrdHowHTML(m) {
   const f = m.fit;
   return rxHow('How this is worked out', `<ul>
     <li><b>Weeks:</b> complete Monday-to-Friday weeks; each figure is the week's average per session (revenue at today's rates, ${m.ex === 'nse' ? 'index and stock options and futures contracts' : 'BSE\'s F&amp;O contract count'}, India VIX's close). The week still trading is left out, and Muhurat and DR-test sessions are already out of the daily rows.</li>
-    <li><b>Split:</b> F&amp;O revenue = contracts × revenue per contract. Revenue per contract moves with VIX (options cost more when volatility is high): ln(revenue per contract) on ln(VIX) over ${f ? `${f.n} weeks from ${rxDate(f.from)}` : 'the weeks since Feb 2025'} gives ${f ? `an elasticity of ${fmtNum(f.beta, 2)} (r ${fmtNum(f.r, 2)}): 10 % more VIX, about ${fmtNum((Math.pow(1.1, f.beta) - 1) * 100, 1)} % more revenue per contract` : 'no usable fit'}. A change in ADR is then split exactly, with log-mean weights, into contracts, VIX (its fitted effect on revenue per contract), the rest of the per-contract change, and cash.</li>
+    <li><b>Split:</b> F&amp;O revenue = contracts × revenue per contract. Revenue per contract moves with VIX (options cost more when volatility is high): ln(revenue per contract) on ln(VIX) over ${f ? `${f.n} weeks from ${rxDate(f.from)}` : 'the weeks since Feb 2025'} gives ${f ? `a per-contract elasticity of ${fmtNum(f.beta, 2)} (r ${fmtNum(f.r, 2)}; weekly, unlike the VIX panel’s daily β of revenue itself): 10 % more VIX, about ${fmtNum((Math.pow(1.1, f.beta) - 1) * 100, 1)} % more revenue per contract` : 'no usable fit'}. A change in ADR is then split exactly, with log-mean weights, into contracts, VIX (its fitted effect on revenue per contract), the rest of the per-contract change, and cash.</li>
     <li><b>Reading it:</b> contracts also rise with VIX; that part is counted under contracts, so the VIX bar is VIX's effect through the price of each contract only. "Other" collects what VIX does not explain: weeks with no expiry or two, the mix of index and stock options, how far out of the money contracts trade, and futures' share. Before Feb 2025 the November 2024 lot-size changes moved revenue per contract on their own, so the fit starts after them.</li>
     <li><b>Lower chart:</b> each week against the average week of the range shown, split the same way: bars above zero lifted that week's ADR above the range's average.</li>
   </ul>`);
@@ -270,6 +270,15 @@ function renderAdrDriversPanel(el) {
   rxFixHeight(charts.adrdBars);
 }
 
+// Follow the view's exchange (NSE first on MCX or a combined view); a pick in the panel
+// stays until the view changes, so a data refresh (same view) keeps it. Mutates state.
+function adrdFollowView(state, view) {
+  if (ADRD_EXCHANGES.includes(view) && state.view !== view) state.ex = view;
+  state.view = view;
+  if (!state.ex) state.ex = 'nse';
+  return state;
+}
+
 async function buildAdrDriversPanel() {
   const el = document.getElementById('adrDriversPanel');
   if (!el || isViewKey(currentExchange)) return;
@@ -284,7 +293,6 @@ async function buildAdrDriversPanel() {
     return;
   }
   ADRD.rowsByEx = rowsByEx;
-  // Open on the exchange shown (NSE when the view is MCX or a combined one); a pick in the panel then stays
-  if (!ADRD.ex) ADRD.ex = ADRD_EXCHANGES.includes(currentExchange) ? currentExchange : 'nse';
+  adrdFollowView(ADRD, currentExchange);
   renderAdrDriversPanel(el);
 }
