@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-10T10:50:41Z",
+  "updated_at": "2026-12-10T10:55:29Z",
   "sensex": {
     "last": 83839.77,
     "change": -672.68,
@@ -21,7 +21,7 @@
     "unchanged": 245
   },
   "revenue": {
-    "trade_date": "10/12/26",
+    "trade_date": "10-12-26",
     "equity_turnover": 13861.14,
     "derivatives_notional": 83224188.45,
     "options_premium": 61231.12,
