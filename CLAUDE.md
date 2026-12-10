@@ -65,7 +65,7 @@ One line each; the full rule, with dates and sources, is in `docs/areas/business
 
 ## Working here efficiently
 
-- Do not read `dashboard/data/*.json` or `data/*.json` whole (up to ~850 KB each; `.claude/settings.json` denies Read on the generated ones, leaving the hand-edited `bse_analyst_targets.json`, `valuation_inputs.json` and `bse_revenue_seed.csv` readable). Query them: `python3 -I -c "import json; d=json.load(open('dashboard/data/nse_dashboard_data.json')); print(d.keys())"`.
+- Do not read `dashboard/data/*.json` or `data/*.json` whole (up to ~850 KB each; `.claude/settings.json` denies Read on the generated ones, leaving the hand-edited `analyst_targets.json`, `valuation_inputs.json` and `bse_revenue_seed.csv` readable). Query them: `python3 -I -c "import json; d=json.load(open('dashboard/data/nse_dashboard_data.json')); print(d.keys())"`.
 - Dashboard JS is one file per tab in `dashboard/js/`; the list of what each file holds is in `docs/areas/dashboard.md`. Open the tab's file.
 - Most commits are bot data updates. For human history: `git log --invert-grep --grep='📡' --grep='📈' --grep='📊' --grep='📅'`.
 - Analysts read the data through `analyst/` (`python3 -m analyst list`): a stdlib loader that flattens the published JSON and CSV into rows, pinned to one commit (a date ref gives the data as it stood then, on main's first-parent line), with caveat flags kept, never filtered. `analyst/README.md` says which store is current for each dataset and holds the backtest checklist. Supabase access is the read-only `vatsal_ro` login (`analyst_readonly_role.sql`). When a pipeline adds or renames a published file or key, update `REGISTRY` in `analyst/loader.py`; `tests/test_analyst_loader.py` fails on a missing path or participants source.
