@@ -147,6 +147,8 @@
       <div id="vixLowRisingPanel" class="rx"></div>
       <!-- Commodity VIX: CBOE OVX and GVZ with 10-year mean ± σ, MCX's elasticity to each; MCX and All views (buildCommodityVixPanel in js/25-vix-history.js) -->
       <div id="commodityVixPanel" class="rx"></div>
+      <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
+      <div id="adrDriversPanel" class="rx"></div>
       <!-- Fee basis in use, method, and what "modelled" means -->
       <div class="fee-note" id="feeModeNote" hidden></div>
       <!-- NSE view only: NSE's commodity charges, a memo kept out of every total (buildNseCommodityMemo in js/19-mcx-competition.js) -->
@@ -290,6 +292,7 @@
 <script src="./js/25-vix-history.js"></script>
 <script src="./js/26-logic-tree.js"></script>
 <script src="./js/27-basis.js"></script>
+<script src="./js/28-adr-drivers.js"></script>
 <script src="./js/29-month-phase.js"></script>
 <script src="./js/30-brokers.js"></script>
 <script src="./js/31-brokers-price.js"></script>
