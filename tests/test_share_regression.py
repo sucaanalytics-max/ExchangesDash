@@ -300,7 +300,7 @@ class RangeRefit(unittest.TestCase):
 TAB_JS = SHARE_RANGE_JS + [
     "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
     "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats",
-    "buildShareAnalysis",
+    "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "shareAdrSteps", "valuationAdrPath", "valuationAdrModel",
     "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
 TAB_HARNESS = r"""(() => {
@@ -316,6 +316,10 @@ TAB_HARNESS = r"""(() => {
   globalThis.rxChart = () => null;
   globalThis.rxFixHeight = () => {};
   globalThis.fmtTradeDate = iso => iso;
+  // The Valuation Model's inputs never arrive here: the methods panel stays "loading" and the chart has no ADR model line
+  globalThis.loadValuationDefaults = () => new Promise(() => {});
+  globalThis.valuationExchange = () => new Promise(() => {});
+  globalThis.SHARES_OUTSTANDING_CR = { bse: { value: 40 } };
   const pick = v => clicks['[data-rx-seg="range"]']({ target: { closest: () => ({ getAttribute: () => 'false', dataset: { value: v } }) } });
   // A "fit from" date typed into the date input ('' clears it)
   const pickFrom = v => { node('[data-rx="from"]').value = v; clicks['[data-rx="from"]'](); };
@@ -607,6 +611,47 @@ class ActualOverModelTab(unittest.TestCase):
         self.assertTrue(tab["abHidden"])
         self.assertIn("No fair value for this window", tab["abMsg"])
         self.assertEqual(tab["abLeg"], "")
+
+
+METHOD_JS = ["valuationAdrPath", "valuationAdrModel", "shareFyQuarter", "shareMethodLines", "shareAdrSteps"]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class MethodLines(unittest.TestCase):
+    """shareMethodLines: the Valuation Model's ratio and ADR model as a fair value per session (Regression tab)."""
+    V = {"g": 5, "days": 247, "oi": 2000, "margin": 50, "pe0": 40, "pe1": 45, "pe2": 50, "d1": 18, "d2": 6.75}
+
+    def test_fy_quarter(self):
+        got = js_eval(METHOD_JS, "['2026-04-01', '2026-06-30', '2026-07-01', '2026-12-09', '2027-01-02', '2027-03-31'].map(shareFyQuarter)")
+        self.assertEqual(got, [{"q": 1, "fy": 2027}, {"q": 1, "fy": 2027}, {"q": 2, "fy": 2027},
+                               {"q": 3, "fy": 2027}, {"q": 4, "fy": 2027}, {"q": 4, "fy": 2027}])
+
+    def test_values_match_the_valuation_model(self):
+        series = [{"date": "2026-12-08", "rev_ma": 24.0}, {"date": "2026-04-15", "rev_ma": 20.0}]
+        got = js_eval(METHOD_JS, "shareMethodLines(DATA.s, 180, DATA.v, 40)", {"s": series, "v": self.V})
+        self.assertAlmostEqual(got[0]["ratio"], 180 * 24.0, places=9)
+        # Q3 FY27: FY28's four quarters are 24 × 1.05^2 … 1.05^5
+        adr_fy = 24.0 * sum(1.05 ** k for k in range(2, 6)) / 4
+        eps = (adr_fy * 247 + 2000) * 0.5 / 40
+        self.assertAlmostEqual(got[0]["adr"], eps * 45 / 1.18 / 1.0675, places=6)
+        # Q1 FY27: FY28's quarters are 1.05^4 … 1.05^7
+        adr_fy = 20.0 * sum(1.05 ** k for k in range(4, 8)) / 4
+        self.assertAlmostEqual(got[1]["adr"], (adr_fy * 247 + 2000) * 0.5 / 40 * 45 / 1.18 / 1.0675, places=6)
+
+    def test_missing_inputs_give_null(self):
+        series = [{"date": "2026-12-08", "rev_ma": None}, {"date": "2026-12-09", "rev_ma": 10.0}]
+        got = js_eval(METHOD_JS, "[shareMethodLines(DATA.s, null, null, 40), shareMethodLines(DATA.s, 180, DATA.v, 0)]",
+                      {"s": series, "v": self.V})
+        self.assertEqual(got[0], [{"ratio": None, "adr": None}, {"ratio": None, "adr": None}])
+        self.assertEqual(got[1], [{"ratio": None, "adr": None}, {"ratio": 1800, "adr": None}])
+
+    def test_calendar_steps(self):
+        # Jay's flat-MA check at BSE's inputs (MA ₹20 Cr, 40 Cr shares): about −3.5 % at each
+        # quarter start and +11 % each April, damped below the 5 % growth by the fixed other income
+        got = js_eval(METHOD_JS, "[shareAdrSteps(20, DATA.v, 40), shareAdrSteps(20, DATA.v, 0)]", {"v": self.V})
+        self.assertAlmostEqual(got[0]["fall"], 3.5, delta=0.3)
+        self.assertAlmostEqual(got[0]["rise"], 11, delta=1)
+        self.assertIsNone(got[1])
 
 
 if __name__ == "__main__":
