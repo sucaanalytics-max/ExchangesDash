@@ -330,6 +330,16 @@ def _india_vix_window(d):
                        "from": d.get("from"), "to": d.get("to"), **(d.get("stats") or {})}}
 
 
+def _commodity_vix(d):
+    return [{"date": r[0], "ovx": r[1], "gvz": r[2]} for r in d.get("daily", []) if len(r) >= 3]
+
+
+def _commodity_vix_window(d):
+    """commodity_vix_history's per-series windows and stats, kept in meta["series"]."""
+    return {"series": d.get("series") or {}, "window": {"source": d.get("source"), "years": d.get("window_years"),
+                                                      "from": d.get("from"), "to": d.get("to")}}
+
+
 def _futures_basis_days(d):
     """futures_basis: the stored {fields, rows} inputs, one row per (session, symbol), with the
     derived basis from `series` for the stocks."""
@@ -609,6 +619,14 @@ _reg("india_vix_history", f"{D}india_vix_history.json", _india_vix,
                      "A rolling 10-year window: rows older than 10 years before the latest close drop "
                      "off. The window's n, mean, sample sd and the latest close's z and pct_below are "
                      "in meta['window'] (raw['stats'])."))
+_reg("commodity_vix_history", f"{D}commodity_vix_history.json", _commodity_vix,
+     "CBOE crude oil (OVX) and gold (GVZ) volatility index closes over the last 10 years (FRED), "
+     "the MCX view's commodity VIX panel's input", "index points", extra_meta=_commodity_vix_window,
+     optional=True,
+     caveats=_static("US closes, dated by the US session: the dashboard pairs each MCX session with the "
+                     "previous US close. A day one series lacks is null in that column.",
+                     "A rolling 10-year window per series. Each series' n, mean, sample sd and the latest "
+                     "close's z and pct_below are in meta['series'][key]['stats']."))
 
 _reg("results_calendar", f"{D}results_calendar.json", _results_calendar,
      "Results board meetings of the Results Signals tab's names (held, announced, provisional), with filing times", None,

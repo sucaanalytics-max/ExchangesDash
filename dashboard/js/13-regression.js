@@ -352,6 +352,23 @@ function shareResidualSE(series, reg, regStart) {
   return { se: Math.sqrt(ss / (fit.length - 2)), n: fit.length };
 }
 
+// How often each Regression band held the close over the fitted sessions: the % band, the
+// fair value × (A/B mean ∓ k σ), against the ₹ band, the fair value ∓ k standard errors, for
+// k = 1 and 2 (a normal range holds about 68 % and 95 %). series: the model's rows
+// ({ date, price, price_pred, in_fit }); se: shareResidualSE's se (₹); ab: shareAbStats.
+// { n, pct: [k1, k2], rupee: [k1, k2] } as shares of n, or null without both bands.
+function shareBandCoverage(series, se, ab, regStart) {
+  if (!(se > 0) || !ab || !(ab.sd > 0)) return null;
+  const fit = (series || []).filter(r => r && r.price > 0 && r.price_pred > 0 && (r.in_fit === undefined ? r.date >= regStart : r.in_fit));
+  if (!fit.length) return null;
+  const share = test => [1, 2].map(k => fit.filter(r => test(r, k)).length / fit.length);
+  return {
+    n: fit.length,
+    pct: share((r, k) => Math.abs(r.price / r.price_pred - ab.mean) <= k * ab.sd),
+    rupee: share((r, k) => Math.abs(r.price - r.price_pred) <= k * se),
+  };
+}
+
 function shareChecksHTML(d) {
   const m = d.meth;
   if (!m) return rxAlert('This share file predates the significance checks (Newey-West t, Durbin-Watson, holdout), so none are shown.', 'info');
@@ -840,7 +857,11 @@ function buildShareAnalysis(ex) {
       { label: 'At the model 1.00×', color: RX.model, kind: 'dash' },
     ]));
     const h = d.meth && d.meth.holdout;
+    const se = shareResidualSE(d.series, d.reg, fit.from);
+    const cov = se ? shareBandCoverage(d.series, se.se, st, fit.from) : null;
+    const pc = v => `${Math.round(v * 100)} %`;
     q('abNote').textContent = `Above 1.00× the close is above the regression's fair value; below, under it. Mean over the fit ${x(st.mean)}, σ ${fmtNum(st.sd, 3)}.`
+      + (cov ? ` Over the fit's ${fmtNum(cov.n, 0)} sessions the close stayed inside ± 1σ on ${pc(cov.pct[0])} of them and ± 2σ on ${pc(cov.pct[1])} (a normal range: about 68 % and 95 %); the ₹ band, the fair value ∓ 1 or 2 standard errors (₹${fmtNum(se.se, 0)}), held ${pc(cov.rupee[0])} and ${pc(cov.rupee[1])}. The Valuation Model's Regression Bear / Bull use the % band.` : '')
       + (h ? ` Out of sample the model's typical miss is ${h.mape_pct.toFixed(1)} %${h.beats_naive ? '' : ', worse than "price unchanged"'}.` : '')
       + (liveAb != null ? ` Live: ${x(liveAb)} against the fair value at the MA to the session before today, as in the headline.` : '');
   }

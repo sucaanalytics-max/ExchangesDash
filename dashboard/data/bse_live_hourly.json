@@ -432,6 +432,97 @@
       "fo_contracts": 155947179,
       "opt_contracts": 155947179,
       "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:00:35",
+      "elapsed_minutes": 165,
+      "total_revenue": 19.63,
+      "cash_revenue": 0.65,
+      "options_revenue": 18.98,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.58,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 160167942,
+      "opt_contracts": 160167942,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:05:29",
+      "elapsed_minutes": 170,
+      "total_revenue": 19.91,
+      "cash_revenue": 0.66,
+      "options_revenue": 19.25,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.1,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 163039427,
+      "opt_contracts": 163039427,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:10:29",
+      "elapsed_minutes": 175,
+      "total_revenue": 20.32,
+      "cash_revenue": 0.67,
+      "options_revenue": 19.65,
+      "futures_revenue": 0.0,
+      "predicted_eod": 42.92,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 167381589,
+      "opt_contracts": 167381589,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:15:38",
+      "elapsed_minutes": 180,
+      "total_revenue": 21.1,
+      "cash_revenue": 0.68,
+      "options_revenue": 20.42,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.51,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 175316647,
+      "opt_contracts": 175316647,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:20:27",
+      "elapsed_minutes": 185,
+      "total_revenue": 21.6,
+      "cash_revenue": 0.68,
+      "options_revenue": 20.92,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.5,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 180420821,
+      "opt_contracts": 180420821,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:25:28",
+      "elapsed_minutes": 190,
+      "total_revenue": 22.22,
+      "cash_revenue": 0.69,
+      "options_revenue": 21.54,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.73,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 186909928,
+      "opt_contracts": 186909928,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2026-12-10T12:30:35",
+      "elapsed_minutes": 195,
+      "total_revenue": 22.57,
+      "cash_revenue": 0.7,
+      "options_revenue": 21.86,
+      "futures_revenue": 0.0,
+      "predicted_eod": 43.44,
+      "pred_method": "historical/expiry/wd3",
+      "fo_contracts": 190569800,
+      "opt_contracts": 190569800,
+      "fut_contracts": null
     }
   ]
 }

@@ -75,6 +75,16 @@ class Fixture(unittest.TestCase):
             "stats": {"n": 2, "mean": 15.0, "sd": 1.4142,
                       "latest": {"date": "2026-01-01", "vix": 16.0, "z": 0.7071, "pct_below": 0.5}},
             "daily": [["2016-01-04", 14.0], ["2026-01-01", 16.0]]})
+        write(r, "dashboard/data/commodity_vix_history.json", {
+            "source": "FRED (St. Louis Fed): CBOE OVXCLS, GVZCLS, daily close", "window_years": 10,
+            "from": "2016-01-04", "to": "2025-12-31",
+            "series": {"ovx": {"name": "OVX", "fred_id": "OVXCLS", "from": "2016-01-04", "to": "2025-12-31",
+                               "stats": {"n": 2, "mean": 35.0, "sd": 7.0711,
+                                         "latest": {"date": "2025-12-31", "vix": 40.0, "z": 0.7071, "pct_below": 0.5}}},
+                       "gvz": {"name": "GVZ", "fred_id": "GVZCLS", "from": "2016-01-04", "to": "2016-01-04",
+                               "stats": {"n": 1, "mean": 15.0, "sd": None,
+                                         "latest": {"date": "2016-01-04", "vix": 15.0, "z": None, "pct_below": 0.0}}}},
+            "daily": [["2016-01-04", 30.0, 15.0], ["2025-12-31", 40.0, None]]})
         write(r, "data/intraday/5m/2026-01.csv",
               "ts,symbol,open,high,low,close,volume\n2026-01-01 09:15,BSE.NS,1,2,0.5,1.5,\n")
         git(r, "add", "-A")
@@ -173,6 +183,14 @@ class Fixture(unittest.TestCase):
                          (10, "2016-01-04", "2026-01-01", 2, 1.4142))
         self.assertEqual(w["latest"]["z"], 0.7071)
         self.assertTrue(any("nse_daily" in c for c in ds.meta["caveats"]))
+
+    def test_commodity_vix_rows_and_series_meta(self):
+        ds = self.snap().load("commodity_vix_history")
+        self.assertEqual(ds.rows, [{"date": "2016-01-04", "ovx": 30.0, "gvz": 15.0},
+                                   {"date": "2025-12-31", "ovx": 40.0, "gvz": None}])
+        self.assertEqual(ds.meta["series"]["ovx"]["stats"]["latest"]["z"], 0.7071)
+        self.assertEqual(ds.meta["window"]["years"], 10)
+        self.assertTrue(any("previous US close" in c for c in ds.meta["caveats"]))
 
     def test_csv_numbers_and_blanks(self):
         r = self.snap().load("intraday_5m").rows[0]
