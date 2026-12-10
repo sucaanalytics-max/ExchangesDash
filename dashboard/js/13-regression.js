@@ -293,8 +293,11 @@ function shareFyQuarter(iso) {
 //   adr:   the ADR model (valuationAdrPath / valuationAdrModel, 14-valuation.js) started
 //          from the session's MA in the session's own quarter, grown v.g % a quarter to
 //          the next FY, at today's inputs v (base P/E, other income, PAT margin,
-//          sessions, discounts) and shares (Cr). It steps up each April, when the
-//          target year rolls on.
+//          sessions, discounts) and shares (Cr). With the MA held flat it falls at each
+//          quarter start (a quarter less growth to the same FY, still discounted at
+//          today's d2) and rises each April (a new target year): about 3.5 % and 11 % at
+//          BSE's inputs (shareAdrSteps gives them for the note under the chart), so a
+//          step at a quarter start is not a move in revenue.
 // [{ ratio, adr }] in series order; a value is null where it cannot be formed.
 function shareMethodLines(series, ratioMean, v, shares) {
   return (series || []).map(r => {
@@ -308,6 +311,17 @@ function shareMethodLines(series, ratioMean, v, shares) {
     }
     return { ratio, adr };
   });
+}
+
+// The ADR model line's calendar steps at a flat MA (ma): the average % fall at the
+// Jul / Oct / Jan quarter starts and the % rise on 1 Apr, from shareMethodLines itself
+// (fixed other income damps them below the growth rate). null if they cannot be formed.
+function shareAdrSteps(ma, v, shares) {
+  const days = ['2025-04-01', '2025-07-01', '2025-10-01', '2026-01-01', '2026-04-01'];
+  const a = shareMethodLines(days.map(date => ({ date, rev_ma: ma })), null, v, shares).map(l => l.adr);
+  if (a.some(x => !(x > 0))) return null;
+  const fall = (a[0] / a[1] + a[1] / a[2] + a[2] / a[3]) / 3;
+  return { fall: 100 * (1 - 1 / fall), rise: 100 * (a[4] / a[3] - 1) };
 }
 
 // Actual ÷ model (A/B): each session's close ÷ its fair value, [{ date, ab, price,
@@ -593,6 +607,8 @@ function buildShareAnalysis(ex) {
     const vIn = val && val.c && !(val.defaults && val.defaults.error)
       ? valuationInputsFor(val.defaults, readValuationOverrides(), ex, val.c.lastDate).v : null;
     const meth = shareMethodLines(view, rsFit && rsFit.mean, vIn, SHARES_OUTSTANDING_CR[ex] && SHARES_OUTSTANDING_CR[ex].value);
+    const lastMa = view.length ? view[view.length - 1].rev_ma : null;
+    const adrSteps = lastMa > 0 ? shareAdrSteps(lastMa, vIn, SHARES_OUTSTANDING_CR[ex] && SHARES_OUTSTANDING_CR[ex].value) : null;
     const hasRatio = meth.some(l => l.ratio != null), hasAdr = meth.some(l => l.adr != null);
     const labels = view.map(r => fmtChartDate(r.date));
     const dateTitle = items => rxDate(view[items[0].dataIndex].date);
@@ -628,7 +644,7 @@ function buildShareAnalysis(ex) {
     const residWrap = q('residWrap');
     residWrap.hidden = !hasFv;
     const methNote = (hasRatio ? ` Ratio: the mean price ÷ MA${w} over the fit (${fmtNum(rsFit.mean, 0)}) × each session’s MA.` : '')
-      + (hasAdr ? ` ADR model: the Valuation Model’s base case (P/E ${fmtNum(vIn.pe1, 0)}, ${fmtNum(vIn.g, 1)} % a quarter) started from each session’s MA${w} in its own quarter, at today’s inputs; it steps up each April, when the target year rolls on.` : '')
+      + (hasAdr ? ` ADR model: the Valuation Model’s base case (P/E ${fmtNum(vIn.pe1, 0)}, ${fmtNum(vIn.g, 1)} % a quarter) started from each session’s MA${w} in its own quarter, at today’s inputs. ${adrSteps ? `It falls about ${fmtNum(adrSteps.fall, 1)} % at each quarter start (a quarter less growth) and rises about ${fmtNum(adrSteps.rise, 0)} % each April (a new target year), so a step at a quarter start is not a change in revenue.` : 'It steps at each quarter start and each April, from the target year, not from revenue.'}` : '')
       + (!val ? ' The ADR model line follows once the valuation inputs load.' : '');
     q('residNote').textContent = (hasFv
       ? 'Lower strip: close ÷ regression − 1. Long runs on one side are the Durbin-Watson warning made visible.'

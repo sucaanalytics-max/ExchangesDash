@@ -300,7 +300,7 @@ class RangeRefit(unittest.TestCase):
 TAB_JS = SHARE_RANGE_JS + [
     "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
     "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats",
-    "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "valuationAdrPath", "valuationAdrModel",
+    "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "shareAdrSteps", "valuationAdrPath", "valuationAdrModel",
     "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
 TAB_HARNESS = r"""(() => {
@@ -613,7 +613,7 @@ class ActualOverModelTab(unittest.TestCase):
         self.assertEqual(tab["abLeg"], "")
 
 
-METHOD_JS = ["valuationAdrPath", "valuationAdrModel", "shareFyQuarter", "shareMethodLines"]
+METHOD_JS = ["valuationAdrPath", "valuationAdrModel", "shareFyQuarter", "shareMethodLines", "shareAdrSteps"]
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -644,6 +644,14 @@ class MethodLines(unittest.TestCase):
                       {"s": series, "v": self.V})
         self.assertEqual(got[0], [{"ratio": None, "adr": None}, {"ratio": None, "adr": None}])
         self.assertEqual(got[1], [{"ratio": None, "adr": None}, {"ratio": 1800, "adr": None}])
+
+    def test_calendar_steps(self):
+        # Jay's flat-MA check at BSE's inputs (MA ₹20 Cr, 40 Cr shares): about −3.5 % at each
+        # quarter start and +11 % each April, damped below the 5 % growth by the fixed other income
+        got = js_eval(METHOD_JS, "[shareAdrSteps(20, DATA.v, 40), shareAdrSteps(20, DATA.v, 0)]", {"v": self.V})
+        self.assertAlmostEqual(got[0]["fall"], 3.5, delta=0.3)
+        self.assertAlmostEqual(got[0]["rise"], 11, delta=1)
+        self.assertIsNone(got[1])
 
 
 if __name__ == "__main__":
