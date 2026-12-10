@@ -100,6 +100,12 @@ jobs:
         continue-on-error: true
         run: python scripts/india_vix_history.py
 
+      # Commodity VIX (CBOE OVX crude, GVZ gold, from FRED): 10 years of closes, mean and σ,
+      # for the MCX view's commodity VIX panel; same rules as India VIX's history
+      - name: Commodity VIX history
+        continue-on-error: true
+        run: python scripts/commodity_vix.py
+
       - name: Check if new data was added
         id: check_new
         run: |
@@ -118,6 +124,7 @@ jobs:
           git add data/dashboard_data.json data/enriched_data.json dashboard/data/nse_dashboard_data.json dashboard/data/nse_enriched_data.json \
             dashboard/data/nse_dashboard_data_eff.json dashboard/data/nse_enriched_data_eff.json
           if [ -f dashboard/data/india_vix_history.json ]; then git add dashboard/data/india_vix_history.json; fi
+          if [ -f dashboard/data/commodity_vix_history.json ]; then git add dashboard/data/commodity_vix_history.json; fi
           git diff --cached --quiet || git commit -m "📊 NSE update: $(date +%Y-%m-%d) — ${{ steps.check_new.outputs.new_days }} new or changed day(s)"
           for i in 1 2 3 4 5; do
             git push && exit 0

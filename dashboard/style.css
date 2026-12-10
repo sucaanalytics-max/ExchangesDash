@@ -3848,6 +3848,12 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 /* India VIX: 10-year mean ± σ (js/25-vix-history.js), below #vixPanel */
 #vixHistoryPanel { margin-top: var(--space-4); }
 #vixHistoryPanel:empty { display: none; }
+/* Low VIX and rising ADR, and the commodity VIX panel (js/25-vix-history.js), below #vixHistoryPanel */
+#vixLowRisingPanel, #commodityVixPanel { margin-top: var(--space-4); }
+#vixLowRisingPanel:empty, #commodityVixPanel:empty { display: none; }
+#commodityVixPanel .rx-legend { margin-bottom: 8px; }
+#commodityVixPanel .rx-chip, #vixLowRisingPanel .rx-chip { text-transform: none; }
+#commodityVixPanel .cvix-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 #vixHistoryPanel .rx-legend { margin-bottom: 8px; }
 /* σ and z stay lower case: the chip's capitals would turn σ into Σ */
 #vixHistoryPanel .rx-chip { text-transform: none; }

@@ -19,7 +19,7 @@ GitHub Actions run the writers. The daily update, the mirror, the live polls and
 
 | Writer (`scripts/`) | When | Writes |
 |---|---|---|
-| `nse_pipeline.py`, `bse_pipeline.py` | `exchange-update.yml`, 00:30 / 12:30 / 15:30 UTC Mon–Fri | `{nse,bse}_{dashboard,enriched}_data.json`, `…_data_eff.json`, Supabase `nse_daily` / `bse_daily`; NSE job also `india_vix_history.json` |
+| `nse_pipeline.py`, `bse_pipeline.py` | `exchange-update.yml`, 00:30 / 12:30 / 15:30 UTC Mon–Fri | `{nse,bse}_{dashboard,enriched}_data.json`, `…_data_eff.json`, Supabase `nse_daily` / `bse_daily`; NSE job also `india_vix_history.json` and `commodity_vix_history.json` (`commodity_vix.py`: FRED OVX / GVZ) |
 | `mcx_pipeline.py` | same, plus MCX-only 01:45 UTC Tue–Sat and 00:30 UTC Sat–Sun | `mcx_*`, read from the separate "OctoTusk + MCX" Supabase project (`mcx_daily_revenue`, `mcx_commodity_daily`) |
 | `nse_commodity_pipeline.py` | a step after `mcx_pipeline.py` | `nse_commodity_daily.json` |
 | `*_share_analysis.py` | after each daily job | `*_share_analysis.json` |
