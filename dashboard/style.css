@@ -4063,3 +4063,10 @@ body.rx-drawer-on { overflow: hidden; }
 .lt-matrix td.lt-cell.is-on { background: var(--rx-warn-bg); box-shadow: inset 0 0 0 2px var(--rx-warn-rule); color: var(--rx-ink); font-weight: 600; }
 .lt-matrix sup { font-size: 9px; margin-left: 2px; }
 .lt-how { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+
+/* ADR Drivers tab (js/29-adr-bridge.js) */
+.adrb-pick { display: inline-flex; align-items: center; gap: 8px; }
+.rx-in.adrb-sel { width: auto; text-align: left; cursor: pointer; }
+.adrb-hist tbody tr { cursor: pointer; }
+.adrb-hist tbody tr.adrb-on td { background: var(--rx-model-bg); }
+.adrb-pct { color: var(--rx-muted); font-size: 11.5px; }
