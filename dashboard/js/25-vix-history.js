@@ -337,13 +337,17 @@ async function buildCommodityVixPanel() {
   renderCommodityVixPanel(el);
 }
 
-// ── The VIX tab (10 Dec 2026: the VIX panels moved off the Revenue Summary) ──
-// Builds the tab's four panels: India VIX sensitivity and week-on-week VIX (21-vix.js),
-// India VIX's 10-year mean ± SD with the low-VIX test below it, and commodity VIX (MCX
-// and All views only). Each loads its own data and is not awaited. The tab is hidden
-// while they build, so showing it redraws the two charts from what they loaded.
+// ── The VIX tab (10 Dec 2026: the VIX and ADR drivers panels moved off the Revenue Summary) ──
+// Builds the tab's five panels: India VIX sensitivity and week-on-week VIX (21-vix.js),
+// ADR drivers: contracts and India VIX (28-adr-drivers.js), India VIX's 10-year mean ± SD
+// with the low-VIX test below it, and commodity VIX (MCX and All views only). Each loads
+// its own data and is not awaited. The tab is hidden while they build, so showing it
+// redraws the two VIX charts from what they loaded. ADR drivers' charts keep a fixed
+// height (rxFixHeight) and need only the resize every chart gets when a tab is shown:
+// redrawing them here left a canvas at its first, taller size now and then.
 function buildVixTab() {
   buildVixPanel().catch(err => console.warn('VIX panel failed:', err));
+  buildAdrDriversPanel().catch(err => console.warn('ADR drivers panel failed:', err));
   buildVixHistoryPanel().catch(err => console.warn('VIX history panel failed:', err));
   buildCommodityVixPanel().catch(err => console.warn('Commodity VIX panel failed:', err));
   RX_TAB_REFRESH.vix = () => {

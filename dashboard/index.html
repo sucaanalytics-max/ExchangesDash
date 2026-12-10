@@ -139,19 +139,19 @@
       <div id="weeklyAdrPanel" class="rx"></div>
       <!-- Early vs late in the month: sessions 1–10 against 11–25, BSE, MCX and NSE in every view (buildMonthPhasePanel in js/29-month-phase.js) -->
       <div id="monthPhasePanel" class="rx"></div>
-      <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
-      <div id="adrDriversPanel" class="rx"></div>
       <!-- Fee basis in use, method, and what "modelled" means -->
       <div class="fee-note" id="feeModeNote" hidden></div>
       <!-- NSE view only: NSE's commodity charges, a memo kept out of every total (buildNseCommodityMemo in js/19-mcx-competition.js) -->
       <p class="fee-note" id="nseCommodityMemo" hidden></p>
     </section>
 
-    <!-- TAB: VIX, under every exchange view (after Regression where there is one): the India VIX and
-         commodity VIX panels, built by buildVixTab in js/25-vix-history.js (moved off the Revenue Summary, 10 Dec 2026) -->
+    <!-- TAB: VIX, under every exchange view (after Regression where there is one): the India VIX,
+         ADR drivers and commodity VIX panels, built by buildVixTab in js/25-vix-history.js (moved off the Revenue Summary, 10 Dec 2026) -->
     <section class="tab-content" id="tab-vix">
       <!-- India VIX sensitivity and week-on-week VIX: NSE, BSE, MCX and Total in every view (buildVixPanel in js/21-vix.js) -->
       <div id="vixPanel" class="rx"></div>
+      <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
+      <div id="adrDriversPanel" class="rx"></div>
       <!-- India VIX: 10-year daily closes with mean and ±1σ / ±2σ bands, in every view (buildVixHistoryPanel in js/25-vix-history.js) -->
       <div id="vixHistoryPanel" class="rx"></div>
       <!-- Low India VIX and rising ADR (the 26 Nov test), BSE, MCX and NSE in every view (vixLowRisingPanelHTML in js/25-vix-history.js) -->

@@ -3891,7 +3891,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .rx-table.vix-weekly td:first-child .rx-chip { display: table; margin: 2px 0 0; }
 }
 
-/* Week-on-week ADR (js/22-weekly-adr.js): the panel above #vixPanel. Holiday
+/* Week-on-week ADR (js/22-weekly-adr.js): a panel on the Revenue Summary. Holiday
    weeks shade amber. Dark values for any theme but data-theme="light", under
    the OS setting and an explicit dark theme. */
 :root {
