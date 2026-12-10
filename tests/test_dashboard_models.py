@@ -956,6 +956,102 @@ class LiveCards(unittest.TestCase):
         self.assertEqual(got, ["2026-10-16"] * len(forms))
 
 
+LIVE_CONTRACTS_JS = LIVE_CARD_JS + ["LIVE_CONTRACTS_MIN_DAYS", "LIVE_CONTRACTS_PER_CRORE", "liveContractsHourly",
+                                   "liveContractsHistory", "liveContractsCardModel"]
+CHECKPOINT_LABELS = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
+
+
+def _with_contracts(day, frac_14, eod=200_000_000):
+    """`day` with a contracts curve (as live_common archives it) that had reached `frac_14` of its close by 14:00."""
+    fr = [0.05, 0.1, 0.15, 0.2, frac_14, 0.95, 1.0]
+    return dict(day, contracts={"eod": eod, "n_samples": 80, "checkpoints": {
+        label: {"value": round(f * eod), "fraction": f} for label, f in zip(CHECKPOINT_LABELS, fr)}})
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class LiveContractsCards(unittest.TestCase):
+    """The live cards in F&O contracts (Revenue Summary's Contracts toggle): the polls' counts and the
+    archive's contracts curves read through liveCardModel, on the revenue's curve until enough are archived."""
+
+    NORMAL = LiveCards.NORMAL                      # revenue shares at 14:00: .5 .6 .7
+    EXPIRY = LiveCards.EXPIRY
+    POLL = dict(LiveCards.POLL, fo_contracts=120_000_000, opt_contracts=119_000_000, fut_contracts=1_000_000)
+
+    def card(self, days, samples=None, status=None, close=None, day_type="normal"):
+        hourly = {"date": "2026-10-26", "day_type": day_type,
+                  "samples": samples if samples is not None else [{"elapsed_minutes": 0, "total_revenue": 5.0}, self.POLL]}
+        data = {"h": hourly, "hist": {"days": days}, "close": close or [], "st": status or LiveCards.LIVE}
+        return js_eval(LIVE_CONTRACTS_JS, "liveContractsCardModel(DATA.h, DATA.hist, DATA.close, DATA.st)", data)
+
+    def test_polls_in_crore_of_contracts(self):
+        got = js_eval(LIVE_CONTRACTS_JS, "liveContractsHourly(DATA).samples", {"samples": [
+            self.POLL, dict(LiveCards.POLL, elapsed_minutes=290),                      # no count: left out
+            dict(self.POLL, elapsed_minutes=295, fo_contracts=25_000_000, opt_contracts=25_000_000, fut_contracts=None)]})
+        self.assertEqual([s["elapsed_minutes"] for s in got], [285, 295])
+        self.assertEqual((got[0]["total_revenue"], got[0]["options_revenue"], got[0]["futures_revenue"]), (12.0, 11.9, 0.1))
+        self.assertIsNone(got[1]["futures_revenue"])                                   # BSE: one count, all options
+        self.assertEqual([got[0][k] for k in ("cash_revenue", "predicted_eod")], [None, None])
+
+    def test_revenue_curve_until_three_sessions_of_the_type(self):
+        c = self.card(self.NORMAL + self.EXPIRY)                                       # no contracts archived yet
+        self.assertEqual((c["unit"], c["kind"], c["booked"]), ("contracts", "live", 12.0))
+        self.assertAlmostEqual(c["pred"], 12.0 / 0.6, places=9)                        # revenue's median share
+        self.assertEqual(c["curve"], {"from": "revenue", "have": 0, "type": "normal"})
+        self.assertIsNone(c["predModel"])
+        self.assertEqual([s[0] for s in c["segs"]], ["Options", "Futures"])
+        # two normal sessions with contracts are not yet enough
+        two = [_with_contracts(self.NORMAL[0], 0.4), _with_contracts(self.NORMAL[1], 0.45), self.NORMAL[2]]
+        self.assertEqual(self.card(two + self.EXPIRY)["curve"]["have"], 2)
+
+    def test_own_curve_from_three_sessions(self):
+        days = [_with_contracts(d, f) for d, f in zip(self.NORMAL, (0.4, 0.45, 0.5))] + self.EXPIRY
+        c = self.card(days)
+        self.assertIsNone(c["curve"])
+        self.assertAlmostEqual(c["pred"], 12.0 / 0.45, places=9)                       # contracts' median share
+        self.assertAlmostEqual(c["range"]["lo"], 12.0 / (0.45 + 0.8 * 0.05), places=9)
+        self.assertEqual(c["poolType"], "normal")
+        # an expiry day has no contracts sessions of its type: back on revenue's expiry curve (all days, 2 < 3)
+        self.assertEqual(self.card(days, day_type="expiry")["curve"]["type"], "expiry")
+
+    def test_archive_in_crore_of_contracts(self):
+        got = js_eval(LIVE_CONTRACTS_JS, "liveContractsHistory(DATA).days",
+                      {"days": [_with_contracts(self.NORMAL[0], 0.4), self.NORMAL[1]]})
+        self.assertEqual(len(got), 1)                                                  # a day without a curve is left out
+        self.assertEqual(got[0]["eod_revenue"], 20.0)
+        self.assertEqual(got[0]["checkpoints"]["14:00"], {"revenue": 8.0, "fraction": 0.4})
+
+    def test_actual_close_from_the_contracts_rows(self):
+        c = self.card(self.NORMAL, status=LiveCards.CLOSED, close=[{"date": "2026-10-26", "total_rev": 15.0}])
+        self.assertEqual(c["actual"], 15.0)
+        self.assertAlmostEqual(c["predError"], (12.0 / 0.6) / 15.0 - 1, places=9)
+
+    def test_card_html_in_each_unit(self):
+        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveCardHTML", "fmtNum", "fmtTradeDate", "fmtSessionProgress",
+                                     "fmtElapsed", "flagTags", "rxSignedPct"]
+        data = {"h": {"date": "2026-10-26", "day_type": "normal", "samples": [self.POLL]},
+                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE}
+        ctr = js_eval(names, "liveCardHTML('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        rev = js_eval(names, "liveCardHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        self.assertIn('<span class="lvc-unit">F&amp;O contracts</span>', ctr)
+        self.assertIn('<span class="lvc-big" title="Options 11.90 · Futures 0.10 Cr contracts">12.00</span>', ctr)
+        self.assertIn("revenue curve</span>", ctr)
+        self.assertIn("crore contracts booked of a predicted 20.00 crore contracts close", ctr)
+        self.assertNotIn("₹", ctr)
+        # the revenue card as it was: rupees, one decimal, no unit tag or curve chip
+        self.assertIn('title="Options ₹40.00 · Futures ₹1.00 · Cash ₹2.00 Cr">₹43.0</span>', rev)
+        self.assertIn("typical range ₹63.2–82.7 · n 3", rev)   # 43 ÷ .68 and 43 ÷ .52 (LiveCards.test_live_card)
+        self.assertNotIn("lvc-unit", rev)
+        self.assertNotIn("revenue curve", rev)
+        nocount = js_eval(names, "liveCardHTML('bse', {kind: 'nocontracts', unit: 'contracts', sessDate: '2026-10-26'})")
+        self.assertIn("No contract count in the polls", nocount)
+
+    def test_no_counts_in_the_polls(self):
+        bare = [{"elapsed_minutes": 0, "total_revenue": 5.0}, LiveCards.POLL]
+        self.assertEqual(self.card(self.NORMAL, samples=bare)["kind"], "nocontracts")
+        self.assertEqual(self.card(self.NORMAL, samples=bare[:1])["kind"], "none")
+        self.assertEqual(js_eval(LIVE_CONTRACTS_JS, "liveContractsCardModel(null, null, [])")["kind"], "unavailable")
+
+
 @unittest.skipUnless(NODE, "node not installed")
 class QuarterLabels(unittest.TestCase):
     def test_shift_and_short_range(self):

@@ -338,9 +338,11 @@ function contractsCombined(viewNse, viewBse) {
 // it is hidden and the page renders revenue, while the stored choice is kept
 // for the next NSE / BSE view. The choice lives in sessionStorage (every access
 // guarded: blocked storage means ADR, and a switch still applies in memory).
-// Contracts mode swaps only what the Revenue Summary renders from (RS_VIEW in
-// 10-revenue-summary.js): DATA, rawFor, MARKET_RAW / MARKET_DATA and every
-// other tab, the live cards and the banner stay in revenue.
+// Contracts mode swaps what the Revenue Summary renders from (RS_VIEW in
+// 10-revenue-summary.js) and turns the live NSE / BSE cards beside its sub-tabs
+// to F&O contracts booked → predicted close (liveContractsCardFor): DATA,
+// rawFor, MARKET_RAW / MARKET_DATA, every other tab, the banner and the phone
+// glance card stay in revenue.
 // ========================
 const CONTRACTS_VIEW_EXCHANGES = ['nse', 'bse', 'nsebse'];
 const CONTRACTS_MODE_KEY = 'revSummaryUnit';
@@ -365,6 +367,8 @@ function setContractsMode(on) {
   CONTRACTS_STATE.mode = on ? 'contracts' : 'adr';
   try { sessionStorage.setItem(CONTRACTS_MODE_KEY, CONTRACTS_STATE.mode); } catch (e) { /* kept in memory */ }
   rebuildRevenueSummaryPage();
+  // The live cards follow the unit (from the last reading: no fetch)
+  try { renderLiveCards(); } catch (e) { console.warn('Live cards failed', e); }
 }
 
 // The unit the Revenue Summary's labels use. ADR keeps the page's texts as
@@ -419,7 +423,7 @@ function syncRevUnitControls() {
     const hadFocus = !!(box.contains && document.activeElement && box.contains(document.activeElement));
     box.hidden = !shown;
     box.innerHTML = shown ? rxSeg('revunit', [['adr', '₹ ADR'], ['contracts', 'Contracts']], on ? 'contracts' : 'adr',
-      'Revenue Summary in average daily revenue or F&O contracts') : '';
+      'Revenue Summary and live cards in revenue or F&O contracts') : '';
     if (shown) rxOnSeg(box, 'revunit', v => setContractsMode(v === 'contracts'));
     const pressed = hadFocus && box.querySelector('button[aria-pressed="true"]');
     if (pressed) pressed.focus();

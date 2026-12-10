@@ -141,6 +141,8 @@
       <div id="vixPanel" class="rx"></div>
       <!-- India VIX: 10-year daily closes with mean and ±1σ / ±2σ bands, in every view (buildVixHistoryPanel in js/25-vix-history.js) -->
       <div id="vixHistoryPanel" class="rx"></div>
+      <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
+      <div id="adrDriversPanel" class="rx"></div>
       <!-- Fee basis in use, method, and what "modelled" means -->
       <div class="fee-note" id="feeModeNote" hidden></div>
       <!-- NSE view only: NSE's commodity charges, a memo kept out of every total (buildNseCommodityMemo in js/19-mcx-competition.js) -->
@@ -247,6 +249,11 @@
       <div id="basisContent"></div>
     </section>
 
+    <!-- TAB: Signal Tracker, each futures-vs-cash signal held as a trade, under the All view (buildBasisTracker in js/27-basis.js) -->
+    <section class="tab-content" id="tab-track">
+      <div id="trackContent"></div>
+    </section>
+
     <!-- TAB: Competition, NSE's share of commodity derivatives against MCX, under the MCX view (js/19-mcx-competition.js) -->
     <section class="tab-content" id="tab-competition">
       <div id="competitionContent"></div>
@@ -279,6 +286,7 @@
 <script src="./js/25-vix-history.js"></script>
 <script src="./js/26-logic-tree.js"></script>
 <script src="./js/27-basis.js"></script>
+<script src="./js/28-adr-drivers.js"></script>
 <script src="./js/30-brokers.js"></script>
 <script src="./js/31-brokers-price.js"></script>
 <script src="./js/32-brokers-fo-drivers.js"></script>

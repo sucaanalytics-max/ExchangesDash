@@ -874,6 +874,12 @@ span.neutral {
   font: 700 12px/1 var(--font-display);
   letter-spacing: 0.05em;
 }
+/* The unit beside the name when the cards follow the Contracts toggle */
+.lvc-unit {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
 .lvc-side {
   margin-left: auto;
   font-size: 11px;
@@ -3845,6 +3851,10 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 #vixHistoryPanel .rx-legend { margin-bottom: 8px; }
 /* σ and z stay lower case: the chip's capitals would turn σ into Σ */
 #vixHistoryPanel .rx-chip { text-transform: none; }
+#adrDriversPanel { margin-top: var(--space-4); }
+#adrDriversPanel:empty { display: none; }
+#adrDriversPanel .rx-legend { margin: 8px 0 4px; }
+#adrDriversPanel .rx-ph-right { flex-wrap: wrap; gap: 6px; }
 .rx-table.vix-sens tr.vix-today td { background: var(--vix-today-bg); font-weight: 600; }
 .rx-table.vix-sens tr.vix-today td:first-child { box-shadow: inset 3px 0 0 var(--vix-today-rule); }
 .rx-table.vix-sens tbody tr.vix-today:hover td { background: var(--vix-today-bg); }

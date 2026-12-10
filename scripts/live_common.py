@@ -46,6 +46,11 @@ Historical file: dashboard/data/{exchange}_hourly_history.json
         // latest poll at or before an intraday checkpoint (at most
         // PRED_MAX_AGE_MIN earlier), absent when no such poll landed. Days
         // archived before this was recorded have neither.
+        "contracts": {             // F&O contracts curve, same checkpoints; only when
+          "eod": 480931305,        // every poll after the open carried a count
+          "n_samples": 87,         // (absent before Dec 2026, and on days without)
+          "checkpoints": {"10:00": {"value": 81200000, "fraction": 0.1688}, ...}
+        }
       }
     ]
   }
@@ -56,13 +61,16 @@ Live file: dashboard/data/{exchange}_live_hourly.json
     "samples": [
       {"captured_ist": "...", "elapsed_minutes": 225, "total_revenue": 3.67,
        "cash_revenue": 0.68, "options_revenue": 3.0, "futures_revenue": 0.0,
-       "predicted_eod": 6.12, "pred_method": "historical/normal"},
+       "predicted_eod": 6.12, "pred_method": "historical/normal",
+       "fo_contracts": 21384022, "opt_contracts": 21384022, "fut_contracts": null},
+       // F&O contracts so far (CONTRACT_FIELDS); null when the feed had no count
       ...
     ]
   }
 """
 
 import json
+import math
 import os
 import re
 import urllib.error
@@ -373,6 +381,54 @@ def predict_eod_live(elapsed_now, revenue_now, history_file: Path,
 # Public: archive a completed day
 # ---------------------------------------------------------------------------
 
+def _checkpoint_values(samples, key, eod):
+    """[(label, minutes, value)] of the cumulative series `key` at each
+    REFERENCE_CHECKPOINT: `eod` at the close, the others interpolated between
+    the polls that bracket them, from a (0 min, 0) anchor at the open.
+
+    A day with only one real (EOD-ish) sample has no genuine intraday shape —
+    interpolating earlier checkpoints from a straight line between market
+    open and that single point would be a pure guess, not a measurement.
+    Only trust non-EOD checkpoints (else None) when there's at least one other
+    real sample to bracket them against."""
+    has_intraday_signal = len(samples) >= 2
+    # Pre-open samples (negative elapsed) carry no intraday shape and would
+    # leave the points list unsorted around the (0, 0) open anchor.
+    points = [(0, 0.0)] + [(s["elapsed_minutes"], s[key])
+                           for s in samples if s["elapsed_minutes"] > 0]
+    out = []
+    for label, mins in REFERENCE_CHECKPOINTS:
+        if mins == MARKET_TOTAL_MIN:
+            value = eod
+        elif has_intraday_signal:
+            value = _interp(points, mins)
+        else:
+            value = None
+        out.append((label, mins, value))
+    return out
+
+
+def _contracts_record(ordered):
+    """The day's F&O contracts curve for the archive, from its polls sorted by
+    minute: {"eod", "n_samples", "checkpoints": {label: {"value", "fraction"}}},
+    on the revenue checkpoints. None unless every poll after the open carried
+    a count (a day the counts started or stopped part-way has no true shape)
+    and the last one, late enough to stand for the close, is above 0."""
+    polls = [s for s in ordered if s["elapsed_minutes"] > 0]
+    if not polls or any(s.get("fo_contracts") is None for s in polls):
+        return None
+    eod = polls[-1]["fo_contracts"]
+    if polls[-1]["elapsed_minutes"] < EOD_MIN_ELAPSED or not eod or eod <= 0:
+        return None
+    checkpoints = {}
+    for label, _, value in _checkpoint_values(polls, "fo_contracts", eod):
+        checkpoints[label] = {
+            "value":    round(value) if value is not None else None,
+            "fraction": round(value / eod, 4) if value is not None else None,
+        }
+    return {"eod": eod, "n_samples": len(polls), "checkpoints": checkpoints}
+
+
 def archive_completed_day(day_record: dict, history_file: Path, exchange: str = "nse"):
     """day_record: the {date, weekday, day_type, samples: [...]} object for a
     day that has just been superseded by a new day's first sample."""
@@ -398,17 +454,6 @@ def archive_completed_day(day_record: dict, history_file: Path, exchange: str = 
     if not eod_revenue or eod_revenue <= 0:
         return
 
-    # A day with only one real (EOD-ish) sample has no genuine intraday shape —
-    # interpolating earlier checkpoints from a straight line between market
-    # open and that single point would be a pure guess, not a measurement.
-    # Only trust non-EOD checkpoints when there's at least one other real
-    # sample to bracket them against.
-    has_intraday_signal = len(ordered) >= 2
-    # Pre-open samples (negative elapsed) carry no intraday shape and would
-    # leave the points list unsorted around the (0, 0) open anchor.
-    points = [(0, 0.0)] + [(s["elapsed_minutes"], s["total_revenue"])
-                           for s in ordered if s["elapsed_minutes"] > 0]
-
     # The live model's own predictions, so the dashboard can score it against
     # the close on archived days (predictions are not interpolated: each
     # checkpoint takes what the latest poll before it actually predicted).
@@ -416,13 +461,7 @@ def archive_completed_day(day_record: dict, history_file: Path, exchange: str = 
              if s["elapsed_minutes"] > 0 and s.get("predicted_eod") is not None]
 
     checkpoints = {}
-    for label, mins in REFERENCE_CHECKPOINTS:
-        if mins == MARKET_TOTAL_MIN:
-            rev = eod_revenue
-        elif has_intraday_signal:
-            rev = _interp(points, mins)
-        else:
-            rev = None
+    for label, mins, rev in _checkpoint_values(ordered, "total_revenue", eod_revenue):
         cp = {
             "revenue":  round(rev, 4) if rev is not None else None,
             "fraction": round(rev / eod_revenue, 4) if rev is not None else None,
@@ -440,7 +479,7 @@ def archive_completed_day(day_record: dict, history_file: Path, exchange: str = 
     weekday  = day_date.weekday()
     day_type = classify_day(day_date, exchange, market_dates)
 
-    days.append({
+    record = {
         "date":         date_str,
         "weekday":      weekday,
         "weekday_name": WEEKDAY_NAMES[weekday],
@@ -448,19 +487,48 @@ def archive_completed_day(day_record: dict, history_file: Path, exchange: str = 
         "eod_revenue":  eod_revenue,
         "n_samples":    len(samples),
         "checkpoints":  checkpoints,
-    })
+    }
+    contracts = _contracts_record(ordered)
+    if contracts:
+        record["contracts"] = contracts
+    days.append(record)
     history["days"] = sorted(days, key=lambda d: d["date"])[-60:]
 
     history_file.parent.mkdir(parents=True, exist_ok=True)
     history_file.write_text(json.dumps(history, indent=2))
     n = len(history["days"])
     print(f"  History: archived {date_str} [{WEEKDAY_NAMES[weekday]}/{day_type}] "
-          f"EOD ₹{eod_revenue} Cr from {len(samples)} sample(s) — {n} days total")
+          f"EOD ₹{eod_revenue} Cr from {len(samples)} sample(s) — {n} days total"
+          + (f"; {contracts['eod']:,} F&O contracts" if contracts else "; no contracts curve"))
 
 
 # ---------------------------------------------------------------------------
 # Public: record this poll's snapshot
 # ---------------------------------------------------------------------------
+
+# F&O contract counts each sample keeps from the poller's revenue dict: the
+# session's cumulative contracts in options, futures and both (NSE: index +
+# stock; BSE: its one F&O count, all under options, futures null), as the
+# dashboard's contracts view counts them (dashboard/js/23-contracts-view.js)
+CONTRACT_FIELDS = ("fo_contracts", "opt_contracts", "fut_contracts")
+
+
+def contract_count(v):
+    """A published contract count as an int; None for a missing, blank or
+    unusable one (a count not published is null, never 0)."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return int(round(f)) if math.isfinite(f) and f >= 0 else None
+
+
+def sum_counts(*counts):
+    """The sum of contract counts, or None when any of them is missing."""
+    return None if any(c is None for c in counts) else sum(counts)
+
 
 def save_hourly_snapshot(revenue, now_ist, hourly_file: Path, history_file: Path,
                          exchange: str = "nse"):
@@ -521,6 +589,9 @@ def save_hourly_snapshot(revenue, now_ist, hourly_file: Path, history_file: Path
         "futures_revenue": round(float(revenue.get("futures_revenue")  or 0), 2),
         "predicted_eod":   pred,
         "pred_method":     method,
+        # F&O contracts traded so far, as the poller read them (null when the
+        # exchange's feed did not carry a count: never 0 for a missing one)
+        **{k: contract_count(revenue.get(k)) for k in CONTRACT_FIELDS},
     }
     samples.append(sample)
     samples.sort(key=lambda s: s["elapsed_minutes"])

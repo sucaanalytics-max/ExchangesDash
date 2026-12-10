@@ -4,7 +4,8 @@ Fetches live segment turnover from BSE APIs, computes exchange revenue,
 writes dashboard/data/bse_live.json and bse_live_hourly.json.
 
 Primary endpoints (no auth needed, just Referer header):
-  MTurnover/w         → segment-wise turnover (Equity, Derivatives, Debt…)
+  MTurnover/w         → segment-wise turnover (Equity, Derivatives, Debt…);
+                        the Derivatives row's Volume is F&O contracts so far
   GetSensexData/w     → live Sensex price/change
   MarketStat2/w       → equity breadth + market cap
 
@@ -31,7 +32,7 @@ from pathlib import Path
 import sys
 from curl_cffi import requests as cffi_requests
 sys.path.insert(0, str(Path(__file__).parent))
-from live_common import save_hourly_snapshot, in_market_session
+from live_common import save_hourly_snapshot, in_market_session, contract_count
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -124,6 +125,11 @@ def fetch_turnover():
     eq_turnover     = _parse(eq.get("Turnover"))
     deriv_notional  = _parse(deriv.get("Turnover"))
     deriv_premium   = _parse(deriv.get("PermiumTurnover"))
+    # F&O contracts traded so far: the Derivatives row's "Volume" (Equity's is
+    # shares). One count for all of BSE's F&O, as the daily pipeline's
+    # total_contracts, so it all counts as options (futures null), as in the
+    # dashboard's contracts view. "-" (not posted yet) is null, never 0.
+    fo_contracts    = contract_count(deriv.get("Volume"))
 
     # BSE returns the literal "-" when a field hasn't posted for the session yet
     # (distinct from a genuine 0, which comes through as "0"/"0.00"). Track that
@@ -150,7 +156,8 @@ def fetch_turnover():
         print(
             f"  Equity ₹{eq_turnover:.0f} Cr | "
             f"Deriv notional ₹{deriv_notional:.0f} Cr | "
-            f"Premium ₹{deriv_premium:.0f} Cr"
+            f"Premium ₹{deriv_premium:.0f} Cr | "
+            f"F&O contracts {fo_contracts if fo_contracts is not None else '—'}"
         )
         print(
             f"  Revenue → Cash ₹{cash_rev:.4f} Cr | "
@@ -174,6 +181,9 @@ def fetch_turnover():
         "total_revenue":           round(total_rev, 4),
         "has_data":                has_data,
         "options_pending":         options_pending,
+        "fo_contracts":            fo_contracts,
+        "opt_contracts":           fo_contracts,
+        "fut_contracts":           None,
         "source":                  "live",
     }
 
@@ -246,9 +256,64 @@ def fetch_stock_price(ticker="BSE.NS"):
 
 
 # ---------------------------------------------------------------------------
+# Source check (--check): read-only, for .github/workflows/live-sources.yml
+# ---------------------------------------------------------------------------
+FO_SUMMARY_PAGE = "https://www.bseindia.com/markets/derivatives/derireports/deriarchivesum"
+FO_SUMMARY_URL  = f"{BASE}/Mkt_Deri_ArchiveSum_SearchProduct_beta/w"
+
+
+def _summary(lines):
+    """Print `lines` and append them to the job summary when there is one."""
+    text = "\n".join(lines)
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(text + "\n")
+
+
+def check_source():
+    """Print MTurnover/w's rows as BSE sends them (every field), what
+    fetch_turnover makes of them, and today's row (if any) from the F&O
+    summary that the daily pipeline reads no_of_contracts from. Writes no
+    file. Returns 1 only when BSE could not be reached at all."""
+    data = _get(TURNOVER_URL)
+    lines = ["## BSE MTurnover/w", ""]
+    if data:
+        for row in data.get("Data", []) or []:
+            lines.append(f"- **{row.get('HeaderName')}**: `{json.dumps(row, default=str)}`")
+        lines += ["", "Parsed:", "", "```", json.dumps(fetch_turnover(), indent=1), "```", ""]
+    else:
+        lines.append("MTurnover/w could not be reached.")
+
+    today = datetime.now(IST).strftime("%d/%m/%Y")
+    lines += [f"## BSE F&O summary for {today} (Mkt_Deri_ArchiveSum_SearchProduct_beta)", ""]
+    fo_table = None
+    try:
+        SESSION.get("https://www.bseindia.com/", impersonate="chrome", timeout=15)
+        SESSION.get(FO_SUMMARY_PAGE, impersonate="chrome", timeout=15)
+        r = SESSION.get(f"{FO_SUMMARY_URL}?product_type=ALL&dttime={today}&dttimeTo={today}",
+                        headers={"Referer": FO_SUMMARY_PAGE}, impersonate="chrome", timeout=30)
+        if r.status_code == 200 and r.text.strip():
+            body = r.json()
+            fo_table = body.get("table") or body.get("Table") or []
+        else:
+            lines.append(f"HTTP {r.status_code}")
+    except Exception as e:
+        lines.append(f"Error: {e}")
+    if fo_table is not None:
+        lines += [f"- `{json.dumps(row, default=str)}`" for row in fo_table] or ["No row for today."]
+    _summary(lines)
+    return 0 if data or fo_table is not None else 1
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main():
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_source())
+
     now_utc = datetime.now(timezone.utc)
     now_ist = now_utc.astimezone(IST)
     ts_iso  = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
