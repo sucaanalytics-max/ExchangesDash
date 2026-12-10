@@ -1,4 +1,4 @@
-// dashboard/js/21-vix.js — India VIX panel on Revenue Summary (Exchanges mode).
+// dashboard/js/21-vix.js — India VIX panel on the VIX tab (Exchanges mode).
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 // ========================
@@ -332,9 +332,9 @@ function vixTickerNow() {
 }
 
 // ========================
-// VIX PANEL — the sensitivity and week-on-week VIX tables in #vixPanel, below
-// the Revenue Summary sub-tabs. The same in every exchange view: NSE, BSE and
-// MCX are loaded whatever the switcher shows (loadCrossExchangeRows: the shown
+// VIX PANEL — the sensitivity and week-on-week VIX tables in #vixPanel, first on
+// the VIX tab (until 10 Dec 2026 below the Revenue Summary sub-tabs). The same in
+// every exchange view: NSE, BSE and MCX are loaded whatever the switcher shows (loadCrossExchangeRows: the shown
 // exchange is DATA, the others come from the shared cache; the panel re-draws
 // itself when those change, see CROSS_PANELS in 01-data.js).
 // ========================
@@ -445,7 +445,7 @@ function vixHowHTML(model) {
     <li><b>MCX:</b> trades commodities, so India VIX (Nifty volatility) explains little of it: its β is small and its R² (VIX) near zero.</li>
     <li><b>Fit:</b> per exchange by least squares on daily rows from ${rxDate(VIX_FIT_FROM)} (after SEBI's F&amp;O curbs): ln(revenue ÷ previous 45-session mean) on weekday dummies, for NSE and BSE also an expiry-day and a pre-expiry-day dummy (each exchange's weekly expiry, moved earlier for a holiday, and the session on the scheduled weekday before it; the expiry weekday changed on 1 Sep 2025, so weekday dummies alone cannot hold the expiry spike), and ln(VIX ÷ previous 45-session mean VIX). β is the elasticity; R² (VIX) is what the VIX term adds over those dummies alone. VIX is NSE's daily close, joined by date; BSE and MCX days with no NSE session are left out, and MCX's modelled rows (before 2 Sep 2024) are never used.</li>
     <li><b>Basis:</b> total revenue at today's statutory rates for NSE and BSE; MCX as reported (fut + opt, source values, not re-priced), whatever the exchange switcher shows.${r ? ` Grey rows extrapolate: the model is fitted on VIX ÷ its previous 45-session mean, which ran from ${fmtNum(r.min, 2)} to ${fmtNum(r.max, 2)} in the fit sample${model.vix45 > 0 ? ` (VIX ${fmtNum(r.min * model.vix45, 2)}–${fmtNum(r.max * model.vix45, 2)} against today's VIX45 of ${fmtNum(model.vix45, 2)})` : ''}, and a grey row's VIX ÷ VIX45 lies outside that range.` : ''}</li>
-    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, the same Total as the week-on-week average daily revenue panel above. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR WoW % is then left blank.</li>
+    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, the same Total as the week-on-week average daily revenue panel on the Revenue Summary. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR WoW % is then left blank.</li>
   </ul>`);
 }
 
@@ -468,7 +468,7 @@ function vixWeeklyFoot(model) {
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
     return `Total ADR and ADR WoW % are blank: ${list} data couldn't be loaded, and Total ADR needs NSE + BSE + MCX. Try again in a moment.`;
   }
-  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week, as in the week-on-week average daily revenue panel above; "excl." marks a week an exchange's data does not have, and ADR WoW % then compares only Totals of the same exchanges.`;
+  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week, as in the Revenue Summary's week-on-week average daily revenue panel; "excl." marks a week an exchange's data does not have, and ADR WoW % then compares only Totals of the same exchanges.`;
 }
 
 function renderVixPanel(el, model, ticker) {

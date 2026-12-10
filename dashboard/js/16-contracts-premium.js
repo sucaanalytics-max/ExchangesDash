@@ -16,7 +16,7 @@
 const CP_MA_WINDOW = 20;   // trading days in the chart's rolling ratio
 const CP_RANGES = [['6m', '6 M', 6], ['1y', '1 Y', 12], ['2y', '2 Y', 24], ['all', 'All', null]];
 const CP_EXP_COLOR = '#D39A6E';   // RX.above: expiry-day dots, as on Brokers → F&O vs Exchanges
-const CP_VIEW = { range: '1y', expRange: '1y', expMetric: 'contracts' };
+const CP_VIEW = { range: '1y', expRange: '1y', expMetric: 'contracts', sheet: 'both' };
 let cpBuildSeq = 0;   // latest build; an older one still loading yields to it
 
 // One row per date on which both exchanges traded options (contracts and premium
@@ -82,15 +82,16 @@ function cpTotals(rows) {
 // premium, ratio, from, to, chg }, where chg is the current period's ratio against
 // this row's, (current − row) ÷ row, as Revenue Summary's % chg (null on the
 // current row). Periods run to the last day on or before `today` (default: the
-// last day of `daily`).
-function contractsPremiumPeriods(daily, today) {
+// last day of `daily`). `totals` sums a period's days (cpTotals by default; the
+// by-exchange sheet passes cpsTotals); each needs a `ratio` for % chg.
+function contractsPremiumPeriods(daily, today, totals = cpTotals) {
   const rows = today ? (daily || []).filter(r => r.date <= today) : (daily || []);
   if (!rows.length) return [];
   const last = rows[rows.length - 1];
   const period = (field, label, role) => ({ label, role, toDate: role === 'current',
-    ...cpTotals(label ? rows.filter(r => r[field] === label) : []) });
+    ...totals(label ? rows.filter(r => r[field] === label) : []) });
   const tail = (from, to, label, role) => ({ label, role, toDate: false,
-    ...cpTotals(rows.slice(Math.max(0, rows.length + from), to == null ? rows.length : Math.max(0, rows.length + to))) });
+    ...totals(rows.slice(Math.max(0, rows.length + from), to == null ? rows.length : Math.max(0, rows.length + to))) });
   const groups = [
     { kind: 'fy', title: 'Financial year', rows: [
       period('fy', last.fy, 'current'),
@@ -118,6 +119,111 @@ function contractsPremiumPeriods(daily, today) {
     g.rows.forEach((r, i) => { r.chg = i > 0 && cur != null && r.ratio ? (cur - r.ratio) / r.ratio : null; });
   });
   return groups;
+}
+
+// ── Contracts and premium by exchange (the 9 Dec sheet) ─────────────────────
+// Per exchange and for NSE + BSE: option, futures and total contracts, option
+// premium, contracts per ₹ Cr of premium and India VIX, per day and by period.
+// NSE: options = index + stock options, futures = index + stock futures. BSE
+// publishes one F&O contract count (its futures are a sliver), so its options and
+// futures are null and its count is the total, which its ratio uses, as the tab's
+// combined ratio does. NSE + BSE: the dates both have options data
+// (contractsPremiumDaily's rule), options = NSE options + BSE's count (the ratio's
+// basis), futures = NSE's, total = both totals. VIX is NSE's India VIX close.
+const CPS_SHEETS = [['nse', 'NSE'], ['bse', 'BSE'], ['both', 'NSE + BSE']];
+
+// One sheet's days: [{ date, fy, fy_quarter, fy_month, opt, fut, total, premium, ratioC,
+// vix }]; opt / fut are null where not published, vix where NSE has none that day.
+function cpsDays(nseRows, bseRows, which) {
+  const vix = new Map((nseRows || []).filter(r => r && r.vix > 0).map(r => [r.date, r.vix]));
+  const nse = contractsDailyRows(nseRows, 'nse').map(r => {
+    const fut = r.fut_rev == null ? null : Math.round(r.fut_rev * CONTRACTS_PER_CRORE);
+    return { date: r.date, fy: r.fy, fy_quarter: r.fy_quarter, fy_month: r.fy_month,
+      opt: r.opt_contracts, fut, total: r.opt_contracts + (fut || 0), premium: r.opt_premium, ratioC: r.opt_contracts };
+  });
+  const bse = contractsDailyRows(bseRows, 'bse').map(r => ({ date: r.date, fy: r.fy, fy_quarter: r.fy_quarter, fy_month: r.fy_month,
+    opt: null, fut: null, total: r.opt_contracts, premium: r.opt_premium, ratioC: r.opt_contracts }));
+  let days;
+  if (which === 'nse') days = nse;
+  else if (which === 'bse') days = bse;
+  else {
+    const b = new Map(bse.map(r => [r.date, r]));
+    days = nse.filter(n => n.opt > 0 && n.premium > 0 && b.get(n.date)?.total > 0 && b.get(n.date).premium > 0).map(n => {
+      const x = b.get(n.date);
+      return { date: n.date, fy: n.fy || x.fy, fy_quarter: n.fy_quarter || x.fy_quarter, fy_month: n.fy_month || x.fy_month,
+        opt: n.opt + x.total, fut: n.fut, total: n.total + x.total, premium: n.premium + x.premium, ratioC: n.opt + x.total,
+        nse: n, bse: x };
+    });
+  }
+  return days.slice().sort((a, b) => a.date.localeCompare(b.date)).map(r => ({ ...r, vix: vix.get(r.date) ?? null }));
+}
+
+// A period's figures per session: { days, opt, fut, total, premium (per-day averages; opt /
+// fut null when no day has them), ratio (Σ ratio contracts ÷ Σ premium), vix (mean over
+// the days with one), vixDays, from, to }
+function cpsTotals(rows) {
+  const n = rows.length;
+  const sum = k => rows.reduce((a, r) => a + (r[k] || 0), 0);
+  const per = k => (n && rows.some(r => r[k] != null) ? sum(k) / n : null);
+  const v = rows.filter(r => r.vix > 0);
+  const premium = sum('premium');
+  return { days: n, opt: per('opt'), fut: per('fut'), total: n ? sum('total') / n : null, premium: n ? premium / n : null,
+    ratio: premium > 0 ? sum('ratioC') / premium : null,
+    vix: v.length ? v.reduce((a, r) => a + r.vix, 0) / v.length : null, vixDays: v.length,
+    from: n ? rows[0].date : null, to: n ? rows[n - 1].date : null };
+}
+
+// The daily sheet as CSV: one line per date either exchange has, NSE's and BSE's own
+// columns, the combined total and ratio on the dates both have, India VIX. Blank = none.
+function cpsCsv(nseRows, bseRows) {
+  const nse = new Map(cpsDays(nseRows, bseRows, 'nse').map(r => [r.date, r]));
+  const bse = new Map(cpsDays(nseRows, bseRows, 'bse').map(r => [r.date, r]));
+  const both = new Map(cpsDays(nseRows, bseRows, 'both').map(r => [r.date, r]));
+  const vix = new Map((nseRows || []).filter(r => r && r.vix > 0).map(r => [r.date, r.vix]));
+  const dates = [...new Set([...nse.keys(), ...bse.keys()])].sort();
+  const f = (v, dp = 0) => (v == null || !isFinite(v) ? '' : dp ? (Math.round(v * 10 ** dp) / 10 ** dp).toString() : String(Math.round(v)));
+  const head = ['date', 'nse_option_contracts', 'nse_futures_contracts', 'nse_total_contracts', 'nse_option_premium_cr',
+    'bse_fo_contracts', 'bse_option_premium_cr', 'nse_bse_total_contracts', 'nse_bse_option_premium_cr',
+    'nse_bse_contracts_per_cr_premium', 'india_vix'];
+  const lines = dates.map(d => {
+    const n = nse.get(d), b = bse.get(d), c = both.get(d);
+    return [d, f(n?.opt), f(n?.fut), f(n?.total), f(n?.premium, 2), f(b?.total), f(b?.premium, 2),
+      f(c?.total), f(c?.premium, 2), f(c ? c.ratioC / c.premium : null, 1), f(vix.get(d), 2)].join(',');
+  });
+  return [head.join(',')].concat(lines).join('\n') + '\n';
+}
+
+function cpsCr(v) { return v == null || !isFinite(v) ? '—' : fmtNum(v / CONTRACTS_PER_CRORE, 2); }
+
+function cpsTableHTML(groups, which) {
+  const body = groups.map(g => `<tbody>
+      <tr><th scope="rowgroup" colspan="9" class="rx-l">${g.title}</th></tr>
+      ${g.rows.map((r, i) => {
+        const tag = r.toDate ? ` ${rxChip('to date')}` : '';
+        const span = r.days ? ` title="${escHtml(rxDate(r.from) + ' to ' + rxDate(r.to))}"` : '';
+        const d = r.days > 0;
+        return `<tr${i === 0 ? ' class="rx-sub"' : ''}>
+          <td${span}>${escHtml(r.label || '—')}${tag}</td>
+          <td>${d ? r.days : '—'}</td>
+          <td>${d ? cpsCr(r.opt) : '—'}</td><td>${d ? cpsCr(r.fut) : '—'}</td><td class="rx-hl">${d ? cpsCr(r.total) : '—'}</td>
+          <td>${d ? fmtNum(r.premium, 0) : '—'}</td>
+          <td>${cpRatioText(r.ratio)}</td><td>${i === 0 ? '' : rxSignedPct(r.chg)}</td>
+          <td${d && r.vixDays < r.days ? ` title="${r.vixDays} of ${r.days} days have India VIX"` : ''}>${r.vix == null ? '—' : fmtNum(r.vix, 2)}</td>
+        </tr>`;
+      }).join('')}
+    </tbody>`).join('');
+  const optTitle = which === 'bse' ? 'BSE publishes one F&O count (see Total)' : which === 'both' ? 'NSE options + BSE F&O count (the ratio basis)' : 'Index + stock option contracts';
+  const futTitle = which === 'bse' ? 'BSE publishes one F&O count (see Total)' : which === 'both' ? 'NSE futures only' : 'Index + stock futures contracts';
+  return `<div class="rx-scroll"><table class="rx-table cps-table">
+    <thead><tr><th scope="col">Period</th><th scope="col" title="Sessions with contract figures">Days</th>
+      <th scope="col" title="${optTitle}">Options, Cr/day</th><th scope="col" title="${futTitle}">Futures, Cr/day</th>
+      <th scope="col" class="rx-hl" title="All F&amp;O contracts traded, crore per day">Total contracts, Cr/day</th>
+      <th scope="col" title="Option premium, ₹ Cr per day">Premium, ₹ Cr/day</th>
+      <th scope="col" title="Σ option contracts ÷ Σ premium (₹ Cr)">Contracts per ₹ Cr</th>
+      <th scope="col" title="The current period's contracts per ₹ Cr against this row's: (current − row) ÷ row">% chg</th>
+      <th scope="col" title="Mean India VIX close over the period's days">India VIX</th></tr></thead>
+    ${body}
+  </table></div>`;
 }
 
 // Σ contracts ÷ Σ premium over the `win` days to each day (the period table's
@@ -406,6 +512,10 @@ async function buildContractsPremium() {
       body: cpPeriodTableHTML(groups),
       foot: 'Contracts in crore (10 million); premium in ₹ Cr. % chg: the current period of each kind against that row, (current − row) ÷ row; for the trading-day rows, the last 5 days against each. Hover a period for its dates.',
       how: cpHowHTML(excluded) })}
+    ${rxPanel({ title: 'Contracts and premium by exchange', meta: 'per session · NSE, BSE and NSE + BSE · with India VIX',
+      right: `${rxSeg('cpsSheet', CPS_SHEETS, CP_VIEW.sheet, 'Exchange')} <button type="button" class="rx-btn" data-cps-csv>Download CSV</button>`,
+      body: '<div data-cps="table"></div>',
+      foot: 'Contracts in crore (10 million) per session; premium in ₹ Cr per session. NSE: options = index + stock options, futures = index + stock futures. BSE publishes one F&amp;O contract count, shown as its total (its futures are a sliver), so its options and futures are "—"; its contracts per ₹ Cr use that count, as the combined ratio above does. NSE + BSE: dates both have options data; options = NSE options + BSE\'s count, futures = NSE\'s. India VIX: the mean NSE close over the period\'s days. The CSV holds every day, each exchange\'s own columns and the combined total.' })}
     ${rxPanel({ title: 'Expiry days vs other days', meta: '<span data-cp="expMeta"></span>',
       right: `${rxSeg('cpExpMetric', [['contracts', 'Contracts'], ['premium', 'Premium']], CP_VIEW.expMetric, 'Chart measure')} ${rxSeg('cpExpRange', CP_RANGES.map(r => [r[0], r[1]]), CP_VIEW.expRange, 'Chart range')}`,
       body: `${rxCanvas('chartExpiryMultiple')}<div class="rx-pb" data-cp="expLegend"></div>`,
@@ -485,6 +595,23 @@ async function buildContractsPremium() {
   ]);
   draw();
   drawExp();
+  const drawSheet = () => {
+    const box = root.querySelector('[data-cps="table"]');
+    if (!box) return;
+    const sheetDays = cpsDays(nseRaw.daily_all, bseRaw.daily_all, CP_VIEW.sheet);
+    box.innerHTML = sheetDays.length ? cpsTableHTML(contractsPremiumPeriods(sheetDays, undefined, cpsTotals), CP_VIEW.sheet)
+      : '<div class="rx-empty"><b>No days with contract figures</b></div>';
+  };
+  drawSheet();
+  rxOnSeg(root, 'cpsSheet', v => { CP_VIEW.sheet = v; drawSheet(); });
+  root.querySelector('[data-cps-csv]')?.addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([cpsCsv(nseRaw.daily_all, bseRaw.daily_all)], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `contracts-premium-nse-bse-${last.date}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   rxOnSeg(root, 'cpRange', v => { CP_VIEW.range = v; draw(); });
   rxOnSeg(root, 'cpExpRange', v => { CP_VIEW.expRange = v; drawExp(); });
   rxOnSeg(root, 'cpExpMetric', v => { CP_VIEW.expMetric = v; drawExp(); });

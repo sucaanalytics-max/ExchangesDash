@@ -76,27 +76,41 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   `dashboard/vercel.json`, and never add cache-busting query parameters to `/api/*` URLs.
 - **Numbers:** the front end shows what the engine published (`sb_summary_cells`,
   `sb_daily_revenue`, `sb_calibration`). It never re-computes ADR. One exception: when the reader
-  edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026; P/E;
-  discount rates), `patRecompute` in
+  edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026, and
+  FY29's own pair since 8 Dec 2026, which compound from Q4 FY28 and move only the FY29 column; P/E;
+  discount rates; from 8 Dec 2026 FY29 is valued beside FY28 at FY28's P/E, its price discounted two years to
+  FY27, ÷ (1 + discount)², then to today, and the Valuation tab's ADR method takes FY29's target when the run
+  publishes it, FY28's before), `patRecompute` in
   `33-brokers-pat.js` re-runs the engine's PAT recompute (a port of its `src/engine/pat_kit.py`)
   from the kit rows the engine publishes in `sb_pat_lines`, and the Valuation Model tab re-weights its ADR
   method with it; at the defaults it must reproduce the published lines (checked on load), and
   `tests/test_broker_pat.py` runs it on the engine's vectors (`tests/fixtures/pat_vectors_*.json`). The Valuation
-  tab's three method weights are inputs as well: the net value and upside are re-weighted on the page with the reader's
-  weights (`brkValScale`, scaled to add up to 100 %, then the engine's Σ weight × price, `brkValReweight`); the
-  method prices themselves stay the engine's, with one exception. The ADR the regression and ratio methods value at
-  is an input too (a 45-DMA / quarter-average toggle and a typed ADR, above the valuation): `brkValAtAdr` in
-  `34-brokers-valuation.js` re-runs the engine's `valuation.regression` (slope × ADR + intercept, bear / bull moving
-  slope × ADR by ∓ the band) and `valuation.ratio` ((mean ∓ 1 SD) × ADR) on the window's published fit. At the
-  published ADR (`adr_now`) it must reproduce the published regression and ratio lines, checked on load
-  (`brkValAdrCheck`, to ₹0.005); if it doesn't, the input is not offered and the page shows the published figures only.
-  `tests/test_broker_pat.py` runs it on a published Groww run. These edits are never saved. Motilal Oswal has a Valuation
+  Model tab (laid out as the exchanges' since 10 Dec 2026) computes its Regression and Ratio rows on the page: `brkValFit` in
+  `34-brokers-valuation.js` fits close on the 45-day ADR, and the mean and SD of close ÷ 45-day ADR, over the engine's
+  published daily series (`sb_valuation_lines` section `series`; it never re-computes ADR), from the drawer's "Regression
+  data from" date. Over every published day it must reproduce the engine's 'all' fit (slope, intercept, ratio mean and SD,
+  days, and the standard error where the run publishes it), checked on load (`brkValFitCheck`). If it does not, the tab says so and shows the engine's own lines
+  instead (`brkValEngineFit`: its published fit with Base ∓ its standard error, or ∓ the band on runs before 10 Dec 2026; no
+  Regression and Ratio without them), with the SD
+  levels and data-from date off until it does. Otherwise Bear / Base / Bull follow
+  the SD levels the reader picks (`brkValRegression`: Base = fitted price + k × the fit's standard error, Bear / Bull ∓
+  j × it; `brkValRatio`: (mean + k × SD ∓ j × SD) × ADR; mean, ± 1 SD by default, when both rows equal the
+  engine's published lines: from 10 Dec 2026 the engine publishes the regression's standard error (`inputs` line `se`)
+  and its Bear / Bull are Base ∓ it, in place of the workbook's ∓ 10 % on the slope term). Each table's weighted average is the exchanges' `valuationTriangulate` (Σ weight × price ÷ Σ weight over the
+  methods with a value) at the reader's weights, by default the published ones; the ADR estimate defaults to the
+  published `adr_now`. `tests/test_broker_pat.py` checks these on a published Groww run. The inputs are saved in this
+  browser (`brk_valuation_inputs_v1`, per broker), as the exchanges' are. Motilal Oswal has a Valuation
   tab without a PAT model (`val: true` in `BRK_VIEWS`): it shows only the consolidated P/B the engine publishes in
   `sb_valuation_lines` (sections `pb`, `pb_bands`, `pb_book`), with mean ± 1 / 2 SD bands per period (3M, 6M, 1Y, 2Y, 3Y,
   since Apr 2025; a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and
   computes nothing else. A broker with both draws the P/B panel under its other charts. The summary view also returns each
   panel's last data day (`through`); the run bar shows MTF's, and a panel whose data ends before the
-  run's as-of date is flagged (the engine has published runs whose MTF stopped days early). Use the Indian FY (Apr–Mar),
+  run's as-of date is flagged (the engine has published runs whose MTF stopped days early). The Regression tab
+  (`31-brokers-price.js`) fits price on the published ADR in the browser with the exchanges' own `computeShareModel`
+  (`js/13-regression.js`; no ADR is re-computed), per period (3M–5Y), and from 10 Dec 2026 shows that fit's A/B as the
+  exchanges' Regression tab does: close ÷ the period's regression price, mean and ±1σ / ±2σ over the in-fit days (a DMA
+  that includes projected ADR is drawn, not counted), today's A/B and z (`brkAbSummary`), as a KPI, a chart and four
+  columns of "Relationship by period"; hidden, with the reason, where the period has no fair value. Use the Indian FY (Apr–Mar),
   ₹ Cr, and `quarterSortKey` to sort quarters.
 - **Checks before opening the PR:**
   - `python3 -m unittest discover -s tests`

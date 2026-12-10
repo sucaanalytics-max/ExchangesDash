@@ -1066,17 +1066,34 @@ def nse_other_txn_charges(pnl_history, daily, special_sessions=None):
     }
 
 
-def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly):
+def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly, special_sessions=None):
     """Build the pnl_predicted_quarters dict: the default NSE forecast (ratio
     model, see nse_ratio_model) for
 
+      - each quarter that has ended but is not yet reported (after the latest
+        reported quarter, before the current one; normally the last quarter,
+        from its end to results day), from all its sessions: its daily files'
+        revenue + its special sessions + the other transaction charges per
+        session over its sessions. At the fee rules then in force, with the
+        other charges of the two quarters before, that was within 0.35 % of
+        the reported figure on each of the ten quarters Q1 FY 2025 to Q2 FY
+        2027 (mean 0.17 %; business-rules.md). Without it, that quarter would
+        have no row from its end until results day (nse_pnl's hand-kept
+        forecasts were deleted on 7 Dec 2026)
       - the current quarter (label "CURRENT" in the dashboard), from the
         transaction revenue extrapolated by pnl_predictor
-      - the next quarter, the daily-file part of that transaction revenue
-        grown at the current quarter's YoY per-day rate, plus the same other
-        transaction charges (nse_other_txn_charges); the current quarter's
-        special sessions are not carried over
+      - the next quarter, at the current quarter's pace per session (the
+        daily files' revenue and the other transaction charges,
+        nse_other_txn_charges) over its own expected sessions
+        (trading_calendar.quarter_sessions); the current quarter's special
+        sessions are not carried over. Until Dec 2026 it grew the current
+        quarter at its year-on-year per-session rate, which put a year's
+        growth into one quarter: on the nine complete quarters Q2 FY 2025 to
+        Q2 FY 2027, seen at the current quarter's 43rd session, that missed
+        by 35 % on average (worst +47 %) against 17 % (worst +33 %) for the
+        flat pace (business-rules.md)
 
+    Each entry's `horizon` says which: "ended", "current" or "next".
     EBITDA is operating EBITDA (EBITDA_DEFINITION); forecasts carry no one-offs.
     transaction_rev is on NSE's reported basis (daily files + the quarter's
     special sessions + other transaction charges), the basis the ratio model's
@@ -1091,7 +1108,7 @@ def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly):
     other_txn = float(pnl_predictor.get("other_txn_rev") or 0)
     special = float(pnl_predictor.get("special_rev") or 0)
 
-    def build_entry(txn_rev, special_rev=0.0):
+    def build_entry(txn_rev, trading_days, special_rev=0.0, other_txn_rev=other_txn):
         op_rev  = txn_rev * (1 + m["other_operating_revenue_ratio"])
         non_op  = txn_rev * m["non_operating_income_ratio"]
         total   = op_rev + non_op
@@ -1104,9 +1121,10 @@ def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly):
         margin  = round(ebitda / op_rev, 4) if op_rev else 0
         return {
             "transaction_rev":         round(txn_rev, 2),
-            "segments_rev":            round(txn_rev - other_txn - special_rev, 2),
+            "trading_days":            trading_days,
+            "segments_rev":            round(txn_rev - other_txn_rev - special_rev, 2),
             "special_rev":             round(special_rev, 2),
-            "other_txn_rev":           round(other_txn, 2),
+            "other_txn_rev":           round(other_txn_rev, 2),
             "operating_revenue":       round(op_rev, 2),
             "non_operating_income":    round(non_op, 2),
             "total_revenue":           round(total, 2),
@@ -1128,35 +1146,39 @@ def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly):
         }
 
     result = {}
+    other_per_day = float(pnl_predictor.get("other_txn_per_day") or 0)
 
     # Current quarter: from live trading data via pnl_predictor. Named from the
     # data (latest quarter with trading days), not the wall clock.
     cq_name = quarterly[-1]["quarter"] if quarterly else date_to_fy_quarter(datetime.now())
-    result[cq_name] = build_entry(pnl_predictor["transaction_rev_extrapolated"], special)
 
-    # Next quarter: YoY-growth projection
+    # Ended quarters awaiting results: every session is in, so the estimate is
+    # the quarter's own revenue on the reported basis, not an extrapolation.
+    reported = [r.get("quarter") for r in pnl_history if not r.get("is_predicted")]
+    last_reported = max((quarter_sort_key(q) for q in reported), default=None)
+    for q in (quarterly or [])[:-1]:
+        key = quarter_sort_key(q["quarter"])
+        if last_reported is None or key <= last_reported or key >= quarter_sort_key(cq_name):
+            continue
+        days = int(q.get("days") or 0)
+        spc = round(sum(_num(d, "total_rev") for d in (special_sessions or [])
+                        if d.get("fy_quarter") == q["quarter"]), 2)
+        otx = other_per_day * days
+        result[q["quarter"]] = {**build_entry(float(q["total_rev"]) + spc + otx, days, spc, otx),
+                                "horizon": "ended"}
+
+    result[cq_name] = {**build_entry(pnl_predictor["transaction_rev_extrapolated"],
+                                     pnl_predictor.get("expected_trading_days"), special),
+                       "horizon": "current"}
+
+    # Next quarter: this quarter's pace per session over the next quarter's
+    # sessions. A Muhurat or DR test is a one-off and is not carried.
     nq_name = _next_quarter(cq_name)
-    if len(quarterly) >= 5:
-        same_q_prev = f"{cq_name.split()[0]} FY {int(cq_name.split()[2]) - 1}"
-        prev_q = next((q for q in quarterly if q["quarter"] == same_q_prev), None)
-        curr_q = quarterly[-1]
-
-        def daily_avg(q):
-            days = int(q.get("days") or 0)
-            return float(q.get("total_rev") or 0) / days if days else 0.0
-
-        # Compare per-day averages: the current quarter is only partly through,
-        # so its running total against a full year-ago quarter is meaningless.
-        if prev_q and daily_avg(prev_q) and daily_avg(curr_q):
-            yoy_growth = daily_avg(curr_q) / daily_avg(prev_q) - 1
-        else:
-            yoy_growth = 0.10
-    else:
-        yoy_growth = 0.10
-
-    # A Muhurat or DR test is a one-off: only the regular sessions grow
-    segments = pnl_predictor["transaction_rev_extrapolated"] - other_txn - special
-    result[nq_name] = build_entry(segments * (1 + yoy_growth) + other_txn)
+    nq_days = _quarter_sessions_ahead(nq_name)
+    seg_per_day = float(pnl_predictor["daily_avg_rev"])
+    result[nq_name] = {**build_entry((seg_per_day + other_per_day) * nq_days, nq_days,
+                                     other_txn_rev=other_per_day * nq_days),
+                       "horizon": "next"}
 
     return result
 
@@ -1214,7 +1236,7 @@ def compute_enriched(daily, quarterly, pnl, special_sessions=None):
         enriched["pnl_predictor"] = {}
 
     enriched["pnl_predicted_quarters"] = compute_predicted_quarters(
-        enriched.get("pnl_predictor"), pnl, quarterly
+        enriched.get("pnl_predictor"), pnl, quarterly, special_sessions
     )
     # One PAT/EPS figure: the current quarter's row of the default forecast.
     cq_pred = enriched["pnl_predicted_quarters"].get(cq["quarter"]) if cq else None
@@ -1256,11 +1278,127 @@ def build_dashboard_json(daily_all, quarterly, monthly, weekly, dow_avg, summary
     }
 
 
+# ── Published P&L rows ──
+# Supabase nse_pnl is hand-kept, and its forecast rows for future quarters went
+# stale once the old pipeline stopped (28 Oct 2026): Q3 FY 2027's was 62 × the
+# session average to 23 Oct. The published `pnl` therefore carries the default
+# forecast (pnl_predicted_quarters) for the quarters it covers (an ended quarter
+# awaiting results, the current and the next), marked forecast "model". Those
+# stale rows were deleted from nse_pnl on 7 Dec 2026; any predicted row it
+# still holds for another quarter is kept, marked forecast "manual". A
+# reported row is never replaced. Supabase is not written.
+
+def model_forecast_row(quarter, f, trading_days, model, as_of):
+    """One pnl_predicted_quarters entry in nse_pnl's columns. Its totals (revenue,
+    expenses, PBT, tax, PAT, EPS) are the forecast's own; lines the forecast does
+    not split are lumped, as in a reported row whose filing does not split them:
+    other_operating holds all operating revenue other than transaction charges,
+    investment_income all other income, other_expense all operating expenses.
+    ebitda is total_revenue − total_expense, as in every nse_pnl row."""
+    total, expense = f["total_revenue"], f["total_expense"]
+    ebitda = round(total - expense, 2)
+    base = ", ".join((model or {}).get("base_quarters") or [])
+    return {
+        "quarter": quarter, "trading_days": trading_days, "is_predicted": True, "forecast": "model",
+        "transaction_rev": f["transaction_rev"],
+        "segments_rev": f.get("segments_rev"), "special_rev": f.get("special_rev"),
+        "other_txn_rev": f.get("other_txn_rev"),
+        "listing_income": None, "data_centre": None, "data_feed": None, "index_licensing": None,
+        "clearing_settlement": None, "operating_investment": None,
+        "other_operating": round(total - f["transaction_rev"] - f["non_operating_income"], 2),
+        "investment_income": f["non_operating_income"], "other_non_operating": None,
+        "total_revenue": total,
+        "employee_cost": None, "regulatory_fees": None, "depreciation": f["depreciation"],
+        "technology_expense": None, "sebi_settlement": 0, "csr_expense": None,
+        "other_expense": round(expense - f["depreciation"], 2), "sgf_contribution": None,
+        "total_expense": expense,
+        "ebitda": ebitda, "ebitda_margin": round(ebitda / total, 2) if total else None,
+        "share_profit_associates": f["share_profit_associates"],
+        "profit_sale_investment": 0, "labour_codes": 0, "discontinued_operations": 0,
+        "pbt": f["pbt"], "income_tax": f["income_tax"],
+        "tax_rate": round(f["income_tax"] / f["pbt"], 2) if f["pbt"] else None,
+        "pat": f["pat"], "pat_margin": round(f["pat"] / total, 2) if total else None, "eps": f["eps"],
+        "as_of": as_of,
+        "source": (f"Estimate from all {trading_days} sessions, results not yet reported (ratio model on {base}), "
+                   "scripts/nse_pipeline.py" if f.get("horizon") == "ended" else
+                   f"Default forecast (ratio model on {base}; trading data to {as_of}), scripts/nse_pipeline.py"),
+        "note": "The same figures as nse_enriched_data.json pnl_predicted_quarters. Lines the forecast "
+                "does not split are lumped: other_operating holds all operating revenue other than "
+                "transaction charges, investment_income all other income, other_expense all operating "
+                "expenses. No one-offs.",
+    }
+
+
+def _quarter_sessions_ahead(quarter):
+    """Expected NSE sessions in a quarter that has not started (holiday calendar)."""
+    start, _ = fee_register.quarter_bounds(quarter)
+    before = (datetime.strptime(start, "%Y-%m-%d") - timedelta(days=1)).date().isoformat()
+    return trading_calendar.quarter_sessions("nse", quarter, 0, before)[0]
+
+
+def with_model_forecast(pnl, predicted, predictor, model, as_of):
+    """The P&L rows to publish: `pnl` (nse_pnl with reported quarters applied)
+    with each quarter of `predicted` (pnl_predicted_quarters) as the model's
+    row, unless that quarter is reported. Every other predicted row is marked
+    forecast "manual". Returns new rows, oldest first; `pnl` is not changed."""
+    predicted = predicted or {}
+    reported = {r.get("quarter") for r in pnl or [] if not r.get("is_predicted")}
+    out = [r if not r.get("is_predicted") else {**r, "forecast": r.get("forecast") or "manual"}
+           for r in pnl or [] if r.get("quarter") not in predicted or r.get("quarter") in reported]
+    for q, f in predicted.items():
+        if q in reported:
+            continue
+        days = f.get("trading_days") or (
+            predictor.get("expected_trading_days") if (predictor or {}).get("quarter") == q
+            else _quarter_sessions_ahead(q))
+        out.append(model_forecast_row(q, f, days, model, as_of))
+    return sorted(out, key=lambda r: quarter_sort_key(r.get("quarter")))
+
+
+def fy_from_quarters(pnl, pnl_fy):
+    """FY rows to publish: a year whose four quarters are all in `pnl` and any of
+    them a forecast is their sum (is_predicted true, predicted_quarters naming
+    the forecast ones and `forecast` their kind); every other year is the stored
+    nse_pnl_fy row as it is. ebitda is total_revenue − total_expense, as stored."""
+    quarters = {}
+    for r in pnl or []:
+        q = str(r.get("quarter") or "").split()
+        if len(q) == 3:
+            quarters.setdefault(f"FY {q[2]}", {})[q[0]] = r
+    out = {r.get("fy"): r for r in pnl_fy or []}
+    for fy, qs in quarters.items():
+        rows = [qs.get(f"Q{i}") for i in range(1, 5)]
+        if None in rows or not any(r.get("is_predicted") for r in rows):
+            continue
+
+        def tot(k):
+            return round(sum(_pnl_num(r, k) for r in rows), 2)
+        revenue, expense, pat = tot("total_revenue"), tot("total_expense"), tot("pat")
+        ebitda = round(revenue - expense, 2)
+        out[fy] = {
+            "fy": fy, "total_revenue": revenue, "total_expense": expense, "ebitda": ebitda,
+            "ebitda_margin": round(ebitda / revenue, 2) if revenue else None,
+            "pbt": tot("pbt"), "pat": pat, "pat_margin": round(pat / revenue, 2) if revenue else None,
+            "eps": tot("eps"), "is_predicted": True, "basis": "sum of quarters",
+            "predicted_quarters": [r["quarter"] for r in rows if r.get("is_predicted")],
+            "forecast": {r["quarter"]: r.get("forecast") or "manual" for r in rows if r.get("is_predicted")},
+        }
+    return sorted(out.values(), key=lambda r: str(r.get("fy")))
+
+
+def publish_pnl(pnl, pnl_fy, enriched, as_of):
+    """(pnl, pnl_fy) as published, from the enriched document's forecast."""
+    rows = with_model_forecast(pnl, enriched.get("pnl_predicted_quarters"), enriched.get("pnl_predictor"),
+                               enriched.get("pnl_forecast_model"), as_of)
+    return rows, fy_from_quarters(rows, pnl_fy)
+
+
 def build_outputs(all_daily, pnl, pnl_fy, cost_ratios):
     """Every aggregate and both JSON documents from the daily rows. Pure: the
     same code path builds the at-today's-rates and the date-effective files.
     Special sessions (Muhurat, DR tests: scripts/trading_calendar.py) stay out
-    of every aggregate and of daily_all, and are listed in special_sessions."""
+    of every aggregate and of daily_all, and are listed in special_sessions.
+    The published pnl / pnl_fy carry the model's forecast (publish_pnl)."""
     all_daily, special = trading_calendar.split_special(all_daily, "nse")
     quarterly = recompute_quarterly(all_daily)
     monthly   = recompute_monthly(all_daily)
@@ -1275,10 +1413,12 @@ def build_outputs(all_daily, pnl, pnl_fy, cost_ratios):
     take_rates = {"futures": TR_FUT, "options": TR_OPT, "cash": TR_CASH}
 
     enriched = compute_enriched(all_daily, quarterly, pnl, special)
+    pub_pnl, pub_fy = publish_pnl(pnl, pnl_fy, enriched, all_daily[-1]["date"] if all_daily else None)
+    enriched["pnl_operating"] = [pnl_operating_view(r) for r in pub_pnl]
 
     dashboard_json = build_dashboard_json(
         all_daily, quarterly, monthly, weekly, dow_avg, summary_obj,
-        pnl, pnl_fy, cost_ratios, take_rates, vix_data
+        pub_pnl, pub_fy, cost_ratios, take_rates, vix_data
     )
     dashboard_json["special_sessions"] = special
     return {"quarterly": quarterly, "monthly": monthly, "weekly": weekly,
@@ -1298,13 +1438,18 @@ def build_date_effective_outputs(all_daily, pnl, pnl_fy, cost_ratios, forecast_f
     Adds fee_basis to every daily row and aggregate period, and fee_mode /
     fee_rules at the top of both documents. take_rates stays today's rates.
     forecast_from: the at-today's-rates enriched document; its FORECAST_KEYS
-    replace the date-effective ones so both variants show the same forecast."""
+    replace the date-effective ones so both variants show the same forecast,
+    and the published pnl / pnl_fy are rebuilt from it."""
     eff_daily = reprice_date_effective(all_daily)
     out = build_outputs(eff_daily, pnl, pnl_fy, cost_ratios)
     if forecast_from is not None:
         for k in FORECAST_KEYS:
             if k in forecast_from:
                 out["enriched"][k] = forecast_from[k]
+        rows, fy = publish_pnl(pnl, pnl_fy, out["enriched"], out["dashboard"]["daily_all"][-1]["date"]
+                               if out["dashboard"]["daily_all"] else None)
+        out["dashboard"]["pnl"], out["dashboard"]["pnl_fy"] = rows, fy
+        out["enriched"]["pnl_operating"] = [pnl_operating_view(r) for r in rows]
     fee_register.annotate_periods(out["quarterly"], "quarter", eff_daily, lambda d: d["fy_quarter"])
     fee_register.annotate_periods(out["monthly"], "month", eff_daily, lambda d: d["fy_month"])
     fee_register.annotate_periods(out["weekly"], "week", eff_daily, week_label)

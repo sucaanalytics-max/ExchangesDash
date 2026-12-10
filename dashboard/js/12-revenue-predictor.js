@@ -28,8 +28,10 @@ function nseOneOffText(oneOffs) {
     .map(([k, v]) => `${NSE_ONE_OFF_LABELS[k] || k.replace(/_/g, ' ')} ${fmt(v, 0)}`).join(', ');
 }
 
-// nse_pnl quarters that have ended (before the quarter now trading) but are
-// still manual forecasts because their actuals have not been entered.
+// Published pnl quarters that have ended (before the quarter now trading) but
+// are still forecasts because their results have not been entered: the
+// pipeline's estimate from all their sessions (forecast "model", horizon
+// "ended"), or a hand-kept nse_pnl row ("manual").
 function nsePendingActualQuarters() {
   const q = DATA.quarterly || [];
   const cq = ENRICHED_DATA.pnl_predictor?.quarter || (q.length ? q[q.length - 1].quarter : null);
@@ -369,18 +371,23 @@ function buildRevenuePredictor(ex) {
   groups[0].fields.forEach(f => { f.tag = rxChip(restMix.mix ? 'Expiry-aware pace' : `QTD avg · ${ctx.n} sessions`, 'data'); });
   const lastDate = ctx.daily.length ? ctx.daily[ctx.daily.length - 1].date : DATA.summary?.last_date;
 
-  // NSE: quarters that have ended but still hold manual forecasts in nse_pnl
+  // NSE: quarters that have ended but whose results are not in yet
   let staleHTML = '';
   if (ex === 'nse') {
     const pending = nsePendingActualQuarters();
     if (pending.length) {
       const last = pending[pending.length - 1];
-      const manual = (DATA.pnl || []).find(r => r.quarter === last);
+      const row = (DATA.pnl || []).find(r => r.quarter === last);
       const traded = ctx.quarters.find(r => r.quarter === last);
-      const cmp = manual && traded && manual.transaction_rev
-        ? ` ${last}’s manual forecast has transaction revenue ${rxCr(manual.transaction_rev, 0)}; trading data says ${rxCr(traded.total_rev, 0)}.` : '';
       const list = pending.length === 1 ? pending[0] : pending.slice(0, -1).join(', ') + ' and ' + last;
-      staleHTML = rxAlert(`<strong>Ratios rest on ${model ? shortQuarterRange(model.base_quarters) : 'older quarters'}.</strong> ${list} ${pending.length === 1 ? 'has' : 'have'} ended but nse_pnl still holds manual forecasts for ${pending.length === 1 ? 'it' : 'them'}, so the default forecast cannot use ${pending.length === 1 ? 'its' : 'their'} actuals.${cmp}`);
+      const ratios = `<strong>Ratios rest on ${model ? shortQuarterRange(model.base_quarters) : 'older quarters'}.</strong>`;
+      if (row && row.forecast === 'model') {
+        staleHTML = rxAlert(`${ratios} ${list} ${pending.length === 1 ? 'has' : 'have'} ended and ${pending.length === 1 ? 'its' : 'their'} results are not in yet. Until they are, the P&amp;L shows the pipeline’s estimate from all ${pending.length === 1 ? 'its' : 'their'} sessions: ${last}’s transaction revenue ${rxCr(row.transaction_rev, 0)}, of which ${rxCr(row.segments_rev ?? row.transaction_rev, 0)} from the daily files.`);
+      } else {
+        const cmp = row && traded && row.transaction_rev
+          ? ` ${last}’s manual forecast has transaction revenue ${rxCr(row.transaction_rev, 0)}; trading data says ${rxCr(traded.total_rev, 0)}.` : '';
+        staleHTML = rxAlert(`${ratios} ${list} ${pending.length === 1 ? 'has' : 'have'} ended but nse_pnl still holds manual forecasts for ${pending.length === 1 ? 'it' : 'them'}, so the default forecast cannot use ${pending.length === 1 ? 'its' : 'their'} actuals.${cmp}`);
+      }
     }
   }
 
@@ -399,7 +406,7 @@ function buildRevenuePredictor(ex) {
       ${ctx.special ? `<li>The quarter's special sessions (Muhurat, DR tests), ${rxCr(ctx.special, 2)}, stay out of every average and session count but are revenue NSE charges, so they are added as banked. They are not carried into ${nextL}.</li>` : ''}
       <li>Other operating revenue (${fmtPct(model.other_operating_revenue_ratio)}) and other income (${fmtPct(model.non_operating_income_ratio)}) scale with transaction revenue; operating expenses (${fmtPct(model.operating_expense_ratio)}) and depreciation (${fmtPct(model.depreciation_ratio)}) scale with operating revenue; associates ${rxCr(model.share_profit_associates)}; tax at the ${shortQuarterRange(model.tax_rate_quarters)} effective rate (${fmtPct(model.tax_rate)}).</li>
       <li>Ratios come from actual ${nseQuarterRange(model.base_quarters)}${Object.keys(model.one_offs_excluded || {}).length ? `, one-offs excluded (${Object.entries(model.one_offs_excluded).map(([q, o]) => `${nseOneOffText(o)} in ${q}`).join('; ')})` : ''}. Forecasts carry no one-offs.</li>
-      <li>“Published” is the pipeline’s own default forecast (flat quarter-to-date pace). ${nextL} grows the daily files’ revenue at the current quarter’s year-on-year per-session rate and carries the other transaction charges flat. ${NSE_EBITDA_DEF}</li>
+      <li>“Published” is the pipeline’s own default forecast (flat quarter-to-date pace). ${nextL} runs the same pace per session, the daily files’ revenue and the other transaction charges, over its own ${ENRICHED_DATA.pnl_predicted_quarters?.[nextL]?.trading_days ? `${ENRICHED_DATA.pnl_predicted_quarters[nextL].trading_days} ` : ''}expected sessions; a strong or weak quarter is not carried forward as a trend. ${NSE_EBITDA_DEF}</li>
     </ul>`) : '';
   const howBSE = rxHow('How this estimate works', `<ul>${baseHow}
       <li>Other income and PAT margin are the starting values of the Excel “Quarterly Predictor”; BSE’s reported P&amp;L is not in this repo, so there are no actuals to compare against.</li>
@@ -646,7 +653,7 @@ function buildRevenuePredictor(ex) {
       const preds = ENRICHED_DATA.pnl_predicted_quarters || {};
       const rows = (DATA.pnl || []).filter(r => !preds[r.quarter] && quarterSortKey(r.quarter) < quarterSortKey(cqL));
       const pts = rows.map(r => ({ q: r.quarter, v: r.pat, kind: r.is_predicted ? 'manual' : 'actual' }))
-        .concat(Object.keys(preds).sort((a, b) => quarterSortKey(a) - quarterSortKey(b)).map(qL => ({ q: qL, v: qL === cqL ? s.pat : preds[qL].pat, kind: qL === cqL ? 'scenario' : 'default', def: preds[qL].pat })));
+        .concat(Object.keys(preds).sort((a, b) => quarterSortKey(a) - quarterSortKey(b)).map(qL => ({ q: qL, v: qL === cqL ? s.pat : preds[qL].pat, kind: qL === cqL ? 'scenario' : preds[qL].horizon === 'ended' ? 'ended' : 'default', def: preds[qL].pat })));
       const labels = pts.map(p => shortQuarterRange([p.q]));
       const curLabel = shortQuarterRange([cqL]);
       const whisker = [{ x: curLabel, y: S.bear.pat }, { x: curLabel, y: S.bull.pat }];
@@ -671,7 +678,7 @@ function buildRevenuePredictor(ex) {
             label: c => {
               if (c.datasetIndex === 1) return ` ${c.dataIndex === 0 ? 'Bear' : 'Bull'} ${rxCr(c.parsed.y, 0)}`;
               const p = pts[c.dataIndex];
-              const kind = { actual: 'reported', manual: 'manual forecast; quarter ended without an actual', scenario: 'Base', default: 'default forecast' }[p.kind];
+              const kind = { actual: 'reported', manual: 'manual forecast; quarter ended without an actual', ended: 'estimate from all its sessions; results not in yet', scenario: 'Base', default: 'default forecast' }[p.kind];
               return ` PAT ${rxCr(p.v, 0)} · ${kind}`;
             },
           } } },

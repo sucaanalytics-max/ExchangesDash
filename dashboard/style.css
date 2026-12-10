@@ -874,6 +874,12 @@ span.neutral {
   font: 700 12px/1 var(--font-display);
   letter-spacing: 0.05em;
 }
+/* The unit beside the name when the cards follow the Contracts toggle */
+.lvc-unit {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
 .lvc-side {
   margin-left: auto;
   font-size: 11px;
@@ -3244,6 +3250,13 @@ a.rx-link { display: inline; }
 /* Results Signals (24-signals.js): the results-date and activity-measure cells wrap narrower */
 .rx-table td.sig-cal { white-space: normal; min-width: 190px; text-align: left; }
 .rx-table td.sig-measure { white-space: normal; min-width: 150px; text-align: left; }
+/* Futures vs Cash (27-basis.js): the chart's measure switch and name picker on one row */
+.basis-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 12px; }
+.basis-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rx-muted); }
+.rx-in.basis-sel { width: auto; text-align: left; cursor: pointer; }
+.rx-table td.basis-flags { white-space: normal; min-width: 200px; text-align: left; }
+.basis-h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--rx-ink); }
+.rx-table.basis-track thead tr + tr th:first-child { text-align: right; }
 .rx-table .rx-num-in { width: 76px; }
 .rx-table-cap { position: sticky; left: 0; }
 
@@ -3277,6 +3290,12 @@ a.rx-link { display: inline; }
 .rx-legend i.rx-ln--dash { border-top-style: dashed; }
 .rx-legend i.rx-ln--dot { border-top-style: dotted; }
 .rx-legend i.rx-tick { width: 0; height: 12px; border-left: 2px solid currentColor; margin-right: 6px; vertical-align: -2px; }
+/* A legend item that shows or hides its line (rxLegend's `toggle`): off is faded with a dashed edge */
+.rx-legend .rx-leg-tog { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 8px; font: inherit; color: inherit; background: var(--rx-surface); border: 1px solid var(--rx-rule); border-radius: 999px; cursor: pointer; }
+.rx-legend .rx-leg-tog:hover { border-color: var(--rx-ink-2); }
+.rx-legend .rx-leg-tog[aria-pressed="false"] { opacity: 0.5; border-style: dashed; }
+.rx-legend .rx-leg-tog:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 1px; }
+@media (max-width: 640px) { .rx-legend .rx-leg-tog { min-height: 32px; } }
 .rx-hatch { background: repeating-linear-gradient(135deg, #EAF0FB 0 3px, #9DB4E8 3px 5px); }
 
 /* Disclosure: method notes stay one click away */
@@ -3831,13 +3850,24 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .vix-chg--up { color: var(--vix-up); }
 .vix-chg--dn { color: var(--vix-dn); }
 #vixPanel { margin-top: var(--space-4); }
+#tab-vix > #vixPanel { margin-top: 0; }   /* the VIX tab's first panel */
 #vixPanel:empty { display: none; }
 /* India VIX: 10-year mean ± σ (js/25-vix-history.js), below #vixPanel */
 #vixHistoryPanel { margin-top: var(--space-4); }
 #vixHistoryPanel:empty { display: none; }
+/* Low VIX and rising ADR, and the commodity VIX panel (js/25-vix-history.js), below #vixHistoryPanel */
+#vixLowRisingPanel, #commodityVixPanel { margin-top: var(--space-4); }
+#vixLowRisingPanel:empty, #commodityVixPanel:empty { display: none; }
+#commodityVixPanel .rx-legend { margin-bottom: 8px; }
+#commodityVixPanel .rx-chip, #vixLowRisingPanel .rx-chip { text-transform: none; }
+#commodityVixPanel .cvix-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 #vixHistoryPanel .rx-legend { margin-bottom: 8px; }
 /* σ and z stay lower case: the chip's capitals would turn σ into Σ */
 #vixHistoryPanel .rx-chip { text-transform: none; }
+#adrDriversPanel { margin-top: var(--space-4); }
+#adrDriversPanel:empty { display: none; }
+#adrDriversPanel .rx-legend { margin: 8px 0 4px; }
+#adrDriversPanel .rx-ph-right { flex-wrap: wrap; gap: 6px; }
 .rx-table.vix-sens tr.vix-today td { background: var(--vix-today-bg); font-weight: 600; }
 .rx-table.vix-sens tr.vix-today td:first-child { box-shadow: inset 3px 0 0 var(--vix-today-rule); }
 .rx-table.vix-sens tbody tr.vix-today:hover td { background: var(--vix-today-bg); }
@@ -3861,7 +3891,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .rx-table.vix-weekly td:first-child .rx-chip { display: table; margin: 2px 0 0; }
 }
 
-/* Week-on-week ADR (js/22-weekly-adr.js): the panel above #vixPanel. Holiday
+/* Week-on-week ADR (js/22-weekly-adr.js): a panel on the Revenue Summary. Holiday
    weeks shade amber. Dark values for any theme but data-theme="light", under
    the OS setting and an explicit dark theme. */
 :root {
@@ -3880,6 +3910,13 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 }
 #weeklyAdrPanel { margin-top: var(--space-4); }
 #weeklyAdrPanel:empty { display: none; }
+/* Early vs late in the month (js/29-month-phase.js), below #weeklyAdrPanel */
+#monthPhasePanel { margin-top: var(--space-4); }
+#monthPhasePanel:empty { display: none; }
+#monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
+#monthPhasePanel .mp-detail-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+#monthPhasePanel tr.mp-out td { color: var(--rx-muted); }
+#monthPhasePanel .rx-chip { text-transform: none; }
 .rx-table.wadr td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; }
 .rx-table.wadr td.wadr-wk { min-width: 230px; }
 .rx-table.wadr tr.wadr-ref .wadr-sel { font-weight: 600; }
@@ -3920,11 +3957,11 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 /* Revenue tab: the sub-tab row, the panels and notes under the Revenue Summary
    share its side padding (#subtab-rev-*), so every block starts on one edge */
 #tab-revenue > .rev-subtab-row,
-#weeklyAdrPanel, #vixPanel,
+#weeklyAdrPanel,
 #tab-revenue > .fee-note { margin-left: var(--space-2); margin-right: var(--space-2); }
 @media (pointer: coarse) and (max-width: 640px) {
   #tab-revenue > .rev-subtab-row,
-  #weeklyAdrPanel, #vixPanel,
+  #weeklyAdrPanel,
   #tab-revenue > .fee-note { margin-left: 0; margin-right: 0; }
 }
 
@@ -4027,3 +4064,22 @@ body.rx-drawer-on { overflow: hidden; }
 @media (max-width: 640px) {
   .rx-table.rx-scen th:first-child, .rx-table.rx-scen td:first-child { position: sticky; left: 0; z-index: 1; background: var(--rx-surface); box-shadow: inset -1px 0 0 var(--rx-rule); }
 }
+
+/* ── Logic Tree tab (js/26-logic-tree.js): the path through the desk's tree is
+   the amber (--rx-warn) outline; every other branch stays quiet. */
+.lt-tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.lt-col h3 { margin: 0 0 2px; }
+.lt-q { margin: 0 0 8px; font-size: 12px; color: var(--rx-muted); min-height: 2.6em; }
+.lt-node { border: 1px solid var(--rx-rule); background: var(--rx-surface); padding: 7px 10px; margin-bottom: 6px; font-size: 12.5px; color: var(--rx-muted); line-height: 1.4; }
+.lt-node b { display: block; color: var(--rx-ink); font-weight: 600; font-size: 13px; }
+.lt-node span { font-variant-numeric: tabular-nums; }
+.lt-node.is-on { border: 2px solid var(--rx-warn-rule); background: var(--rx-warn-bg); color: var(--rx-ink); padding: 6px 9px; }
+.lt-node.is-on b { color: var(--rx-warn); }
+.lt-leaf { margin: 10px 0 0; font-size: 14px; }
+.lt-proj { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; }
+.lt-matrix th[colspan] { text-align: center; }
+.lt-matrix td.lt-cell { white-space: normal; min-width: 110px; text-align: left; vertical-align: top; }
+.lt-matrix td.lt-cell.is-prop { color: var(--rx-muted); }
+.lt-matrix td.lt-cell.is-on { background: var(--rx-warn-bg); box-shadow: inset 0 0 0 2px var(--rx-warn-rule); color: var(--rx-ink); font-weight: 600; }
+.lt-matrix sup { font-size: 9px; margin-left: 2px; }
+.lt-how { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
