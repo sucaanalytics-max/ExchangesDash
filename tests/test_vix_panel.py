@@ -373,7 +373,7 @@ class VixSensitivity(unittest.TestCase):
                 "(vixPanelModel({nse: DATA.nse, bse: DATA.bse, mcx: DATA.mcx})))")
         m, foot, panel = js_eval(names, expr, {"nse": nse, "bse": bse, "mcx": mcx})
         self.assertEqual([w["totalAdr"] for w in m["weekly"]], panel)
-        self.assertIn("as in the week-on-week average daily revenue panel", foot)
+        self.assertIn("as in the Revenue Summary's week-on-week average daily revenue panel", foot)
         newest, prev = m["weekly"][0], m["weekly"][1]
         self.assertGreater(newest["week"], bse[-1]["date"])
         self.assertEqual(newest["totalExcl"], ["bse"])

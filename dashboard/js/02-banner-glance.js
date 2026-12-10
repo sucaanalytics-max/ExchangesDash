@@ -467,7 +467,7 @@ function rebuildAll() {
     (EXCHANGE_TABS[currentExchange] || []).forEach(t => { VIEW_SOURCES[t.id] = sources; });
   }
   // buildNseCommodityMemo hides itself outside the NSE view
-  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildLiveCards, buildNseCommodityMemo];
+  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildVixTab, buildLiveCards, buildNseCommodityMemo];
   const byExchange = {
     nsebse: [() => buildMarketSharePanel(['nse', 'bse']), buildMarketShareTrend, buildContractsPremium],
     all:    [() => buildMarketSharePanel(['nse', 'bse', 'mcx']), buildContractsPremium, buildSignals, buildBasis, buildBasisTracker],
