@@ -205,9 +205,11 @@ class DailyUpdateSlotRuns(unittest.TestCase):
         # MCX commit, Excel sync, three share analyses, deploy (NSE/BSE commit whatever changed)
         self.assertEqual(self.text.count(manual), 6)
 
-    def test_the_1530_and_mtf_slots_deploy_whichever_way_they_ran(self):
+    def test_the_1530_mtf_and_mcx_0145_slots_deploy_whichever_way_they_ran(self):
+        """MCX closes at 23:30 / 23:55 IST, after the 15:30 UTC slot: the 01:45 UTC
+        MCX-only slot deploys the session the 00:30 UTC slot committed."""
         cond = re.search(r"^    if: (.*)$", job_block(self.text, "deploy"), re.M).group(1)
-        for cron in ("30 15 * * 1-5", "15 19 * * 1-5"):
+        for cron in ("30 15 * * 1-5", "15 19 * * 1-5", "45 1 * * 2-6"):
             with self.subTest(cron=cron):
                 self.assertIn(f"github.event.schedule == '{cron}'", cond)
                 self.assertIn(f"inputs.cron == '{cron}'", cond)
@@ -227,10 +229,10 @@ class DailyUpdateSlotRuns(unittest.TestCase):
             self.assertNotIn(cron, cond)
             self.assertIn("github.event_name == 'schedule'", cond)
 
-    def test_mcx_only_slots_do_not_deploy(self):
+    def test_weekend_mcx_slot_does_not_deploy(self):
         cond = re.search(r"^    if: (.*)$", job_block(self.text, "deploy"), re.M).group(1)
-        for cron in MCX_ONLY_SLOTS:
-            self.assertNotIn(cron, cond)
+        self.assertIn("30 0 * * 0,6", MCX_ONLY_SLOTS)
+        self.assertNotIn("30 0 * * 0,6", cond)
 
     def test_mtf_slot_fallback_runs_mtf_only(self):
         """Likewise GitHub's own run of the 19:15 UTC slot: every job but MTF (and
