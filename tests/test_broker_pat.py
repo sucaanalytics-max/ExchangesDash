@@ -242,100 +242,205 @@ class OlderRuns(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node not installed")
-class ValuationReweight(unittest.TestCase):
-    NAMES = ["BRK_VAL_METHODS", "BRK_VAL_SCEN", "brkValReweight"]
+class ValuationFit(unittest.TestCase):
+    """The regression and ratio the Valuation tab fits on the published days (brkValFit, AB 10 Dec 2026), and the
+    on-load check that over every day it reproduces the engine's own 'all' fit (brkValFitCheck)."""
+    NAMES = ["computeOLS", "brkValFit", "brkValFitCheck"]
+    DAYS = [{"date": f"2026-0{m}-1{d}", "dma": x, "price": y} for (m, d, x, y) in (
+        (1, 0, 20.0, 200.0), (1, 1, 21.0, 212.0), (1, 2, 22.0, 215.0), (2, 0, 23.0, 231.0), (2, 1, 24.0, 236.0), (2, 2, 25.0, 252.0))]
+    # a day without a 45-day ADR (the series' first 44) and one without a close are left out
+    EXTRA = [{"date": "2026-01-01", "dma": None, "price": 190.0}, {"date": "2026-02-28", "dma": 25.5, "price": None}]
 
-    def test_net_and_upside_with_the_adr_leg_replaced(self):
-        values = {"regression": {"bear": 290, "base": 310, "bull": 330}, "ratio": {"bear": 300, "base": 345, "bull": 390},
-                  "adr": {"bear": 1, "base": 1, "bull": 1}}
-        out = js_eval(self.NAMES, "brkValReweight(DATA.v, DATA.w, DATA.adr, 338)",
-                      {"v": values, "w": {"regression": 0.2, "ratio": 0.3, "adr": 0.5},
-                       "adr": {"bear": 316, "base": 388, "bull": 460}})
-        self.assertAlmostEqual(out["net"]["base"], 0.2 * 310 + 0.3 * 345 + 0.5 * 388)
-        self.assertAlmostEqual(out["upside"]["bull"], (0.2 * 330 + 0.3 * 390 + 0.5 * 460) / 338 - 1)
-        self.assertEqual(out["adr"], {"bear": 316, "base": 388, "bull": 460})
+    def fit(self, frm=None):
+        return js_eval(self.NAMES, f"brkValFit(DATA, {json.dumps(frm)})", self.EXTRA + self.DAYS)
+
+    def test_least_squares_standard_error_and_ratio(self):
+        f = self.fit()
+        xs = [d["dma"] for d in self.DAYS]; ys = [d["price"] for d in self.DAYS]; n = len(xs)
+        mx, my = sum(xs) / n, sum(ys) / n
+        b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+        a = my - b * mx
+        se = (sum((y - (a + b * x)) ** 2 for x, y in zip(xs, ys)) / (n - 2)) ** 0.5
+        r = [y / x for x, y in zip(xs, ys)]; rm = sum(r) / n
+        self.assertEqual(f["n"], 6)
+        self.assertAlmostEqual(f["slope"], b); self.assertAlmostEqual(f["intercept"], a); self.assertAlmostEqual(f["se"], se)
+        self.assertAlmostEqual(f["mean"], rm)
+        self.assertAlmostEqual(f["sd"], (sum((x - rm) ** 2 for x in r) / n) ** 0.5)   # population, as the engine's
+        self.assertEqual((f["first"], f["last"]), ("2026-01-10", "2026-02-12"))
+
+    def test_data_from_a_date(self):
+        f = self.fit("2026-01-12")
+        self.assertEqual((f["n"], f["first"]), (4, "2026-01-12"))
+        self.assertIsNone(self.fit("2026-02-12"))   # fewer than 3 days: no fit
+
+    def test_check_against_the_published_fit(self):
+        f = self.fit()
+        pub = {"slope": {"value": f["slope"]}, "intercept": {"value": f["intercept"]}, "ratio_mean": {"value": f["mean"]},
+               "ratio_sd": {"value": f["sd"]}, "fit_days": {"value": 6}}
+        self.assertEqual(js_eval(self.NAMES, "brkValFitCheck(DATA.f, DATA.pub)", {"f": f, "pub": pub}), [])
+        pub["slope"]["value"] += 0.01
+        del pub["ratio_sd"]
+        self.assertEqual(js_eval(self.NAMES, "brkValFitCheck(DATA.f, DATA.pub)", {"f": f, "pub": pub}), ["slope", "ratio_sd"])
+        self.assertEqual(len(js_eval(self.NAMES, "brkValFitCheck(null, DATA)", pub)), 5)
 
 
 @unittest.skipUnless(NODE, "node not installed")
-class ValuationWeights(unittest.TestCase):
-    """The reader's method weights (brkValScale), then brkValReweight on them."""
-    NAMES = ["BRK_VAL_METHODS", "BRK_VAL_SCEN", "brkValReweight", "brkValScale"]
-    VALUES = {"regression": {"bear": 290, "base": 310, "bull": 330}, "ratio": {"bear": 300, "base": 345, "bull": 390},
-              "adr": {"bear": 316, "base": 388, "bull": 460}}
-
-    def test_weights_that_add_up_are_kept(self):
-        out = js_eval(self.NAMES, "brkValScale({ regression: 0.5, ratio: 0.25, adr: 0.25 })")
-        self.assertAlmostEqual(out["sum"], 1)
-        self.assertEqual(out["scaled"], {"regression": 0.5, "ratio": 0.25, "adr": 0.25})
-
-    def test_weights_are_scaled_to_add_up_to_one(self):
-        out = js_eval(self.NAMES, "brkValScale({ regression: 0.6, ratio: 0.3, adr: 0.3 })")
-        self.assertAlmostEqual(out["sum"], 1.2)
-        self.assertAlmostEqual(out["scaled"]["regression"], 0.5)
-        self.assertAlmostEqual(sum(out["scaled"].values()), 1)
-
-    def test_all_zero_has_no_weighted_value(self):
-        self.assertIsNone(js_eval(self.NAMES, "brkValScale({ regression: 0, ratio: 0, adr: 0 })")["scaled"])
-
-    def test_net_value_at_the_readers_weights(self):
-        out = js_eval(self.NAMES, "brkValReweight(DATA.v, brkValScale(DATA.w).scaled, DATA.v.adr, 338)",
-                      {"v": self.VALUES, "w": {"regression": 0, "ratio": 0.5, "adr": 0.5}})
-        self.assertAlmostEqual(out["net"]["base"], 0.5 * 345 + 0.5 * 388)
-        self.assertAlmostEqual(out["upside"]["bear"], (0.5 * 300 + 0.5 * 316) / 338 - 1)
-
-
-@unittest.skipUnless(NODE, "node not installed")
-class ValuationAdrInput(unittest.TestCase):
-    """The ADR the regression and ratio methods use (brkValAtAdr, AB 14 Nov 2026), on Groww's published 'all' fit of
-    run 90c0d655 (as of 12 Nov 2026): at the published current ADR it gives the engine's own figures."""
-    NAMES = ["brkValAtAdr", "BRK_VAL_METHODS", "BRK_VAL_SCEN", "brkValReweight"]
-    FIT = {"slope": 4.229642796825565, "intercept": 104.32483843062298, "band": 0.1,
+class ValuationSdLevels(unittest.TestCase):
+    """Bear / Base / Bull at the SD levels (the wealth dashboard's Target price settings; AB, 10 Dec 2026): Base k SD
+    from the mean, Bear / Bull j SD either side. On Groww's published 'all' fit of run 90c0d655 (as of 12 Nov 2026)."""
+    NAMES = ["brkValRegression", "brkValRatio", "fmtNum", "brkValSdTrio"]
+    FIT = {"slope": 4.229642796825565, "intercept": 104.32483843062298, "se": 12.5,
            "mean": 9.491947493027286, "sd": 0.8657462447032565}
     ADR0 = 22.931837906451413
-    PUBLISHED = {"regression": {"bear": 191.61897314771727, "base": 201.31832144961663, "bull": 211.017669751516},
-                 "ratio": {"bear": 197.81464877499548, "base": 217.6678013266496, "bull": 237.5209538783037}}
+    # the engine's published lines at ADR0: its ratio is (mean ∓ 1 SD) × ADR, its regression base slope × ADR + intercept
+    PUB_RATIO = [197.81464877499548, 217.6678013266496, 237.5209538783037]
+    PUB_REG_BASE = 201.31832144961663
 
-    def test_published_adr_gives_the_published_figures(self):
-        out = js_eval(self.NAMES, "brkValAtAdr(DATA.fit, DATA.adr)", {"fit": self.FIT, "adr": self.ADR0})
-        for m, want in self.PUBLISHED.items():
-            for s, x in want.items():
-                self.assertAlmostEqual(out[m][s], x, places=9, msg=(m, s))
+    def test_default_is_mean_plus_minus_one_sd(self):
+        reg = js_eval(self.NAMES, "brkValRegression(DATA.f, DATA.a)", {"f": self.FIT, "a": self.ADR0})
+        rat = js_eval(self.NAMES, "brkValRatio(DATA.f, DATA.a)", {"f": self.FIT, "a": self.ADR0})
+        self.assertAlmostEqual(reg[1], self.PUB_REG_BASE, places=9)
+        self.assertAlmostEqual(reg[0], self.PUB_REG_BASE - 12.5); self.assertAlmostEqual(reg[2], self.PUB_REG_BASE + 12.5)
+        for got, want in zip(rat, self.PUB_RATIO):
+            self.assertAlmostEqual(got, want, places=9)   # the engine's ratio lines, unchanged at the default
 
-    def test_another_adr(self):
-        out = js_eval(self.NAMES, "brkValAtAdr(DATA.fit, 26)", {"fit": self.FIT})
-        f = self.FIT
-        self.assertAlmostEqual(out["regression"]["base"], f["slope"] * 26 + f["intercept"])
-        self.assertAlmostEqual(out["regression"]["bear"], f["slope"] * 26 * 0.9 + f["intercept"])
-        self.assertAlmostEqual(out["ratio"]["bull"], (f["mean"] + f["sd"]) * 26)
+    def test_base_and_band(self):
+        f, a = self.FIT, 26
+        reg = js_eval(self.NAMES, "brkValRegression(DATA.f, 26, 0.5, 2)", {"f": f})
+        base = f["intercept"] + f["slope"] * a + 0.5 * f["se"]
+        self.assertEqual([round(x, 9) for x in reg], [round(x, 9) for x in (base - 2 * f["se"], base, base + 2 * f["se"])])
+        rat = js_eval(self.NAMES, "brkValRatio(DATA.f, 26, -1.5, 0.5)", {"f": f})
+        m = f["mean"] - 1.5 * f["sd"]
+        for got, want in zip(rat, ((m - 0.5 * f["sd"]) * a, m * a, (m + 0.5 * f["sd"]) * a)):
+            self.assertAlmostEqual(got, want)
 
-    def test_net_value_at_the_readers_adr(self):
-        # regression and ratio at ADR 26, the ADR leg as published, the published weights 20 / 30 / 50 %
-        out = js_eval(self.NAMES, """(() => { const at = { ...DATA.v, ...brkValAtAdr(DATA.fit, 26) };
-          return brkValReweight(at, { regression: 0.2, ratio: 0.3, adr: 0.5 }, at.adr, 224.95); })()""",
-                      {"fit": self.FIT, "v": {**self.PUBLISHED, "adr": {"bear": 300, "base": 350, "bull": 400}}})
-        f = self.FIT
-        want = 0.2 * (f["slope"] * 26 + f["intercept"]) + 0.3 * f["mean"] * 26 + 0.5 * 350
-        self.assertAlmostEqual(out["net"]["base"], want)
-        self.assertAlmostEqual(out["upside"]["base"], want / 224.95 - 1)
+    def test_no_value_without_a_fit_or_an_adr(self):
+        self.assertIsNone(js_eval(self.NAMES, "brkValRegression(null, 22)"))
+        self.assertIsNone(js_eval(self.NAMES, "brkValRatio(DATA, null)", self.FIT))
 
-    def test_on_load_check_passes_on_the_published_run(self):
-        # the formula reproduces the published regression and ratio lines at the published ADR: the input is offered
-        S = {m: {s: {"value": x} for s, x in v.items()} for m, v in self.PUBLISHED.items()}
-        names = ["brkValAdrCheck"] + self.NAMES
-        self.assertEqual(js_eval(names, "brkValAdrCheck(DATA.fit, DATA.adr, DATA.S)", {"fit": self.FIT, "adr": self.ADR0, "S": S}), [])
+    def test_labels(self):
+        t = lambda k, j: js_eval(self.NAMES, f"brkValSdTrio({k}, {j})")
+        self.assertEqual(t(0, 1), "−1 / Mean / +1 SD")
+        self.assertEqual(t(0.5, 1), "−0.5 / +0.5 / +1.5 SD")
+        self.assertEqual(t(1, 1), "Mean / +1 / +2 SD")
 
-    def test_on_load_check_catches_an_engine_formula_change(self):
-        # e.g. the engine applying the band to the whole regression price: bear / bull differ, so no input
-        S = {m: {s: {"value": x} for s, x in v.items()} for m, v in self.PUBLISHED.items()}
-        f, a = self.FIT, self.ADR0
-        S["regression"]["bear"]["value"] = (f["slope"] * a + f["intercept"]) * 0.9
-        S["regression"]["bull"]["value"] = (f["slope"] * a + f["intercept"]) * 1.1
-        names = ["brkValAdrCheck"] + self.NAMES
-        self.assertEqual(js_eval(names, "brkValAdrCheck(DATA.fit, DATA.adr, DATA.S)", {"fit": f, "adr": a, "S": S}),
-                         ["regression bear", "regression bull"])
-        # a missing published line counts as a mismatch too
-        del S["ratio"]["base"]
-        self.assertIn("ratio base", js_eval(names, "brkValAdrCheck(DATA.fit, DATA.adr, DATA.S)", {"fit": f, "adr": a, "S": S}))
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationFitMismatch(unittest.TestCase):
+    """JB's review of #175 (10 Dec 2026): when the page's fit does not reproduce the engine's, Regression and Ratio
+    are the engine's own published lines (fit and ∓ band), and the SD levels and data-from date are off."""
+    NAMES = ["computeOLS", "brkValFit", "brkValFitCheck", "brkValEngineFit", "brkValRegression", "brkValRatio",
+             "BRK_VAL_METHODS", "BRK_VAL_SCEN", "BRK_VAL_EDITABLE", "BRK_VAL_FIT_KEYS", "BRK_VAL_SD_BASE", "BRK_VAL_SD_BAND",
+             "valuationNum", "valuationIsoDate", "valuationSameInput", "brkValInputOk", "brkValDefaults", "brkValInputsFor",
+             "VALUATION_METHODS", "valuationTriangulate", "brkValModel", "brkValLatestDma", "brkValQuarter", "brkValContext"]
+    DAYS = [{"date": f"2026-0{m}-1{d}", "dma": x, "price": y} for (m, d, x, y) in (
+        (1, 0, 20.0, 200.0), (1, 1, 21.0, 212.0), (1, 2, 22.0, 215.0), (2, 0, 23.0, 231.0), (2, 1, 24.0, 236.0), (2, 2, 25.0, 252.0))]
+    # the published 'all' fit: Groww's of run 90c0d655, which these six days do not reproduce
+    PUB = {"slope": 4.229642796825565, "intercept": 104.32483843062298, "ratio_mean": 9.491947493027286,
+           "ratio_sd": 0.8657462447032565, "fit_days": 221, "r2": 0.3}
+    ADR = 22.931837906451413
+
+    def ctx(self, saved=None, pub=None):
+        pub = self.PUB if pub is None else pub
+        X = {"days": self.DAYS, "inputs": {"all": {k: {"value": v} for k, v in pub.items()}},
+             "common": {"band": {"value": 0.1}, "adr_now": {"value": self.ADR}, "close": {"value": 237.5, "rule": ""}},
+             "weight": {"regression": {"value": 0.2}, "ratio": {"value": 0.3}, "adr": {"value": 0.5}},
+             "sum": {"all": {"adr": {s: {"value": x, "rule": ""} for s, x in (("bear", 250), ("base", 280), ("bull", 310))}}}}
+        return js_eval(self.NAMES, "(() => { const c = brkValContext(DATA.X, '2026-12-09', { GROWW: DATA.o }, 'GROWW', null);"
+                       " return { locked: c.fitLocked, off: c.fitOff, eng: !!(c.fit && c.fit.engine), v: c.v, edited: c.edited, est: c.m.est.vals }; })()",
+                       {"X": X, "o": saved or {}})
+
+    def test_the_engines_lines_on_a_mismatch(self):
+        c = self.ctx()
+        self.assertTrue(c["locked"]); self.assertTrue(c["eng"])
+        self.assertEqual(sorted(c["off"]), ["fit_days", "intercept", "ratio_mean", "ratio_sd", "slope"])
+        b, a = self.PUB["slope"] * self.ADR, self.PUB["intercept"]
+        for got, want in zip(c["est"]["reg"], (a + b * 0.9, a + b, a + b * 1.1)):          # slope term ∓ 10 %
+            self.assertAlmostEqual(got, want, places=9)
+        for got, want in zip(c["est"]["ratio"], (197.81464877499548, 217.6678013266496, 237.5209538783037)):   # published
+            self.assertAlmostEqual(got, want, places=9)
+
+    def test_sd_levels_and_data_from_are_off(self):
+        c = self.ctx({"regBase": 1, "ratBand": 2, "from": "2026-01-11", "w0": 40})
+        self.assertEqual((c["v"]["regBase"], c["v"]["ratBand"], c["v"]["from"]), (0, 1, None))
+        self.assertEqual(c["edited"], ["w0"])   # the weights still apply
+        b, a = self.PUB["slope"] * self.ADR, self.PUB["intercept"]
+        self.assertAlmostEqual(c["est"]["reg"][1], a + b, places=9)
+
+    def test_no_regression_or_ratio_without_the_published_fit(self):
+        c = self.ctx(pub={"fit_days": 6})
+        self.assertTrue(c["locked"]); self.assertFalse(c["eng"])
+        self.assertIsNone(c["est"]["reg"]); self.assertIsNone(c["est"]["ratio"])
+
+    def test_runs_that_publish_the_standard_error(self):
+        # engine runs from 10 Dec 2026 (AB): Bear / Bull = Base ∓ the published SE, no band; on a mismatch the
+        # engine's lines are Base ∓ that SE
+        c = self.ctx(pub={**self.PUB, "se": 12.5})
+        self.assertTrue(c["locked"]); self.assertTrue(c["eng"])
+        base = self.PUB["intercept"] + self.PUB["slope"] * self.ADR
+        for got, want in zip(c["est"]["reg"], (base - 12.5, base, base + 12.5)):
+            self.assertAlmostEqual(got, want, places=9)
+        f = js_eval(self.NAMES, "brkValFit(DATA, null)", self.DAYS)
+        pub = {"slope": f["slope"], "intercept": f["intercept"], "ratio_mean": f["mean"], "ratio_sd": f["sd"], "fit_days": 6}
+        self.assertFalse(self.ctx(pub={**pub, "se": f["se"]})["locked"])                 # the SE matches too
+        self.assertEqual(self.ctx(pub={**pub, "se": f["se"] + 1})["off"], ["se"])        # a different SE is a mismatch
+
+    def test_the_pages_fit_when_it_matches(self):
+        f = js_eval(self.NAMES, "brkValFit(DATA, null)", self.DAYS)
+        c = self.ctx({"regBase": 1}, {"slope": f["slope"], "intercept": f["intercept"], "ratio_mean": f["mean"], "ratio_sd": f["sd"], "fit_days": 6})
+        self.assertFalse(c["locked"]); self.assertFalse(c["eng"])
+        self.assertEqual(c["v"]["regBase"], 1)
+        self.assertAlmostEqual(c["est"]["reg"][1], f["intercept"] + f["slope"] * self.ADR + f["se"], places=9)
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationInputs(unittest.TestCase):
+    """The drawer's inputs: defaults from the run, this browser's edits over them (brkValInputsFor), and the two
+    triangulations (brkValModel, the exchanges' valuationTriangulate)."""
+    NAMES = ["BRK_VAL_METHODS", "BRK_VAL_EDITABLE", "BRK_VAL_SD_BASE", "BRK_VAL_SD_BAND", "valuationNum", "valuationIsoDate",
+             "valuationSameInput", "brkValInputOk", "brkValDefaults", "brkValInputsFor", "brkValSetOverride",
+             "VALUATION_METHODS", "valuationTriangulate", "brkValRegression", "brkValRatio", "brkValModel"]
+    X = {"weight": {"regression": {"value": 0.2}, "ratio": {"value": 0.3}, "adr": {"value": 0.5}},
+         "common": {"adr_now": {"value": 22.7}}, "inputs": {}}
+    BOUNDS = {"first": "2026-01-14", "last": "2026-12-09"}
+
+    def inputs(self, saved):
+        return js_eval(self.NAMES, "brkValInputsFor(brkValDefaults(DATA.X), DATA.o, 'GROWW', DATA.b)",
+                       {"X": self.X, "o": {"GROWW": saved}, "b": self.BOUNDS})
+
+    def test_defaults_from_the_run(self):
+        d = js_eval(self.NAMES, "brkValDefaults(DATA)", self.X)
+        self.assertEqual(d, {"adr": 22.7, "w0": 20, "w1": 30, "w2": 50, "regBase": 0, "regBand": 1, "ratBase": 0, "ratBand": 1, "from": None})
+        self.assertIsNone(js_eval(self.NAMES, "brkValDefaults(DATA)", {**self.X, "weight": {}}))
+
+    def test_saved_edits_over_the_defaults(self):
+        out = self.inputs({"w0": 40, "ratBase": 0.5, "regBand": 2, "from": "2026-06-09", "adr": None})
+        self.assertEqual(sorted(out["edited"]), ["adr", "from", "ratBase", "regBand", "w0"])
+        self.assertEqual((out["v"]["w0"], out["v"]["ratBase"], out["v"]["adr"]), (40, 0.5, None))
+
+    def test_unusable_saved_values_are_ignored(self):
+        out = self.inputs({"w0": -5, "ratBase": 0.7, "regBand": 0, "from": "2025-12-01", "adr": 0, "w1": 30})
+        self.assertEqual(out["edited"], [])   # out of range, not an SD level, before the data, same as the default
+
+    def test_an_edit_back_to_the_default_is_removed(self):
+        out = js_eval(self.NAMES, """(() => { const d = brkValDefaults(DATA);
+          let o = brkValSetOverride({}, d, 'GROWW', 'w0', 35); const a = JSON.parse(JSON.stringify(o));
+          o = brkValSetOverride(o, d, 'GROWW', 'w0', 20); return [a, o]; })()""", self.X)
+        self.assertEqual(out, [{"GROWW": {"w0": 35}}, {}])
+
+    def test_two_tables_and_the_weighted_average(self):
+        fit = {"slope": 7, "intercept": 50, "se": 10, "mean": 9.5, "sd": 0.8}
+        ctx = {"fit": fit, "adr45": 22.0, "adrLeg": [250, 280, 310]}
+        v = {"adr": 23.0, "w0": 20, "w1": 30, "w2": 50, "regBase": 0, "regBand": 1, "ratBase": 0, "ratBand": 1}
+        m = js_eval(self.NAMES, "brkValModel(DATA.c, DATA.v)", {"c": ctx, "v": v})
+        self.assertFalse(m["estIsDma"])
+        self.assertEqual((m["dma"]["adr"], m["est"]["adr"]), (22.0, 23.0))
+        base = 0.2 * (50 + 7 * 23) + 0.3 * 9.5 * 23 + 0.5 * 280
+        self.assertAlmostEqual(m["est"]["avg"][1], base)
+        m2 = js_eval(self.NAMES, "brkValModel(DATA.c, { ...DATA.v, adr: null, w0: 40 })", {"c": ctx, "v": v})
+        self.assertTrue(m2["estIsDma"])
+        self.assertEqual(m2["est"]["adr"], 22.0)
+        self.assertAlmostEqual(m2["dma"]["avg"][1], (0.4 * (50 + 7 * 22) + 0.3 * 9.5 * 22 + 0.5 * 280) / 1.2)   # Σ w × v ÷ Σ w
 
     def test_the_quarter_comes_from_the_as_of_date(self):
         q = lambda d: js_eval(["brkValQuarter"], f"brkValQuarter({d!r})")
@@ -346,15 +451,11 @@ class ValuationAdrInput(unittest.TestCase):
         self.assertEqual(q("2027-01-05"), "Q4 FY27")
         self.assertEqual(q(""), "")
 
-    def test_the_45dma_basis_is_the_latest_published_45dma(self):
-        # the series' last day can lack a 45-DMA (no price yet): the basis is the latest day that has one
+    def test_the_45dma_is_the_latest_published_45dma(self):
+        # the series' last day can lack a 45-DMA (no price yet): the 45 DMA table takes the latest day that has one
         days = [{"date": "2026-11-11", "dma": 21.4}, {"date": "2026-11-12", "dma": 21.52}, {"date": "2026-11-13", "dma": None}]
         self.assertEqual(js_eval(["brkValLatestDma"], "brkValLatestDma(DATA)", days), {"date": "2026-11-12", "dma": 21.52})
         self.assertIsNone(js_eval(["brkValLatestDma"], "brkValLatestDma([])"))
-        # regression and ratio at the 45-DMA, from the same fit
-        out = js_eval(self.NAMES, "brkValAtAdr(DATA.fit, 21.52)", {"fit": self.FIT})
-        self.assertAlmostEqual(out["regression"]["base"], self.FIT["slope"] * 21.52 + self.FIT["intercept"])
-        self.assertAlmostEqual(out["ratio"]["bear"], (self.FIT["mean"] - self.FIT["sd"]) * 21.52)
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -376,55 +477,52 @@ class ValuationPeWindows(unittest.TestCase):
         self.assertEqual(js_eval(self.NAMES, "brkValPeWindows('all', DATA)", {}), [])
 
 
+
 class Markup(unittest.TestCase):
     def test_shared_state_lives_in_the_shell(self):
         src = {n: (ROOT / "dashboard" / "js" / n).read_text() for n in ("30-brokers.js", "33-brokers-pat.js", "34-brokers-valuation.js")}
         self.assertIn("const BRK_PAT_LIVE = {};", src["30-brokers.js"])
         self.assertIn("BRK_PAT_LIVE[broker] =", src["33-brokers-pat.js"])
-        self.assertIn("BRK_PAT_LIVE[BRK_BROKER.id]", src["34-brokers-valuation.js"])
+        self.assertIn("BRK_PAT_LIVE[broker]", src["34-brokers-valuation.js"])
 
-    def test_valuation_weights_are_inputs(self):
+    def test_valuation_is_laid_out_as_the_exchanges(self):
+        # AB, 10 Dec 2026: bar with an Edit button, the strip, two tables, the workings folded, the P/E charts last
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        self.assertIn('data-vw="${m}"', src)          # one input per method
-        self.assertIn("data-val-reset", src)           # back to the published weights
-        self.assertIn("const BRK_VAL_W = {};", src)    # memory only, per broker and run
+        order = ["data-val-alerts", "data-val-bar", "data-val-strip", "data-val-tables", "data-val-how", "pePanels.length"]
+        at = [src.index(f"{k}") for k in order[:-1]] + [src.index("${pePanels.length ?")]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("rx-val-bar", src)
+        self.assertIn("rx-vi-strip", src)
+        self.assertIn("Triangulated · 45 DMA", src)
+        self.assertIn("Triangulated · ADR estimate", src)
+        self.assertIn('details class="rx-panel rx-val-how"', src)
+        self.assertNotIn("brkValWin", src)   # no Timeline above the tables: the drawer's data-from date instead
 
-    def test_valuation_adr_is_an_input(self):
+    def test_valuation_inputs_are_in_a_drawer_saved_in_this_browser(self):
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        self.assertIn("data-vadr", src)                 # the ADR for regression and ratio
-        self.assertIn("data-val-adr-default", src)      # back to the published current quarter's ADR
-        self.assertIn('data-vm="${m}|${s}"', src)       # the regression and ratio cells it recalculates
-        self.assertIn("const BRK_VAL_ADR = {};", src)   # memory only, per broker and run
+        self.assertIn("openRxDrawer(", src)
+        self.assertIn("const BRK_VAL_STORAGE_KEY = 'brk_valuation_inputs_v1';", src)
+        self.assertIn("localStorage.setItem(BRK_VAL_STORAGE_KEY", src)
+        for k in ("adr", "w0", "w1", "w2", "regBase", "regBand", "ratBase", "ratBand", "from"):
+            self.assertIn(f"'{k}'", src.split("const BRK_VAL_EDITABLE = ")[1].split("\n")[0])
+        self.assertIn("data-vd-reset", src)
 
-    def test_valuation_adr_basis_toggle_sits_above_the_valuation(self):
+    def test_each_pe_chart_has_its_own_timeline(self):
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        self.assertIn('data-rx-seg="brkValAdrBasis"', src)          # 45-DMA | quarter average
-        self.assertIn("rxOnSeg(root, 'brkValAdrBasis'", src)       # a pick fills the input with that basis
-        self.assertIn("${adrPanel}${triangulation}", src)          # its own panel, right above the valuation
+        self.assertIn('data-val-cw="${n}"', src)                    # one Timeline per chart
+        self.assertIn("drawPe(sel.dataset.valCw, sel.value)", src)   # a pick redraws only its chart
 
-    def test_valuation_adr_review_points(self):
-        # PR #93 review, 16 Nov 2026
-        src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        doc = (ROOT / "docs" / "BROKERS_INTEGRATION.md").read_text()
-        self.assertIn("brkValAtAdr", doc)                                  # 1: listed as an exception
-        self.assertIn("brkValAdrCheck(fit, adr0, S)", src)                 # 2: checked on load ...
-        self.assertIn("const ast = wst && !adrOff.length", src)            #    ... and no input when it fails
-        self.assertIn("!sameAdr(ast.adr, adr0)", src)                      # 3: compared at the 2 decimals shown
-        self.assertIn("root.addEventListener('change'", src)               # 4: the value in use back on blur
-        self.assertIn("const wUse = edited ? scaled : W;", src)            # 5: an ADR-only edit keeps the weights
-        self.assertIn('data-vk="adr-v"', src)                              # 6: the ADR tile shows the ADR in use
-        self.assertNotIn("× the current ADR.", src)                        #    and the foot says which
-        self.assertIn("brkValQuarter(val.run.as_of_date)", src)            # 7: the quarter from the as-of date
+    def test_regression_is_laid_out_as_the_exchanges(self):
+        src = (ROOT / "dashboard" / "js" / "31-brokers-price.js").read_text()
+        order = ["brkPriceHeroHTML(d, rows", "shareChecksHTML(d)", "${bar}", "Share price: actual vs model", "Actual ÷ model (A/B)",
+                 "title: `Price ÷ ADR-DMA${dma}`", "ADR-DMA${dma} → price", "Price and ADR-DMA${dma}, indexed", "${horizonPanel}\n  </div></div>`;"]
+        page = src[src.index("<div class=\"rx\">${notes}"):]   # the tab's markup, once a period is fitted
+        at = [page.index(k) for k in order]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("rxSeg('brkLag'", src)        # extra lag
+        self.assertIn("data-brk-from", src)         # or fit from a date
+        self.assertNotIn("rxKpi(", src)             # no KPI tiles
 
-    def test_each_valuation_chart_has_its_own_timeline(self):
-        src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        self.assertIn('data-val-cw="${name}"', src)       # one Timeline per chart
-        self.assertIn("st.win = k; st.chart = {};", src)  # the Timeline above sets them all
-        self.assertIn("drawChart(sel.dataset.valCw, sel.value)", src)   # a pick redraws only its chart
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -455,3 +553,7 @@ class BrokerValuationPriceToBook(unittest.TestCase):
         self.assertEqual(js_eval(self.NAMES, "brkValPbWin('1y', { '1y': {}, '3y': {} })"), "1y")
         self.assertEqual(js_eval(self.NAMES, "brkValPbWin('3m', { '6m': {}, '1y': {} })"), "1y")
         self.assertIsNone(js_eval(self.NAMES, "brkValPbWin('3y', {})"))
+
+
+if __name__ == "__main__":
+    unittest.main()
