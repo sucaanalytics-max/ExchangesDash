@@ -281,5 +281,81 @@ class ExpirySplit(unittest.TestCase):
         self.assertEqual(js_eval(EXP_JS, "cpWeekStart('2026-11-08')"), "2026-11-02")   # Sunday → its Monday
 
 
+CPS_JS = CP_JS + ["CONTRACTS_PER_CRORE", "contractsNum", "contractsDailyRows", "cpsDays", "cpsTotals", "cpsCsv"]
+
+
+def nse_full(date, io_c, so_c, if_c, sf_c, io_p, so_p, vix=None):
+    return {"date": date, **labels(date), "io_contracts": io_c, "so_contracts": so_c, "if_contracts": if_c,
+            "sf_contracts": sf_c, "io_premium": io_p, "so_premium": so_p, "vix": vix}
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ByExchangeSheet(unittest.TestCase):
+    """The 9 Dec contracts-and-premium sheet: NSE, BSE and NSE + BSE per session, with India VIX."""
+
+    NSE = [nse_full("2026-12-01", 40e6, 6e6, 50e3, 900e3, 40000.0, 8000.0, vix=12.0),
+           nse_full("2026-12-02", 60e6, 6e6, 50e3, 950e3, 50000.0, 9000.0, vix=None),
+           nse_full("2026-12-03", 50e6, 5e6, 40e3, 860e3, 45000.0, 8500.0, vix=14.0)]
+    BSE = [bse_row("2026-12-01", 100e6, 40000.0), bse_row("2026-12-03", 140e6, 46000.0),
+           bse_row("2026-12-04", 90e6, 30000.0)]
+
+    def days(self, which):
+        return js_eval(CPS_JS, f"cpsDays(DATA.n, DATA.b, '{which}')", {"n": self.NSE, "b": self.BSE})
+
+    def test_nse_splits_options_futures_and_total(self):
+        d = self.days("nse")
+        self.assertEqual([r["date"] for r in d], ["2026-12-01", "2026-12-02", "2026-12-03"])
+        self.assertEqual((d[0]["opt"], d[0]["fut"], d[0]["total"], d[0]["premium"]), (46e6, 950e3, 46.95e6, 48000.0))
+        self.assertEqual([r["vix"] for r in d], [12.0, None, 14.0])
+
+    def test_bse_futures_and_options_are_null_never_zero(self):
+        d = self.days("bse")
+        self.assertEqual([(r["opt"], r["fut"], r["total"]) for r in d],
+                         [(None, None, 100e6), (None, None, 140e6), (None, None, 90e6)])
+        # BSE's VIX is NSE's close that day; 4 Dec has no NSE row
+        self.assertEqual([r["vix"] for r in d], [12.0, 14.0, None])
+
+    def test_combined_keeps_the_dates_both_have(self):
+        d = self.days("both")
+        self.assertEqual([r["date"] for r in d], ["2026-12-01", "2026-12-03"])
+        first = d[0]
+        self.assertEqual(first["total"], 46.95e6 + 100e6)
+        self.assertEqual(first["fut"], 950e3)                       # NSE's futures only
+        self.assertEqual(first["ratioC"], 46e6 + 100e6)             # the tab's ratio basis
+        self.assertEqual(first["premium"], 48000.0 + 40000.0)
+
+    def test_period_figures_are_per_session_with_vix_over_the_days_that_have_it(self):
+        got = js_eval(CPS_JS, "cpsTotals(cpsDays(DATA.n, DATA.b, 'nse'))", {"n": self.NSE, "b": self.BSE})
+        self.assertEqual(got["days"], 3)
+        self.assertAlmostEqual(got["total"], (46.95e6 + 67.0e6 + 55.9e6) / 3)
+        self.assertAlmostEqual(got["premium"], (48000 + 59000 + 53500) / 3)
+        self.assertAlmostEqual(got["ratio"], (46e6 + 66e6 + 55e6) / (48000 + 59000 + 53500))
+        self.assertEqual((got["vix"], got["vixDays"]), (13.0, 2))
+        bse = js_eval(CPS_JS, "cpsTotals(cpsDays(DATA.n, DATA.b, 'bse'))", {"n": self.NSE, "b": self.BSE})
+        self.assertIsNone(bse["opt"])
+        self.assertIsNone(bse["fut"])
+
+    def test_periods_reuse_the_tab_grouping(self):
+        got = js_eval(CPS_JS, "contractsPremiumPeriods(cpsDays(DATA.n, DATA.b, 'both'), undefined, cpsTotals)",
+                      {"n": self.NSE, "b": self.BSE})
+        month = next(g for g in got if g["kind"] == "month")["rows"][0]
+        self.assertEqual((month["label"], month["days"]), ("FY 2027 December", 2))
+        self.assertIn("vix", month)
+
+    def test_csv_has_every_date_and_blank_cells_for_missing_figures(self):
+        csv = js_eval(CPS_JS, "cpsCsv(DATA.n, DATA.b)", {"n": self.NSE, "b": self.BSE})
+        lines = csv.strip().split("\n")
+        self.assertEqual(lines[0].split(","), [
+            "date", "nse_option_contracts", "nse_futures_contracts", "nse_total_contracts", "nse_option_premium_cr",
+            "bse_fo_contracts", "bse_option_premium_cr", "nse_bse_total_contracts", "nse_bse_option_premium_cr",
+            "nse_bse_contracts_per_cr_premium", "india_vix"])
+        rows = {l.split(",")[0]: l.split(",") for l in lines[1:]}
+        self.assertEqual(list(rows), ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"])
+        self.assertEqual(rows["2026-12-01"][1:4], ["46000000", "950000", "46950000"])
+        self.assertEqual(rows["2026-12-02"][5:10], ["", "", "", "", ""])     # no BSE that day: no combined
+        self.assertEqual(rows["2026-12-04"][1:5], ["", "", "", ""])          # no NSE that day
+        self.assertEqual(rows["2026-12-01"][9], str(round(146e6 / 88000, 1)))
+        self.assertEqual(rows["2026-12-02"][10], "")
+
 if __name__ == "__main__":
     unittest.main()

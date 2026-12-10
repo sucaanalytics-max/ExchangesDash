@@ -105,7 +105,12 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   since Apr 2025; a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and
   computes nothing else. A broker with both draws the P/B panel under its other charts. The summary view also returns each
   panel's last data day (`through`); the run bar shows MTF's, and a panel whose data ends before the
-  run's as-of date is flagged (the engine has published runs whose MTF stopped days early). Use the Indian FY (Apr–Mar),
+  run's as-of date is flagged (the engine has published runs whose MTF stopped days early). The Regression tab
+  (`31-brokers-price.js`) fits price on the published ADR in the browser with the exchanges' own `computeShareModel`
+  (`js/13-regression.js`; no ADR is re-computed), per period (3M–5Y), and from 10 Dec 2026 shows that fit's A/B as the
+  exchanges' Regression tab does: close ÷ the period's regression price, mean and ±1σ / ±2σ over the in-fit days (a DMA
+  that includes projected ADR is drawn, not counted), today's A/B and z (`brkAbSummary`), as a KPI, a chart and four
+  columns of "Relationship by period"; hidden, with the reason, where the period has no fair value. Use the Indian FY (Apr–Mar),
   ₹ Cr, and `quarterSortKey` to sort quarters.
 - **Checks before opening the PR:**
   - `python3 -m unittest discover -s tests`

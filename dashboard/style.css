@@ -3848,6 +3848,12 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 /* India VIX: 10-year mean ± σ (js/25-vix-history.js), below #vixPanel */
 #vixHistoryPanel { margin-top: var(--space-4); }
 #vixHistoryPanel:empty { display: none; }
+/* Low VIX and rising ADR, and the commodity VIX panel (js/25-vix-history.js), below #vixHistoryPanel */
+#vixLowRisingPanel, #commodityVixPanel { margin-top: var(--space-4); }
+#vixLowRisingPanel:empty, #commodityVixPanel:empty { display: none; }
+#commodityVixPanel .rx-legend { margin-bottom: 8px; }
+#commodityVixPanel .rx-chip, #vixLowRisingPanel .rx-chip { text-transform: none; }
+#commodityVixPanel .cvix-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 #vixHistoryPanel .rx-legend { margin-bottom: 8px; }
 /* σ and z stay lower case: the chip's capitals would turn σ into Σ */
 #vixHistoryPanel .rx-chip { text-transform: none; }
@@ -3897,6 +3903,13 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 }
 #weeklyAdrPanel { margin-top: var(--space-4); }
 #weeklyAdrPanel:empty { display: none; }
+/* Early vs late in the month (js/29-month-phase.js), below #weeklyAdrPanel */
+#monthPhasePanel { margin-top: var(--space-4); }
+#monthPhasePanel:empty { display: none; }
+#monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
+#monthPhasePanel .mp-detail-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+#monthPhasePanel tr.mp-out td { color: var(--rx-muted); }
+#monthPhasePanel .rx-chip { text-transform: none; }
 .rx-table.wadr td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; }
 .rx-table.wadr td.wadr-wk { min-width: 230px; }
 .rx-table.wadr tr.wadr-ref .wadr-sel { font-weight: 600; }

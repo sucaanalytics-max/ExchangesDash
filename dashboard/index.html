@@ -137,10 +137,16 @@
       <div class="sub-content" id="subtab-rev-cash"></div>
       <!-- Week-on-week average daily revenue with holiday-week normalisation: NSE, BSE, MCX and Total in every view (buildWeeklyAdrPanel in js/22-weekly-adr.js) -->
       <div id="weeklyAdrPanel" class="rx"></div>
+      <!-- Early vs late in the month: sessions 1–10 against 11–25, BSE, MCX and NSE in every view (buildMonthPhasePanel in js/29-month-phase.js) -->
+      <div id="monthPhasePanel" class="rx"></div>
       <!-- India VIX sensitivity and week-on-week VIX: NSE, BSE, MCX and Total in every view (buildVixPanel in js/21-vix.js) -->
       <div id="vixPanel" class="rx"></div>
       <!-- India VIX: 10-year daily closes with mean and ±1σ / ±2σ bands, in every view (buildVixHistoryPanel in js/25-vix-history.js) -->
       <div id="vixHistoryPanel" class="rx"></div>
+      <!-- Low India VIX and rising ADR (the 26 Nov test), BSE, MCX and NSE in every view (vixLowRisingPanelHTML in js/25-vix-history.js) -->
+      <div id="vixLowRisingPanel" class="rx"></div>
+      <!-- Commodity VIX: CBOE OVX and GVZ with 10-year mean ± σ, MCX's elasticity to each; MCX and All views (buildCommodityVixPanel in js/25-vix-history.js) -->
+      <div id="commodityVixPanel" class="rx"></div>
       <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
       <div id="adrDriversPanel" class="rx"></div>
       <!-- Fee basis in use, method, and what "modelled" means -->
@@ -287,6 +293,7 @@
 <script src="./js/26-logic-tree.js"></script>
 <script src="./js/27-basis.js"></script>
 <script src="./js/28-adr-drivers.js"></script>
+<script src="./js/29-month-phase.js"></script>
 <script src="./js/30-brokers.js"></script>
 <script src="./js/31-brokers-price.js"></script>
 <script src="./js/32-brokers-fo-drivers.js"></script>

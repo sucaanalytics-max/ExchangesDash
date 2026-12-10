@@ -177,9 +177,10 @@ class PredictorMirrorsPipeline(unittest.TestCase):
 VALUATION_JS = ["valuationNum", "valuationIsoDate", "VALUATION_EXCHANGES", "VALUATION_METHODS", "VALUATION_EDITABLE", "VALUATION_STORAGE_KEY",
                 "valuationDefaultsFrom", "valuationSameInput", "valuationInputOk", "readValuationOverrides",
                 "valuationInputsFor", "setValuationOverride", "valuationAdrPath", "valuationAdrModel",
-                "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel"]
+                "valuationRegBand", "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel",
+                "VALUATION_REG_BANDS"]
 SHARE_FIT_JS = ["computeRollingMA", "SHARE_GATE", "shareOlsStats", "shareHoldout", "shareGateReasons", "shareFitFrom",
-                "shareLiveMa", "computeShareModel", "shareRatioStats", "shareResidualSE"]
+                "shareLiveMa", "computeShareModel", "shareRatioStats", "shareResidualSE", "shareAbSeries", "shareAbStats"]
 
 
 def js_eval_async(names, body, data=None):
@@ -306,7 +307,11 @@ class ValuationGoldenNumbers(unittest.TestCase):
             self.close(t["avg"], a["now"], 1e-9)
 
     def test_regression_bear_bull_are_the_standard_error(self):
-        m = self.model("bse")["m"]
+        """The file puts BSE on the % band, but these 16 Nov fits carry no A/B stats, so the row falls back to the
+        ₹ standard error (rather than going blank) and the 16 Nov figures still hold."""
+        r = self.model("bse")
+        self.assertEqual(r["v"]["band"], "pct")
+        m = r["m"]
         fit = self.CTX["bse"]["fit"]
         for t in (m["dma"], m["est"]):
             reg = t["vals"]["reg"]
@@ -329,6 +334,78 @@ class ValuationGoldenNumbers(unittest.TestCase):
         self.assertGreater(grown["adrModel"]["adrFY"], base["adrModel"]["adrFY"])
         self.assertAlmostEqual(grown["adrModel"]["fwd"][1], grown["adrModel"]["eps"] * 50, places=6)
         self.assertEqual(grown["dma"]["vals"]["reg"], base["dma"]["vals"]["reg"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationRegressionPercentBand(unittest.TestCase):
+    """MCX's Regression row on the A/B (percent) band: base × (A/B mean ∓ σ) instead of base ∓ the ₹ standard
+    error. Inputs as the dashboard had them on 1 Dec 2026 (fit from 1 Nov 2024, 470 sessions; the defaults
+    file's MCX inputs), passed in directly so the figures stay pinned."""
+
+    FIT = {"intercept": 376.5750716092489, "slope": 216.25382282144693, "se": 348.9476579350167,
+           "n": 470, "r2": 0.8088080039223724,
+           "abMean": 0.9960772158287114, "abSd": 0.14098774688723392, "abN": 470}
+    C = {"start": {"q": 3, "fy": 2027}, "qAdr": 14.352823255813952, "adr45": 14.184091111111108, "fit": FIT,
+         "ratio": {"mean": 269.5085353194389, "sd": 40.4074486244826}}
+    V = {"adr": 13.8, "g": 7, "pe0": 41, "pe1": 46, "pe2": 51, "w0": 20, "w1": 40, "w2": 40, "from": "2024-11-01",
+         "oi": 466.5895, "margin": 57, "days": 258, "d1": 18, "d2": 6.75}
+    SHARES = 25.45
+
+    def model(self, band):
+        v = dict(self.V, band=band) if band else self.V
+        return js_eval(VALUATION_JS, "valuationModel(DATA.c, DATA.v, DATA.shares)", {"c": self.C, "v": v, "shares": self.SHARES})
+
+    def rounded(self, t):
+        return {k: [round(x) for x in t["vals"][k]] for k in ("reg", "ratio", "adr")} | {"avg": [round(x) for x in t["avg"]]}
+
+    def test_mcx_before_and_after(self):
+        before, after = self.model(None), self.model("pct")
+        # 45 DMA table (ADR 14.18): only Regression's Bear / Bull and the weighted Bear / Bull move
+        self.assertEqual(self.rounded(before["dma"]), {"reg": [3095, 3444, 3793], "ratio": [3250, 3823, 4396],
+                                                       "adr": [3771, 4231, 4690], "avg": [3427, 3910, 4393]})
+        self.assertEqual(self.rounded(after["dma"]), {"reg": [2945, 3444, 3916], "ratio": [3250, 3823, 4396],
+                                                      "adr": [3771, 4231, 4690], "avg": [3397, 3910, 4418]})
+        # Estimate table (ADR 13.8)
+        self.assertEqual(self.rounded(before["est"])["reg"], [3012, 3361, 3710])
+        self.assertEqual(self.rounded(before["est"])["avg"], [3322, 3793, 4263])
+        self.assertEqual(self.rounded(after["est"])["reg"], [2874, 3361, 3822])
+        self.assertEqual(self.rounded(after["est"])["avg"], [3295, 3793, 4285])
+
+    def test_band_is_a_percent_of_base(self):
+        after = self.model("pct")
+        for t in (after["dma"], after["est"]):
+            reg = t["vals"]["reg"]
+            base = self.FIT["intercept"] + self.FIT["slope"] * t["adr"]
+            self.assertAlmostEqual(reg[1], base, places=9)   # centred on base, not base × mean
+            self.assertAlmostEqual(reg[0] / base, self.FIT["abMean"] - self.FIT["abSd"], places=12)
+            self.assertAlmostEqual(reg[2] / base, self.FIT["abMean"] + self.FIT["abSd"], places=12)
+
+    def test_rupee_band_and_fallback(self):
+        rupee = self.model("rupee")
+        self.assertEqual(rupee["dma"], self.model(None)["dma"])
+        reg = rupee["dma"]["vals"]["reg"]
+        self.assertAlmostEqual(reg[2] - reg[1], self.FIT["se"], places=9)
+        # 'pct' without A/B stats falls back to rupees rather than dropping the row
+        no_ab = js_eval(VALUATION_JS, "[valuationRegression(DATA.f, 14, 'pct'), valuationRegBand(DATA.f, 'pct')]",
+                        {"f": {k: v for k, v in self.FIT.items() if not k.startswith("ab")}})
+        self.assertAlmostEqual(no_ab[0][2] - no_ab[0][1], self.FIT["se"], places=9)
+        self.assertEqual(no_ab[1], "rupee")
+
+    def test_band_comes_from_the_defaults_file(self):
+        """regression_band in each exchange's fixed block: every exchange on 'pct' (10 Dec 2026); absent = 'pct';
+        an unusable value = 'pct' and named in bandBad; 'rupee' is kept."""
+        expr = """(() => {
+          const bands = f => { const d = valuationDefaultsFrom(f); return d && { b: Object.fromEntries(VALUATION_EXCHANGES.map(e => [e, d.ex[e].band])), bad: d.bandBad }; };
+          const edit = (ex, val) => { const f = JSON.parse(JSON.stringify(DATA)); if (val === undefined) delete f.exchanges[ex].fixed.regression_band; else f.exchanges[ex].fixed.regression_band = val; return f; };
+          return { file: bands(DATA), absent: bands(edit('bse', undefined)), bad: bands(edit('nse', 'percent')), rupee: bands(edit('bse', 'rupee')),
+                   inputs: valuationInputsFor(valuationDefaultsFrom(DATA), { mcx: { band: 'rupee' } }, 'mcx').v.band };
+        })()"""
+        got = js_eval(VALUATION_JS, expr, _valuation_inputs_file())
+        self.assertEqual(got["file"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": []})
+        self.assertEqual(got["absent"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": []})
+        self.assertEqual(got["bad"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": ["nse"]})
+        self.assertEqual(got["rupee"]["b"]["bse"], "rupee")
+        self.assertEqual(got["inputs"], "pct")   # not an editable input: a browser's saved value is ignored
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -451,7 +528,10 @@ class ValuationInputs(unittest.TestCase):
         self.assertEqual(parsed["fy"], 2028)
         self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 25, "w1": 25,
                                                "w2": 50, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
-                                               "d1": 18, "d2": 6.75})
+                                               "d1": 18, "d2": 6.75, "band": "pct"})
+        # Every exchange's Regression Bear / Bull is the % (A/B) band (regression_band, 10 Dec 2026)
+        self.assertEqual([parsed["ex"][ex]["band"] for ex in ("bse", "mcx", "nse")], ["pct"] * 3)
+        self.assertEqual(parsed["bandBad"], [])
         # Regression data from: BSE 1 Jan 2025, MCX 1 Nov 2024, NSE all data
         self.assertEqual([parsed["ex"][ex]["from"] for ex in ("bse", "mcx", "nse")], ["2025-01-01", "2024-11-01", None])
         self.assertEqual((parsed["ex"]["mcx"]["oi"], parsed["ex"]["nse"]["oi"]), (466.5895, 6532.68))   # ₹467 / 6,533 Cr
@@ -675,9 +755,11 @@ class ValuationDataFrom(unittest.TestCase):
         expr = """(() => {
           const m = computeShareModel(DATA, 45);
           const se = shareResidualSE(m.series, m.reg, DATA.regression_start);
+          const ab = shareAbStats(shareAbSeries(m.series), DATA.regression_start);   // the Regression tab's A/B
           const c = { share: DATA };
           return { f: valuationFitFields(DATA, null), same: valuationFitted(c, null) === c,
-                   want: { intercept: m.reg.intercept, slope: m.reg.slope, se: se.se, n: se.n, r2: m.reg.r_squared },
+                   want: { intercept: m.reg.intercept, slope: m.reg.slope, se: se.se, n: se.n, r2: m.reg.r_squared,
+                           abMean: ab.mean, abSd: ab.sd, abN: ab.n },
                    ratio: shareRatioStats(m.series, DATA.regression_start) };
         })()"""
         got = js_eval(VALUATION_FIT_JS, expr, share)

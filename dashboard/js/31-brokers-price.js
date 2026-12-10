@@ -9,7 +9,8 @@
 // - Actual ÷ model (A/B), with the mean and ±1σ / ±2σ of the in-fit days;
 // - Price ÷ ADR-DMA (mean, ±1σ / ±2σ) beside the ADR-DMA → price scatter;
 // - Price and ADR-DMA, indexed to 100 at the start;
-// - then, brokers only, the relationship in every period (one row per period).
+// - then, brokers only, the relationship in every period (one row per period), with each
+//   period's A/B now, its mean, σ and z (brkAbSummary; the 8 Dec 2026 workbook's Summary sheet).
 // The regression is ExchangesDash's own (computeShareModel in js/13-regression.js: a close
 // paired with the ADR-DMA to the session before, an extra lag on request, Newey-West t,
 // holdout, fair-value gate). ADR is the engine's sb_daily_revenue summed per day; prices are
@@ -111,6 +112,24 @@ function brkAbView(rows, start) {
   const byDate = new Map(all.map(r => [r.date, r.ab]));
   return { ab: rows.map(r => (byDate.has(r.date) ? byDate.get(r.date) : null)), st, last: all[all.length - 1] };
 }
+
+// A/B for one period's model (brkPriceModel's result), for the Relationship by period table, the
+// 8 Dec 2026 workbook's Summary sheet: brkAbView over the period's view, plus the latest day's z.
+// The latest day may include projected ADR (in_fit false); it is shown, as on the A/B chart.
+// { rows, st, last, z } or { why } when the period has no fair value.
+function brkAbSummary(res) {
+  if (!res || res.status !== 'ok' || !res.model) return { why: 'insufficient history' };
+  const m = res.model;
+  if (!m.meth || !m.meth.fair_value_supported) {
+    return { why: (m.meth && m.meth.gate_reasons && m.meth.gate_reasons.length) ? m.meth.gate_reasons.join('; ') : 'the fit does not pass the significance checks' };
+  }
+  const v = brkAbView(res.view, res.start);
+  if (!v) return { why: 'fewer than 2 in-fit sessions with a fair value' };
+  return { rows: shareAbSeries(res.view), st: v.st, last: v.last, z: v.st.sd > 0 ? (v.last.ab - v.st.mean) / v.st.sd : null };
+}
+
+const brkAbX = v => `${fmtNum(v, 2)}×`;
+const brkSigma = z => (z == null ? '—' : `${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}σ`);
 
 // The answer at the top, as the exchanges' shareHeroHTML: price vs the fair value (with the holdout's error
 // for context), the equation and the fit; beside it, price ÷ ADR-DMA against its mean on a ±2σ gauge.
@@ -230,14 +249,16 @@ async function buildBrokersPrice() {
   // Relationship in every period: one row per horizon (at the DMA and lag picked)
   const horizons = BRK_PRICE_PERIODS.map(([k, label, mo]) => {
     const r = brkPriceModel(adr, prices, dma, mo, lag);
-    if (r.status !== 'ok') return `<tr><td class="rx-l">${label}</td><td colspan="6" class="rx-l rx-foot">insufficient history${r.from ? ` (paired data from ${escHtml(fmtLongDate(r.from))})` : ''}</td></tr>`;
-    const m = r.model, t = m.meth.t_stat_newey_west;
+    if (r.status !== 'ok') return `<tr><td class="rx-l">${label}</td><td colspan="10" class="rx-l rx-foot">insufficient history${r.from ? ` (paired data from ${escHtml(fmtLongDate(r.from))})` : ''}</td></tr>`;
+    const m = r.model, t = m.meth.t_stat_newey_west, ab = brkAbSummary(r);
+    const abCells = ab.st ? `<td>${brkAbX(ab.last.ab)}</td><td>${brkAbX(ab.st.mean)}</td><td>${fmtNum(ab.st.sd, 3)}</td><td>${brkSigma(ab.z)}</td>`
+      : '<td>—</td><td>—</td><td>—</td><td>—</td>';
     return `<tr${!st.from && k === st.period ? ' class="rx-out"' : ''}><td class="rx-l">${label}${r.partial ? ` <span class="rx-foot">from ${escHtml(fmtLongDate(r.partial.from))}</span>` : ''}</td><td>${fmtNum(m.n, 0)}</td><td>${fmtNum(m.reg.slope, 2)}</td><td>${fmtNum(m.reg.intercept, 1)}</td>
-      <td>${fmtNum(m.reg.r_squared, 2)}</td><td>${t == null ? '—' : t.toFixed(2)}</td><td class="rx-l">${m.meth.fair_value_supported ? rxChip('Supported', 'ok') : rxChip('Not supported', 'warn')}</td></tr>`;
+      <td>${fmtNum(m.reg.r_squared, 2)}</td><td>${t == null ? '—' : t.toFixed(2)}</td><td class="rx-l">${m.meth.fair_value_supported ? rxChip('Supported', 'ok') : rxChip('Not supported', 'warn')}</td>${abCells}</tr>`;
   }).join('');
   const horizonPanel = rxPanel({ title: 'Relationship by period', meta: `price = intercept + slope × ADR-DMA${dma}${lag ? ` lagged ${1 + lag} sessions` : ''} · ${escHtml(basisLabel)}`,
-    body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col" class="rx-l">Period</th><th scope="col">Sessions</th><th scope="col">Slope, ₹ per ₹ Cr</th><th scope="col">Intercept, ₹</th><th scope="col">R²</th><th scope="col">Newey-West t</th><th scope="col" class="rx-l">Fair value</th></tr></thead><tbody>${horizons}</tbody></table></div>`,
-    foot: 'A fair value is published only when ExchangesDash\'s gate passes: ≥ 60 sessions, a positive slope with Newey-West t ≥ 2, and an ADR-DMA that moved ≥ 10 % over the period.' });
+    body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col" class="rx-l">Period</th><th scope="col">Sessions</th><th scope="col">Slope, ₹ per ₹ Cr</th><th scope="col">Intercept, ₹</th><th scope="col">R²</th><th scope="col">Newey-West t</th><th scope="col" class="rx-l">Fair value</th><th scope="col">A/B now</th><th scope="col">A/B mean</th><th scope="col">A/B σ</th><th scope="col">A/B z</th></tr></thead><tbody>${horizons}</tbody></table></div>`,
+    foot: 'A fair value is published only when ExchangesDash\'s gate passes: ≥ 60 sessions, a positive slope with Newey-West t ≥ 2, and an ADR-DMA that moved ≥ 10 % over the period. A/B = the latest close ÷ that period\'s regression price; its mean and σ are over the period\'s in-fit days and z = (A/B − mean) ÷ σ, so σ is the regression\'s spread in %. Shown only where there is a fair value.' });
 
   if (res.status !== 'ok') {
     const lagTxt = lag ? ` with a ${lag}-session lag` : '';

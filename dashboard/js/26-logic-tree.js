@@ -195,7 +195,8 @@ async function ltExchange(ex, defaults, s) {
   const c = valuationFitted(c0, v.from);
   const m = valuationModel(c, v, SHARES_OUTSTANDING_CR[ex].value);
   const sx = ltWithWeights(s, v);
-  const st = { ex, c, rows, vals: m.dma.vals, adr45: m.dma.adr, price: c.cmp, live: c.cmpLive ? { hhmm: null } : null, error: null, s: sx };
+  const st = { ex, c, rows, vals: m.dma.vals, adr45: m.dma.adr, price: c.cmp, live: c.cmpLive ? { hhmm: null } : null, error: null, s: sx,
+    band: valuationRegBand(c.fit, v.band) };
   return ltRead(st, sx);
 }
 
@@ -311,7 +312,7 @@ function ltTabHTML(st, s) {
     <li>The ADR checks use finished sessions (to ${rxDate(st.c.lastDate)}), at today’s rates; special sessions are left out as everywhere else. They move once a day, when the day’s revenue lands.</li>
     <li>The price is the live quote while the market is open, read again every minute while this tab is on screen; otherwise the last close.</li>
     <li>Bear / Base / Bull are the Valuation Model tab’s 45 DMA table, with this browser’s inputs (P/E, growth, data-from date); the score’s weights are that tab’s own for ${name} (Regression / Ratio / ADR model ${valuationPct(s.weights.reg)} / ${valuationPct(s.weights.ratio)} / ${valuationPct(s.weights.adr)}), so an edit in its drawer moves the tree too.</li>
-    <li>Assumptions not yet confirmed by the desk: the brief’s “A/B” is the Ratio method (price ÷ revenue MA); each method’s SD is its Bull − Base (Regression: the fit’s standard error; Ratio: σ of price ÷ MA; ADR model: one P/E step); +1 SD scores 4.5.</li>
+    <li>Assumptions not yet confirmed by the desk: the brief’s “A/B” is the Ratio method (price ÷ revenue MA); each method’s SD is its Bull − Base (Regression: ${st.band === 'pct' ? 'base × the A/B σ, its % band' : 'the fit’s standard error, its ₹ band'}; Ratio: σ of price ÷ MA; ADR model: one P/E step); +1 SD scores 4.5.</li>
     <li>Thresholds and score anchors live in the <code>logic_tree</code> block of data/valuation_inputs.json.</li></ul>`);
   return `<div class="rx">
     ${notes.join('')}
