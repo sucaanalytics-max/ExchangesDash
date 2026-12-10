@@ -3893,6 +3893,13 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 }
 #weeklyAdrPanel { margin-top: var(--space-4); }
 #weeklyAdrPanel:empty { display: none; }
+/* Early vs late in the month (js/29-month-phase.js), below #weeklyAdrPanel */
+#monthPhasePanel { margin-top: var(--space-4); }
+#monthPhasePanel:empty { display: none; }
+#monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
+#monthPhasePanel .mp-detail-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+#monthPhasePanel tr.mp-out td { color: var(--rx-muted); }
+#monthPhasePanel .rx-chip { text-transform: none; }
 .rx-table.wadr td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; }
 .rx-table.wadr td.wadr-wk { min-width: 230px; }
 .rx-table.wadr tr.wadr-ref .wadr-sel { font-weight: 600; }
