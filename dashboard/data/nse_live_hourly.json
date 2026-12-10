@@ -202,11 +202,11 @@
   ],
   "india_vix": {
     "last": 14.4,
-    "previous_close": 14.45,
-    "change": -0.05,
-    "pct_change": -0.34,
-    "as_of": "2026-12-10T05:00:31Z",
-    "source": "nse",
-    "trade_date": "2026-12-10"
+    "previous_close": 14.46,
+    "change": -0.06,
+    "pct_change": -0.42,
+    "as_of": "2026-12-10T05:05:36Z",
+    "source": "yfinance",
+    "trade_date": null
   }
 }
