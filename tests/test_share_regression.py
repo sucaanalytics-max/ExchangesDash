@@ -299,7 +299,7 @@ class RangeRefit(unittest.TestCase):
 # Chart.js drawing is stubbed out.
 TAB_JS = SHARE_RANGE_JS + [
     "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
-    "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats",
+    "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats", "shareResidualSE", "shareBandCoverage",
     "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "shareAdrSteps", "valuationAdrPath", "valuationAdrModel",
     "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
@@ -583,6 +583,22 @@ class ActualOverModel(unittest.TestCase):
         st = js_eval(SHARE_JS + AB_JS, "shareAbStats(shareAbSeries(computeShareModel(DATA, 5, 0).series), DATA.regression_start)", out)
         self.assertAlmostEqual(st["mean"], 1, delta=0.01)
         self.assertGreater(st["sd"], 0)
+
+    def test_band_coverage_counts_each_band_over_the_fit(self):
+        """Share of fitted sessions inside the % band (fair × (mean ∓ kσ)) and the ₹ band (fair ∓ k SE)."""
+        cov = js_eval(AB_JS + ["shareBandCoverage"],
+                      "shareBandCoverage(DATA, 12, shareAbStats(shareAbSeries(DATA)), '2025-01-01')", self.ROWS)
+        # In fit: A/B 0.9, 1.05, 1.2 (mean 1.05, σ 0.122); residuals -10, +5, +20
+        self.assertEqual(cov["n"], 3)
+        self.assertEqual([round(v, 4) for v in cov["pct"]], [round(1 / 3, 4), 1])
+        self.assertEqual([round(v, 4) for v in cov["rupee"]], [round(2 / 3, 4), 1])
+
+    def test_band_coverage_needs_both_bands(self):
+        st = {"mean": 1, "sd": 0.1, "n": 3}
+        for expr in ("shareBandCoverage(DATA, null, ST, '2025-01-01')", "shareBandCoverage(DATA, 12, null, '2025-01-01')",
+                     "shareBandCoverage(DATA, 12, { mean: 1, sd: 0, n: 3 }, '2025-01-01')", "shareBandCoverage([], 12, ST, '')"):
+            with self.subTest(expr=expr):
+                self.assertIsNone(js_eval(["shareBandCoverage"], expr.replace("ST", json.dumps(st)), self.ROWS))
 
 
 @unittest.skipUnless(NODE, "node not installed")

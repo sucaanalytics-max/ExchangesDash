@@ -13,7 +13,7 @@
 
 // Table rows: sec = section heading; key = editable input (a number, or a date with
 // type 'date'); out = read-only figure (valuationInputsCell); note = the line under the label.
-// band: the exchange's Regression band (VALUATION_REG_BAND), which the SE and A/B notes name.
+// band: the exchange's Regression band (v.band from valuation_inputs.json), which the SE and A/B notes name.
 function valuationInputsRows(qLabel, fy, band) {
   const pct = band === 'pct';
   const y1 = valuationFYShort(fy), y0 = valuationFYShort(fy - 1);
@@ -134,7 +134,7 @@ function openValuationDrawer(ctx) {
   const latest = () => data.c && data.c.lastDate;
   const anyC = data.c;
   const qLabel = anyC ? `Q${anyC.start.q} ${valuationFYShort(anyC.start.fy)}` : 'This quarter';
-  const rows = valuationInputsRows(qLabel, anyC ? anyC.start.fy + 1 : defaults.fy, VALUATION_REG_BAND[ex]);
+  const rows = valuationInputsRows(qLabel, anyC ? anyC.start.fy + 1 : defaults.fy, defaults.ex[ex].band);
   let overrides = readValuationOverrides();
 
   // Sections: inputs and the data-from date in view; reference figures folded
