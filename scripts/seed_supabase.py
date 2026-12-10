@@ -51,13 +51,16 @@ def main():
         print(f"  Upserted {min(i + batch_size, len(daily_all))}/{len(daily_all)}")
 
     # ── 2. Seed nse_pnl ──
-    pnl = data.get("pnl", [])
+    # The published file carries the pipeline's model forecast rows and FY sums
+    # built from them (nse_pipeline.publish_pnl); nse_pnl / nse_pnl_fy are
+    # hand-kept, so those never go back in.
+    pnl = [r for r in data.get("pnl", []) if r.get("forecast") != "model"]
     if pnl:
         print(f"Seeding {len(pnl)} P&L records...")
         supabase.table("nse_pnl").upsert(pnl, on_conflict="quarter").execute()
 
     # ── 3. Seed nse_pnl_fy ──
-    pnl_fy = data.get("pnl_fy", [])
+    pnl_fy = [r for r in data.get("pnl_fy", []) if r.get("basis") != "sum of quarters"]
     if pnl_fy:
         print(f"Seeding {len(pnl_fy)} P&L FY records...")
         supabase.table("nse_pnl_fy").upsert(pnl_fy, on_conflict="fy").execute()

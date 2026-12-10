@@ -69,6 +69,22 @@ class Fixture(unittest.TestCase):
         write(r, "dashboard/data/participants_nse_pulse.json", {"editions": [
             {"edition": "2026-01", "tables": {"Cash (%)": {"months": ["Dec-25", "Nov-25"],
                                                            "rows": {"DIIs": {"Dec-25": 14.0, "Nov-25": 13.0}}}}}]})
+        write(r, "dashboard/data/india_vix_history.json", {
+            "source": "Yahoo Finance ^INDIAVIX (yfinance), daily close", "window_years": 10,
+            "from": "2016-01-04", "to": "2026-01-01",
+            "stats": {"n": 2, "mean": 15.0, "sd": 1.4142,
+                      "latest": {"date": "2026-01-01", "vix": 16.0, "z": 0.7071, "pct_below": 0.5}},
+            "daily": [["2016-01-04", 14.0], ["2026-01-01", 16.0]]})
+        write(r, "dashboard/data/commodity_vix_history.json", {
+            "source": "FRED (St. Louis Fed): CBOE OVXCLS, GVZCLS, daily close", "window_years": 10,
+            "from": "2016-01-04", "to": "2025-12-31",
+            "series": {"ovx": {"name": "OVX", "fred_id": "OVXCLS", "from": "2016-01-04", "to": "2025-12-31",
+                               "stats": {"n": 2, "mean": 35.0, "sd": 7.0711,
+                                         "latest": {"date": "2025-12-31", "vix": 40.0, "z": 0.7071, "pct_below": 0.5}}},
+                       "gvz": {"name": "GVZ", "fred_id": "GVZCLS", "from": "2016-01-04", "to": "2016-01-04",
+                               "stats": {"n": 1, "mean": 15.0, "sd": None,
+                                         "latest": {"date": "2016-01-04", "vix": 15.0, "z": None, "pct_below": 0.0}}}},
+            "daily": [["2016-01-04", 30.0, 15.0], ["2025-12-31", 40.0, None]]})
         write(r, "data/intraday/5m/2026-01.csv",
               "ts,symbol,open,high,low,close,volume\n2026-01-01 09:15,BSE.NS,1,2,0.5,1.5,\n")
         git(r, "add", "-A")
@@ -157,6 +173,25 @@ class Fixture(unittest.TestCase):
         self.assertIn({"edition": "2026-01", "table": "Cash (%)", "category": "DIIs",
                        "field": "Nov-25", "value": 13.0}, pulse)
 
+    def test_india_vix_rows_and_window_meta(self):
+        ds = self.snap().load("india_vix_history")
+        self.assertEqual(ds.rows, [{"date": "2016-01-04", "vix": 14.0},
+                                   {"date": "2026-01-01", "vix": 16.0}])
+        self.assertEqual((ds.meta["first_date"], ds.meta["last_date"]), ("2016-01-04", "2026-01-01"))
+        w = ds.meta["window"]
+        self.assertEqual((w["years"], w["from"], w["to"], w["n"], w["sd"]),
+                         (10, "2016-01-04", "2026-01-01", 2, 1.4142))
+        self.assertEqual(w["latest"]["z"], 0.7071)
+        self.assertTrue(any("nse_daily" in c for c in ds.meta["caveats"]))
+
+    def test_commodity_vix_rows_and_series_meta(self):
+        ds = self.snap().load("commodity_vix_history")
+        self.assertEqual(ds.rows, [{"date": "2016-01-04", "ovx": 30.0, "gvz": 15.0},
+                                   {"date": "2025-12-31", "ovx": 40.0, "gvz": None}])
+        self.assertEqual(ds.meta["series"]["ovx"]["stats"]["latest"]["z"], 0.7071)
+        self.assertEqual(ds.meta["window"]["years"], 10)
+        self.assertTrue(any("previous US close" in c for c in ds.meta["caveats"]))
+
     def test_csv_numbers_and_blanks(self):
         r = self.snap().load("intraday_5m").rows[0]
         self.assertEqual((r["ts"], r["symbol"], r["close"], r["volume"]),
@@ -167,6 +202,29 @@ class Fixture(unittest.TestCase):
             self.snap().load("bse_daily")
         with self.assertRaises(KeyError):
             self.snap().load("nope")
+
+
+class NseForecast(unittest.TestCase):
+    """nse_forecast flattens pnl_predicted_quarters; nse_pnl's caveats name each forecast's kind."""
+
+    def test_rows_in_quarter_order_with_the_current_quarters_sessions(self):
+        d = {"pnl_predictor": {"quarter": "Q4 FY 2027", "trading_days_so_far": 5, "expected_trading_days": 59},
+             "pnl_forecast_model": {"base_quarters": ["Q2 FY 2027", "Q3 FY 2027"]},
+             "pnl_predicted_quarters": {"Q1 FY 2028": {"pat": 2.0, "one_offs": {}},
+                                        "Q4 FY 2027": {"pat": 1.0, "one_offs": {}}}}
+        self.assertEqual(L._nse_forecast(d), [
+            {"quarter": "Q4 FY 2027", "current": True, "trading_days_so_far": 5, "expected_trading_days": 59,
+             "base_quarters": "Q2 FY 2027, Q3 FY 2027", "pat": 1.0},
+            {"quarter": "Q1 FY 2028", "current": False, "trading_days_so_far": None, "expected_trading_days": None,
+             "base_quarters": "Q2 FY 2027, Q3 FY 2027", "pat": 2.0}])
+        self.assertEqual(L._nse_forecast({}), [])
+
+    def test_pnl_caveats_list_model_and_hand_kept_quarters(self):
+        rows = [{"quarter": "Q2 FY 2027", "is_predicted": False}, {"quarter": "Q3 FY 2027", "is_predicted": True},
+                {"quarter": "Q4 FY 2027", "is_predicted": True, "forecast": "model"}]
+        got = L._nse_pnl_caveats(rows, {})
+        self.assertIn("Model forecast: Q4 FY 2027.", got)
+        self.assertIn("Hand-kept forecast: Q3 FY 2027.", got)
 
 
 class RegistryMatchesRepo(unittest.TestCase):

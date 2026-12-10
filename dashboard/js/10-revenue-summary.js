@@ -588,9 +588,8 @@ function tailFlags(from, to, segKey) {
 // The 125 trading days ending at a month's last trading day (as getM6mAvg)
 function m6Flags(monthLabel, segKey) {
   return sourcesFlags(src => {
-    const daily = src.daily_all;
-    const endIdx = daily.reduce((last, r, i) => r.fy_month === monthLabel ? i : last, -1);
-    return endIdx < 0 ? NO_FLAGS : rowsFlags(daily.slice(Math.max(0, endIdx - 124), endIdx + 1), segKey);
+    const window = m6WindowOf(src.daily_all, monthLabel);
+    return window ? rowsFlags(window, segKey) : NO_FLAGS;
   });
 }
 
@@ -623,6 +622,19 @@ function quarterExpiryCounts(label, segKey) { return sourcesExpiryCounts(src => 
 function monthExpiryCounts(label, segKey)   { return sourcesExpiryCounts(src => src.daily_all.filter(r => r.fy_month === label), segKey); }
 function fyExpiryCounts(fyStr, segKey)      { return sourcesExpiryCounts(src => src.daily_all.filter(r => r.fy === fyStr), segKey); }
 function tailExpiryCounts(from, to, segKey) { return sourcesExpiryCounts(src => src.daily_all.slice(from, to), segKey); }
+
+// Average daily value of segment segKey over each exchange's trailing rows
+// `from`..`to` (slice indices), summed over the view's exchanges (as the
+// enriched files' weekly windows are combined); null when no exchange has rows.
+// Used for windows the enriched files don't carry ("Last 10 Days").
+function tailAvg(from, to, segKey) {
+  const f = getRevFieldObj(segKey).dField;
+  const avgs = segSources(segKey).map(src => {
+    const rows = src.daily_all.slice(from, to);
+    return rows.length ? rows.reduce((a, r) => a + (+r[f] || 0), 0) / rows.length : null;
+  }).filter(v => v != null);
+  return avgs.length ? avgs.reduce((a, v) => a + v, 0) : null;
+}
 
 // The 125 trading days ending at a month's last trading day (as getM6mAvg)
 function m6ExpiryCounts(monthLabel, segKey) {
@@ -750,32 +762,49 @@ const CMP_MODELLED_SPAN = `<span class="xl-chg xl-neu cmp-na" title="${MCX_MODEL
 const CMP_MODELLED_TD = `<td class="wire-delta neutral cmp-na" title="${MCX_MODELLED_TITLE}">—</td>`;
 
 // ── Simple avg getters (no derived comparisons) ───────────────────────────────
+// Pure cores over one exchange's rows (rf = getRevFieldObj(segKey)), shared by
+// the getters below and the phone glance's summary (rsPhoneSummary)
+function fyAvgOf(quarterly, fyStr, rf) {
+  const quarters = quarterly.filter(q => q.quarter.endsWith(fyStr));
+  if (!quarters.length) return null;
+  const rev  = quarters.reduce((s, q) => s + (q[rf.qField] || 0), 0);
+  const days = quarters.reduce((s, q) => s + (q.days || q.trading_days || 1), 0);
+  return rev / days;
+}
+
+function qAvgOf(q, rf) {
+  return q ? q[rf.qField] / (q.days || q.trading_days || 1) : null;
+}
+
+function mAvgOf(m, rf) {
+  return m ? m[rf.mField] / (m.trading_days || m.days || 1) : null;
+}
+
+// The 125 trading days ending at the month's last trading day (null without one)
+function m6WindowOf(daily, monthLabel) {
+  const endIdx = daily.reduce((last, r, i) => r.fy_month === monthLabel ? i : last, -1);
+  return endIdx < 0 ? null : daily.slice(Math.max(0, endIdx - 124), endIdx + 1);
+}
+
+function m6AvgOf(daily, monthLabel, rf) {
+  const window = m6WindowOf(daily, monthLabel);
+  return window ? window.reduce((s, r) => s + (r[rf.dField] || 0), 0) / window.length : null;
+}
+
 function getFYAvg(fyStr, segKey) {
   const rf = getRevFieldObj(segKey);
-  const value = sumOverSources(src => {
-    const quarters = src.quarterly.filter(q => q.quarter.endsWith(fyStr));
-    if (!quarters.length) return null;
-    const rev  = quarters.reduce((s, q) => s + (q[rf.qField] || 0), 0);
-    const days = quarters.reduce((s, q) => s + (q.days || q.trading_days || 1), 0);
-    return rev / days;
-  });
+  const value = sumOverSources(src => fyAvgOf(src.quarterly, fyStr, rf));
   return value == null ? null : { label: fyStr, value };
 }
 
 function getQAvg(qIdx, segKey) {
-  const rf = getRevFieldObj(segKey);
-  const q  = rsData().quarterly[qIdx];
-  if (!q) return null;
-  const days = q.days || q.trading_days || 1;
-  return { label: q.quarter, value: q[rf.qField] / days };
+  const q = rsData().quarterly[qIdx];
+  return q ? { label: q.quarter, value: qAvgOf(q, getRevFieldObj(segKey)) } : null;
 }
 
 function getMAvg(mIdx, segKey) {
-  const rf = getRevFieldObj(segKey);
-  const m  = rsData().monthly[mIdx];
-  if (!m) return null;
-  const days = m.trading_days || m.days || 1;
-  return { label: m.month, value: m[rf.mField] / days };
+  const m = rsData().monthly[mIdx];
+  return m ? { label: m.month, value: mAvgOf(m, getRevFieldObj(segKey)) } : null;
 }
 
 // "Avg 6M (125 days)": average of the last 125 trading days ending at the
@@ -789,13 +818,7 @@ function getM6mAvg(mIdx, segKey) {
   const rf = getRevFieldObj(segKey);
   const m  = rsData().monthly[mIdx];
   if (!m) return null;
-  return sumOverSources(src => {
-    const daily  = src.daily_all;
-    const endIdx = daily.reduce((last, r, i) => r.fy_month === m.month ? i : last, -1);
-    if (endIdx < 0) return null;
-    const window = daily.slice(Math.max(0, endIdx - 124), endIdx + 1);
-    return window.reduce((s, r) => s + (r[rf.dField] || 0), 0) / window.length;
-  });
+  return sumOverSources(src => m6AvgOf(src.daily_all, m.month, rf));
 }
 
 // ── Per-row render functions ──────────────────────────────────────────────────
@@ -969,6 +992,7 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
 
   // Fee-basis / modelled flags of the trailing windows behind each figure
   const fl5 = tailFlags(-5, undefined, segKey), flp5 = tailFlags(-10, -5, segKey);
+  const fl10 = tailFlags(-10, undefined, segKey);
   const fl20 = tailFlags(-20, undefined, segKey), fl45 = tailFlags(-45, undefined, segKey);
   const flDow = mergeFlags(dayFull.map(d => weekdayFlags(d, 1, segKey)));
   const chgOrNA = (val, ...flags) => anyModelled(...flags) ? CMP_MODELLED_SPAN : wireChg(val);
@@ -994,6 +1018,7 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
   const wRows = [
     `<tr class="xl-r-cur"><td>${lastFiveLabel(l5Title)}${lastFiveChip(l5List, l5Title)}</td><td>${xlValPlain(wl5.value, 2)}${flagTags(fl5)}</td><td>${chgOrNA(wl5.wow, fl5, flp5)}</td><td>${chgOrNA(wl5.wo10w, fl45)}</td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-5, undefined, segKey)))}</tr>`,
     `<tr><td>Prev 5 Days</td><td>${xlValPlain(wp5.value, 2)}${flagTags(flp5)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10, -5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, -5, segKey)))}</tr>`,
+    `<tr><td>Last 10 Days</td><td>${xlValPlain(tailAvg(-10, undefined, segKey), 2)}${flagTags(fl10)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, undefined, segKey)))}</tr>`,
     `<tr><td>Last 20 Days</td><td>${xlValPlain(w20.value, 2)}${flagTags(fl20)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-20)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-20, undefined, segKey)))}</tr>`,
     `<tr><td>Last 45 Days</td><td>${xlValPlain(w50.value, 2)}${flagTags(fl45)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-45)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-45, undefined, segKey)))}</tr>`,
     `<tr><td>Mon–Fri Avg (Latest)</td><td>${xlValPlain(dowLatestAvg, 2)}${flagTags(flDow)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioLatestWeekdays()))}${expTd('', showExp && expiryCountHTML(latestWeekdaysExpiryCounts(segKey)))}</tr>`,
@@ -1151,11 +1176,133 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
+// FY labels in the quarterly rows, newest first
+function rsFYList(quarterly) {
+  const fys = [];
+  quarterly.forEach(q => {
+    const m = q.quarter.match(/FY \d{4}/);
+    if (m && !fys.includes(m[0])) fys.push(m[0]);
+  });
+  return fys.reverse();
+}
+
+// The rows the summary opens on (the phone glance shows only these): this FY
+// and the last; the latest three quarters and the same quarter a year earlier;
+// the latest three months. Quarter and month entries are indices into the
+// (oldest-first) quarterly / monthly rows.
+function rsDefaultRows(quarterly, monthly) {
+  const fys = rsFYList(quarterly);
+  const nQ = quarterly.length;
+  const q0 = nQ - 1;
+  const curQNum = (quarterly[q0]?.quarter || '').match(/^Q(\d)/)?.[1];
+  let qYoY = Math.max(0, nQ - 5);
+  if (curQNum) {
+    for (let i = q0 - 1; i >= 0; i--) {
+      if (quarterly[i].quarter.startsWith('Q' + curQNum + ' ')) { qYoY = i; break; }
+    }
+  }
+  return {
+    fy: [fys[0] || 'FY 2027', fys[1] || 'FY 2026'],
+    q: [q0, Math.max(0, nQ - 2), Math.max(0, nQ - 3), qYoY],
+    m: defaultMonthIdxs(monthly.length),
+  };
+}
+
+// ── The phone glance's summary (renderGlance, 02-banner-glance.js) ───────────
+// The desktop block's figures at its default rows, for one exchange's own
+// dashboard and enriched files (MARKET_RAW / MARKET_DATA), so it never depends
+// on the page's DATA or currentExchange. Same cores, comparisons and modelled
+// rules as renderFYRow / renderQRow / renderMRow and xlSegmentBlock: a row's
+// % chg is (row 0 − row) ÷ row; Avg 6M's is row 0's month against it; a
+// comparison touching modelled MCX days is null with `na` set. Null when the
+// segment has no data.
+const RS_PHONE_SEGS = { total: 'summary_total', options: 'seg_options', futures: 'seg_futures', cash: 'seg_cash' };
+
+function rsPhoneSummary(ex, raw, enr, segKey) {
+  const seg = enr && enr[RS_PHONE_SEGS[segKey]];
+  const quarterly = raw?.quarterly || [], monthly = raw?.monthly || [], daily = raw?.daily_all || [];
+  if (!seg || !seg.weekly || !quarterly.length || !monthly.length) return null;
+  const rf = getRevFieldObj(segKey);
+  const defs = rsDefaultRows(quarterly, monthly);
+  const cmp = (cur, ref, flags, refFlags) => anyModelled(flags, refFlags)
+    ? { chg: null, na: true }
+    : { chg: ref != null && cur != null ? (ref - cur) / cur : null, na: false };
+
+  // FY, Quarter, Month: row 0 is the reference for the rows under it
+  const periodRows = list => list.map((p, i) => {
+    const row = { label: p.label, value: p.value, flags: p.flags, cur: i === 0 };
+    if (i > 0) Object.assign(row, cmp(p.value, list[0].value, p.flags, list[0].flags));
+    return row;
+  });
+  const fyRows = periodRows(defs.fy.map(fy => ({
+    label: fy, value: fyAvgOf(quarterly, fy, rf),
+    flags: mergeFlags(quarterly.filter(q => q.quarter.endsWith(fy)).map(q => periodFlags(q, segKey))),
+  })));
+  const qRows = periodRows(defs.q.map(i => quarterly[i]).filter(Boolean).map(q => ({
+    label: q.quarter, value: qAvgOf(q, rf), flags: periodFlags(q, segKey),
+  })));
+  const mRows = periodRows(defs.m.map(i => monthly[i]).filter(Boolean).map(m => ({
+    label: m.month, value: mAvgOf(m, rf), flags: periodFlags(m, segKey),
+  })));
+  const m0 = mRows[0];
+  if (m0) {
+    const win = m6WindowOf(daily, m0.label);
+    const avg = m6AvgOf(daily, m0.label, rf);
+    const avgFlags = win ? rowsFlags(win, segKey) : NO_FLAGS;
+    const na = anyModelled(m0.flags, avgFlags);
+    mRows.push({ label: AVG_6M_LABEL, value: avg, flags: avgFlags, muted: true, na,
+      chg: na || avg == null || m0.value == null ? null : (m0.value - avg) / avg });
+  }
+
+  // Week: the enriched file's trailing windows; Last 20 from the daily rows
+  // when the file lacks it (as buildRevenueSummary fills it)
+  const w = seg.weekly;
+  const l5 = w.last5 || {}, p5 = w.prev5 || {}, w45 = w.last45 || {};
+  let w20 = w.last20 && w.last20.value;
+  if (w20 == null) {
+    const d20 = (raw.daily || []).slice(-20);
+    w20 = d20.length ? Math.round(d20.reduce((a, r) => a + (r[rf.dField] || 0), 0) / d20.length * 10000) / 10000 : 0;
+  }
+  const tail = (from, to) => rowsFlags(daily.slice(from, to), segKey);
+  const f5 = tail(-5), fp5 = tail(-10, -5), f10 = tail(-10), f20 = tail(-20), f45 = tail(-45);
+  const d10 = daily.slice(-10);
+  const w10 = d10.length ? d10.reduce((a, r) => a + (+r[rf.dField] || 0), 0) / d10.length : null;
+  const dow = seg.day_of_week || {};
+  const wdFlags = (d, n) => rowsFlags(daily.filter(r => r.day === d).slice(-n), segKey);
+  const monFriAvg = WEEKDAYS.reduce((a, d) => a + ((dow[d] || {}).latest || 0), 0) / WEEKDAYS.length;
+  const naWow = anyModelled(f5, fp5), na45 = anyModelled(f45);
+  const b = lastFiveBreakdown(segKey, [{ exchange: ex, daily_all: daily }])[0];
+  const weekRows = [
+    { label: 'Last 5 Days', value: l5.value, flags: f5, cur: true, l5: true,
+      chg: naWow ? null : l5.wow, na: naWow, chg2: na45 ? null : l5.wo10w, na2: na45 },
+    { label: 'Prev 5 Days', value: p5.value, flags: fp5 },
+    { label: 'Last 10 Days', value: w10, flags: f10 },
+    { label: 'Last 20 Days', value: w20, flags: f20 },
+    { label: 'Last 45 Days', value: w45.value, flags: f45 },
+    { label: 'Mon–Fri Avg (Latest)', value: monFriAvg, flags: mergeFlags(WEEKDAYS.map(d => wdFlags(d, 1))) },
+  ];
+
+  const days = WEEKDAYS.map(d => {
+    const dd = dow[d] || {};
+    const f3 = wdFlags(d, 3), f10 = wdFlags(d, 10);
+    return { day: d, latest: dd.latest, avg3: dd.avg_3d, avg10: dd.avg_10d, flags: wdFlags(d, 1),
+      flags3: f3, flags10: f10,
+      do3d: anyModelled(f3) ? null : dd.do3d, na3: anyModelled(f3),
+      do10d: anyModelled(f10) ? null : dd.do10d, na10: anyModelled(f10) };
+  });
+
+  return {
+    fy: fyRows, q: qRows, m: mRows, week: weekRows, days,
+    l5Repeats: b ? b.repeats : [], l5Missing: b ? b.missing : [], l5List: b ? [b] : [],
+  };
+}
+
 function buildRevenueSummary() {
-  // The week-on-week ADR and VIX panels below the sub-tabs are cross-exchange and
-  // load their own data (22-weekly-adr.js, 21-vix.js); not awaited
+  // The week-on-week ADR and month phase panels below the sub-tabs are cross-exchange
+  // and load their own data (22-weekly-adr.js, 29-month-phase.js); not awaited. The VIX
+  // and ADR drivers panels are on the VIX tab (buildVixTab).
   buildWeeklyAdrPanel().catch(err => console.warn('Weekly ADR panel failed:', err));
-  buildVixPanel().catch(err => console.warn('VIX panel failed:', err));
+  buildMonthPhasePanel().catch(err => console.warn('Month phase panel failed:', err));
   // Revenue, or the contracts view in Contracts mode (cached per exchange and data)
   RS_VIEW = contractsPageView();
   syncRevUnitControls();
@@ -1174,12 +1321,7 @@ function buildRevenueSummary() {
   if (!pageData.quarterly?.length || !pageData.monthly?.length) return;
 
   // Build option lists (no pre-selected — set via JS after render)
-  const fySet = [];
-  pageData.quarterly.forEach(q => {
-    const m = q.quarter.match(/FY \d{4}/);
-    if (m && !fySet.includes(m[0])) fySet.push(m[0]);
-  });
-  fySet.reverse(); // newest first
+  const fySet = rsFYList(pageData.quarterly);
   const fyOpts = fySet.map(fy => `<option value="${fy}">${fy}</option>`).join('');
 
   const allQ  = pageData.quarterly;
@@ -1233,20 +1375,10 @@ function buildRevenueSummary() {
   });
 
   // Default row values
-  const defFY0 = fySet[0] || 'FY 2027';
-  const defFY1 = fySet[1] || 'FY 2026';
-  const defQ0  = nQ - 1;
-  const defQ1  = Math.max(0, nQ - 2);
-  const defQ2  = Math.max(0, nQ - 3);
-  // Same Q number as current, one year earlier
-  const curQNum = (allQ[defQ0]?.quarter || '').match(/^Q(\d)/)?.[1];
-  let defQ3 = Math.max(0, nQ - 5);
-  if (curQNum) {
-    for (let i = defQ0 - 1; i >= 0; i--) {
-      if (allQ[i].quarter.startsWith('Q' + curQNum + ' ')) { defQ3 = i; break; }
-    }
-  }
-  const [defM0, defM1, defM2] = defaultMonthIdxs(nM);
+  const defs = rsDefaultRows(allQ, allM);
+  const [defFY0, defFY1] = defs.fy;
+  const [defQ0, defQ1, defQ2, defQ3] = defs.q;
+  const [defM0, defM1, defM2] = defs.m;
 
   // Set select values then render data
   XL_SEGS.forEach(sk => {
@@ -1332,7 +1464,10 @@ function buildRevenueSummary() {
 // so both draw on one copy of these files, refreshed together: polls are read
 // again after 5 min, archives after 30 (they change daily). The India VIX
 // ticker (vixTickerHTML, 21-vix.js) follows the cards, read from the same NSE
-// poll file.
+// poll file. Under the Revenue Summary's ₹ ADR | Contracts toggle on Contracts
+// (contractsModeActive, 23-contracts-view.js) the cards show F&O contracts
+// instead, from the same files (liveContractsCardModel); the banner and the
+// phone glance card read liveCardFor, which stays in revenue.
 // ========================
 const LIVE_CARD_EXCHANGES = ['nse', 'bse'];
 const LIVE_CARD_CACHE = {};
@@ -1379,49 +1514,86 @@ function liveCardFor(ex) {
   return liveCardModel(c.hourly, c.history, c.closeRows);
 }
 
+// The card in F&O contracts: the exchange's contracts rows (contractsViewFor,
+// 23-contracts-view.js) hold the official close in crore of contracts
+function liveContractsCardFor(ex) {
+  const c = LIVE_CARD_CACHE[ex] || {};
+  let closeRows = null;
+  try { closeRows = contractsViewFor(ex)?.data?.daily_all || null; } catch (e) { /* no close yet */ }
+  return liveContractsCardModel(c.hourly, c.history, closeRows);
+}
+
+// What a card's figures are in: revenue (₹ Cr) or F&O contracts (crore of
+// contracts, as the Revenue Summary's Contracts view)
+const LIVE_CARD_UNITS = {
+  adr: {
+    fig: v => `₹${fmtNum(v, 1)}`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', words: 'crore', soFar: 'Revenue so far',
+    title: ex => `${ex.toUpperCase()} total revenue at today's statutory fees, from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is at today's fees too, so it is compared like for like`,
+    closeFoot: 'actual close at today\'s rates',
+  },
+  contracts: {
+    fig: v => fmtNum(v, 2), seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', words: 'crore contracts', soFar: 'Contracts so far',
+    title: ex => `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the predicted close is the contracts so far ÷ the median share of the day's contracts past sessions of the same type had reached by then, as the revenue card does; the actual close is from the evening data`,
+    closeFoot: 'official close from the evening data',
+  },
+};
+
 function liveCardHTML(ex, m) {
-  const name = `<span class="lvc-name">${ex.toUpperCase()}</span>`;
-  if (m.kind === 'unavailable' || m.kind === 'none') {
+  const u = LIVE_CARD_UNITS[m.unit === 'contracts' ? 'contracts' : 'adr'];
+  const unitTag = m.unit === 'contracts' ? '<span class="lvc-unit">F&amp;O contracts</span>' : '';
+  const name = `<span class="lvc-name">${ex.toUpperCase()}</span>${unitTag}`;
+  if (m.kind === 'unavailable' || m.kind === 'none' || m.kind === 'nocontracts') {
     const msg = m.kind === 'none'
       ? `No poll since the 09:15 open${m.sessDate ? ` on ${fmtTradeDate(m.sessDate, true)}` : ''}`
-      : 'Live feed unavailable';
+      : m.kind === 'nocontracts'
+        ? `No contract count in the polls${m.sessDate ? ` of ${fmtTradeDate(m.sessDate, true)}` : ''}`
+        : 'Live feed unavailable';
     return `<div class="lvc lvc--${ex}"><div class="lvc-top">${name}</div><div class="lvc-empty">${msg}</div></div>`;
   }
   const open = m.kind === 'live' || m.kind === 'stale';
   const pill = m.kind === 'live' ? `<span class="lvc-pill lvc-pill--live"><i></i>Live ${m.time}</span>`
     : m.kind === 'stale' ? `<span class="lvc-pill lvc-pill--stale" title="Last poll ${m.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
       : `<span class="lvc-pill"><i></i>Closed · ${fmtTradeDate(m.sessDate, true)}</span>`;
-  const cr = v => `₹${fmtNum(v, 1)}`;
-  const segTitle = m.segs.map(([k, v]) => `${k} ₹${fmtNum(v, 2)}`).join(' · ') + ' Cr';
-  const predTitle = `Predicted close: ${m.method}`;
+  const cr = u.fig;
+  const segTitle = m.segs.map(([k, v]) => `${k} ${u.seg(v)}`).join(' · ') + ` ${u.segUnit}`;
+  // Contracts read on the revenue's share-of-day curve until enough sessions of their own are archived
+  const curveNote = m.curve
+    ? `; the shares are revenue's: the archive has ${m.curve.have} of ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contracts so far`
+    : '';
+  const predTitle = `Predicted close: ${m.method}${curveNote}`;
+  const curveChip = m.curve
+    ? ` <span class="lvc-warn" title="Until ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contract counts are archived (${m.curve.have} so far), the predicted close and range use the share of the day's revenue past sessions had reached by now">revenue curve</span>`
+    : '';
 
   let head, side, footL;
   if (m.actual != null) {
     head = `<span class="lvc-big">${cr(m.actual)}</span><span class="lvc-lbl">Cr actual close</span>
       ${m.pred != null ? `<span class="lvc-lbl" title="${predTitle}">· predicted ${cr(m.pred)}</span>` : ''}`;
     side = m.predError != null ? `prediction ${rxSignedPct(m.predError)} off` : '';
-    footL = `actual close at today's rates${flagTags(m.actualFlags)}`;
+    footL = `${u.closeFoot}${flagTags(m.actualFlags)}`;
   } else {
     head = `<span class="lvc-big" title="${segTitle}">${cr(m.booked)}</span><span class="lvc-lbl">Cr ${open ? 'booked' : 'at last poll'}</span>
       <span class="lvc-arrow" aria-hidden="true">→</span>
       <span class="lvc-big" title="${predTitle}">${m.pred != null ? cr(m.pred) : '—'}</span><span class="lvc-lbl">${open ? 'close' : 'predicted'}</span>`;
     side = m.pctOfClose != null ? `${Math.round(m.pctOfClose * 100)}% of close` : '';
     footL = m.range
-      ? `<span title="Revenue so far ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt} · n = ${m.range.n}">typical range ₹${fmtNum(m.range.lo, 1)}–${fmtNum(m.range.hi, 1)} · n ${m.range.n}</span>`
+      ? `<span title="${u.soFar} ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt} · n = ${m.range.n}${curveNote}">typical range ${cr(m.range.lo)}–${u.fig(m.range.hi).replace(/^₹/, '')} · n ${m.range.n}</span>`
+        + curveChip
         + (m.outsideRange ? ` <span class="lvc-warn" title="The live model's close (₹${fmtNum(m.predModel, 1)} Cr) is ${m.outsideRange} the range; the close shown is the share-of-day estimate, the middle of the range">live model ${m.outsideRange} range</span>` : '')
       : m.sessionDone ? 'session complete · official close with the evening data' : 'typical range needs complete past sessions';
   }
   const footR = open ? fmtSessionProgress(m.elapsed) : `last poll ${m.time} IST`;
   const b = m.bar;
+  const w = u.words;
   const barLabel = m.actual != null
-    ? `Actual close ${cr(m.actual)} crore${m.pred != null ? `, predicted ${cr(m.pred)} crore` : ''}`
-    : `${cr(m.booked)} crore booked of a predicted ${m.pred != null ? cr(m.pred) : 'unknown'} crore close${m.range ? `, typical range ${cr(m.range.lo)} to ${cr(m.range.hi)} crore` : ''}`;
+    ? `Actual close ${cr(m.actual)} ${w}${m.pred != null ? `, predicted ${cr(m.pred)} ${w}` : ''}`
+    : `${cr(m.booked)} ${w} booked of a predicted ${m.pred != null ? cr(m.pred) : 'unknown'} ${w} close${m.range ? `, typical range ${cr(m.range.lo)} to ${cr(m.range.hi)} ${w}` : ''}`;
   const bar = `<div class="lvc-bar" role="img" aria-label="${barLabel}">
       <div class="lvc-fill" style="width:${(b.fill || 0).toFixed(1)}%"></div>
       ${b.lo != null ? `<div class="lvc-band" style="left:${b.lo.toFixed(1)}%;width:${(b.hi - b.lo).toFixed(1)}%"></div>` : ''}
       ${b.mark != null ? `<div class="lvc-mark" style="left:${b.mark.toFixed(1)}%"></div>` : ''}
     </div>`;
-  return `<div class="lvc lvc--${ex}" title="${ex.toUpperCase()} total revenue at today's statutory fees, from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is at today's fees too, so it is compared like for like">
+  return `<div class="lvc lvc--${ex}" title="${u.title(ex)}">
     <div class="lvc-top">${name}${pill}<span class="lvc-side">${side}</span></div>
     <div class="lvc-nums">${head}</div>
     ${bar}
@@ -1438,7 +1610,9 @@ function renderLiveCards() {
   // takes down the NSE/BSE cards or the banner that buildLiveCards refreshes next.
   let vix = '';
   try { vix = vixTickerHTML(vixTickerNow()); } catch (e) { console.warn('VIX ticker failed', e); }
-  el.innerHTML = LIVE_CARD_EXCHANGES.map(ex => liveCardHTML(ex, liveCardFor(ex))).join('') + vix;
+  // In F&O contracts under the Revenue Summary's Contracts toggle (NSE, BSE and NSE+BSE views)
+  const contracts = contractsModeActive();
+  el.innerHTML = LIVE_CARD_EXCHANGES.map(ex => liveCardHTML(ex, contracts ? liveContractsCardFor(ex) : liveCardFor(ex))).join('') + vix;
   try { vixPanelSyncToday(); } catch (e) { console.warn('VIX panel sync failed', e); }
 }
 

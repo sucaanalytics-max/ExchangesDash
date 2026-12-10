@@ -1,0 +1,506 @@
+{
+ "generated_at": "2026-12-10T05:15:31Z",
+ "today": "2026-12-10",
+ "holidays_known_to": "2026-12-31",
+ "rule": {
+  "entry_sessions_before": 11,
+  "exit_sessions_after": 1,
+  "note": "Buy at the close entry_sessions_before sessions before the results session (the first trading day on or after the results date), so the position holds the 10 sessions before it; sell at the close of the session after."
+ },
+ "sources": "NSE corporate board meetings and announcements; BSE announcements for MCX (scrip 534091)",
+ "names": {
+  "angelone": {
+   "name": "Angel One",
+   "listing": "NSE:ANGELONE",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-01-14",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-01-15 + 52 weeks",
+    "results_session": "2027-01-14",
+    "entry_close": "2026-12-30",
+    "exit_close": "2027-01-15"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-10-15",
+    "filed_at": "2026-10-15 17:18:59",
+    "results_session": "2026-10-15",
+    "entry_close": "2026-09-29",
+    "exit_close": "2026-10-16",
+    "timing": "after close",
+    "reaction_session": "2026-10-16"
+   },
+   "history": [
+    {
+     "date": "2026-01-15",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2025-12-16",
+     "source": "exchange",
+     "filed_at": "2026-01-15 18:22:01",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-04-16",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-03-27",
+     "source": "exchange",
+     "filed_at": "2026-04-16 19:59:48",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-07-15",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-06-19",
+     "source": "exchange",
+     "filed_at": "2026-07-15 17:42:36",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-10-15",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-09-21",
+     "source": "exchange",
+     "filed_at": "2026-10-15 17:18:59",
+     "filing_checked": null
+    }
+   ]
+  },
+  "mcx": {
+   "name": "MCX",
+   "listing": "BSE:534091",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-01-22",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-01-23 + 52 weeks",
+    "results_session": "2027-01-22",
+    "entry_close": "2027-01-07",
+    "exit_close": "2027-01-25"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-11-03",
+    "filed_at": "2026-11-03 19:41:05",
+    "results_session": "2026-11-03",
+    "entry_close": "2026-10-16",
+    "exit_close": "2026-11-04",
+    "timing": "after close",
+    "reaction_session": "2026-11-04"
+   },
+   "history": [
+    {
+     "date": "2026-01-23",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2026-01-05",
+     "source": "exchange",
+     "filed_at": "2026-01-23 19:46:51",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-05-08",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-04-22",
+     "source": "exchange",
+     "filed_at": "2026-05-08 20:53:41",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-08-04",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-07-20",
+     "source": "exchange",
+     "filed_at": "2026-08-04 19:53:12",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-11-03",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-10-13",
+     "source": "exchange",
+     "filed_at": "2026-11-03 19:41:05",
+     "filing_checked": null
+    }
+   ]
+  },
+  "mosl": {
+   "name": "Motilal Oswal (MOSL)",
+   "listing": "NSE:MOTILALOFS",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-01-26",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-01-27 + 52 weeks",
+    "results_session": "2027-01-26",
+    "entry_close": "2027-01-11",
+    "exit_close": "2027-01-27"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-10-29",
+    "filed_at": "2026-10-29 17:20:18",
+    "results_session": "2026-10-29",
+    "entry_close": "2026-10-13",
+    "exit_close": "2026-10-30",
+    "timing": "after close",
+    "reaction_session": "2026-10-30"
+   },
+   "history": [
+    {
+     "date": "2024-07-25",
+     "quarter": "Q1 FY 2025",
+     "announced_on": "2024-07-18",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2024-10-28",
+     "quarter": "Q2 FY 2025",
+     "announced_on": "2024-10-21",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-01-28",
+     "quarter": "Q3 FY 2025",
+     "announced_on": "2025-01-21",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-04-25",
+     "quarter": "Q4 FY 2025",
+     "announced_on": "2025-04-18",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-07-24",
+     "quarter": "Q1 FY 2026",
+     "announced_on": "2025-07-17",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-10-30",
+     "quarter": "Q2 FY 2026",
+     "announced_on": "2025-10-23",
+     "source": "exchange",
+     "filed_at": "2025-10-30 17:18:37",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-01-27",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2026-01-20",
+     "source": "exchange",
+     "filed_at": "2026-01-27 17:06:57",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-04-29",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-04-22",
+     "source": "exchange",
+     "filed_at": "2026-04-29 17:52:13",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-07-23",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-07-16",
+     "source": "exchange",
+     "filed_at": "2026-07-23 16:06:16",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-10-29",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-10-22",
+     "source": "exchange",
+     "filed_at": "2026-10-29 17:20:18",
+     "filing_checked": null
+    }
+   ]
+  },
+  "bse": {
+   "name": "BSE",
+   "listing": "NSE:BSE",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-02-08",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-02-09 + 52 weeks",
+    "results_session": "2027-02-08",
+    "entry_close": "2027-01-22",
+    "exit_close": "2027-02-09"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-11-04",
+    "filed_at": "2026-11-04 18:01:52",
+    "results_session": "2026-11-04",
+    "entry_close": "2026-10-19",
+    "exit_close": "2026-11-05",
+    "timing": "after close",
+    "reaction_session": "2026-11-05"
+   },
+   "history": [
+    {
+     "date": "2024-11-12",
+     "quarter": "Q2 FY 2025",
+     "announced_on": "2024-10-16",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-02-06",
+     "quarter": "Q3 FY 2025",
+     "announced_on": "2025-01-17",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-05-06",
+     "quarter": "Q4 FY 2025",
+     "announced_on": "2025-04-21",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-08-07",
+     "quarter": "Q1 FY 2026",
+     "announced_on": "2025-07-16",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-11-11",
+     "quarter": "Q2 FY 2026",
+     "announced_on": "2025-10-23",
+     "source": "exchange",
+     "filed_at": "2025-11-11 18:02:01",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-02-09",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2026-01-13",
+     "source": "exchange",
+     "filed_at": "2026-02-09 18:40:23",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-05-07",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-04-20",
+     "source": "exchange",
+     "filed_at": "2026-05-07 17:36:03",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-08-04",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-07-14",
+     "source": "exchange",
+     "filed_at": "2026-08-04 18:45:52",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-11-04",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-10-13",
+     "source": "exchange",
+     "filed_at": "2026-11-04 18:01:52",
+     "filing_checked": null
+    }
+   ]
+  },
+  "groww": {
+   "name": "Groww",
+   "listing": "NSE:GROWW",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-01-13",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-01-14 + 52 weeks",
+    "results_session": "2027-01-13",
+    "entry_close": "2026-12-29",
+    "exit_close": "2027-01-14"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-10-14",
+    "filed_at": "2026-10-14 12:46:35",
+    "results_session": "2026-10-14",
+    "entry_close": "2026-09-28",
+    "exit_close": "2026-10-15",
+    "timing": "during hours",
+    "reaction_session": "2026-10-14"
+   },
+   "history": [
+    {
+     "date": "2025-11-21",
+     "quarter": "Q2 FY 2026",
+     "announced_on": "2025-11-17",
+     "source": "exchange",
+     "filed_at": "2025-11-21 10:26:44",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-01-14",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2026-01-07",
+     "source": "exchange",
+     "filed_at": "2026-01-14 12:35:30",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-04-20",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-04-14",
+     "source": "exchange",
+     "filed_at": "2026-04-20 13:02:16",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-07-15",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-07-08",
+     "source": "exchange",
+     "filed_at": "2026-07-15 11:30:47",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-10-14",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-10-07",
+     "source": "exchange",
+     "filed_at": "2026-10-14 12:46:35",
+     "filing_checked": null
+    }
+   ]
+  },
+  "cdsl": {
+   "name": "CDSL",
+   "listing": "NSE:CDSL",
+   "next": {
+    "quarter": "Q3 FY 2027",
+    "date": "2027-01-30",
+    "status": "provisional",
+    "announced_on": null,
+    "basis": "2026-01-31 + 52 weeks",
+    "results_session": "2027-02-01",
+    "entry_close": "2027-01-15",
+    "exit_close": "2027-02-02"
+   },
+   "last": {
+    "quarter": "Q2 FY 2027",
+    "date": "2026-10-31",
+    "filed_at": "2026-10-31 14:16:33",
+    "results_session": "2026-11-02",
+    "entry_close": "2026-10-15",
+    "exit_close": "2026-11-03",
+    "timing": "non-trading day",
+    "reaction_session": "2026-11-02"
+   },
+   "history": [
+    {
+     "date": "2024-08-03",
+     "quarter": "Q1 FY 2025",
+     "announced_on": "2024-07-17",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2024-10-26",
+     "quarter": "Q2 FY 2025",
+     "announced_on": "2024-10-14",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-01-25",
+     "quarter": "Q3 FY 2025",
+     "announced_on": "2025-01-16",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-05-03",
+     "quarter": "Q4 FY 2025",
+     "announced_on": "2025-04-17",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-07-26",
+     "quarter": "Q1 FY 2026",
+     "announced_on": "2025-07-14",
+     "source": "exchange",
+     "filed_at": null,
+     "filing_checked": null
+    },
+    {
+     "date": "2025-11-01",
+     "quarter": "Q2 FY 2026",
+     "announced_on": "2025-10-16",
+     "source": "exchange",
+     "filed_at": "2025-11-01 13:26:13",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-01-31",
+     "quarter": "Q3 FY 2026",
+     "announced_on": "2026-01-06",
+     "source": "exchange",
+     "filed_at": "2026-01-31 13:00:53",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-05-02",
+     "quarter": "Q4 FY 2026",
+     "announced_on": "2026-04-17",
+     "source": "exchange",
+     "filed_at": "2026-05-02 15:08:36",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-08-01",
+     "quarter": "Q1 FY 2027",
+     "announced_on": "2026-07-10",
+     "source": "exchange",
+     "filed_at": "2026-08-01 12:44:10",
+     "filing_checked": null
+    },
+    {
+     "date": "2026-10-31",
+     "quarter": "Q2 FY 2027",
+     "announced_on": "2026-10-12",
+     "source": "exchange",
+     "filed_at": "2026-10-31 14:16:33",
+     "filing_checked": null
+    }
+   ]
+  }
+ },
+ "errors": []
+}

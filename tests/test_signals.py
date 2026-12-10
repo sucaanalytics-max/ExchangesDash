@@ -3,7 +3,8 @@
 Each measure's daily series (NSE+BSE summed on the dates both have, modelled
 MCX rows and unpublished counts left out), a quarter's daily average against
 the quarter before's, the running average by session, quarter labels across
-the FY boundary, and which quarter the tab opens on in results season."""
+the FY boundary, which quarter the tab opens on in results season, and the
+results calendar's cells (data/results_calendar.json)."""
 
 import unittest
 
@@ -86,6 +87,58 @@ class QuarterChange(unittest.TestCase):
         self.assertAlmostEqual(out[0]["chg"], 0.1)
         self.assertAlmostEqual(out[1]["chg"], 0.2)
         self.assertEqual(js_eval(SIG_JS, "sigRunning(DATA, null)", self.SERIES), [])
+
+
+CAL_JS = SIG_JS + ["SIG_NAMES", "rxDate", "rxChip", "escHtml", "sigCalendarFor", "sigShortDate", "sigClock",
+                   "sigCalendarHTML", "sigCalendarNote", "sigTodayIST"]
+CAL = {
+    "generated_at": "2026-11-29T09:40:11Z", "holidays_known_to": "2026-12-31",
+    "names": {
+        "angelone": {"next": {"quarter": "Q3 FY 2027", "date": "2027-01-14", "status": "provisional", "basis": "2026-01-15 + 52 weeks",
+                              "entry_close": "2026-12-30", "exit_close": "2027-01-15"},
+                     "last": {"quarter": "Q2 FY 2027", "date": "2026-10-15", "filed_at": "2026-10-15 17:18:59", "timing": "after close",
+                              "reaction_session": "2026-10-16", "exit_close": "2026-10-16"}},
+        "mcx": {"next": {"quarter": "Q3 FY 2027", "date": "2027-01-22", "status": "announced", "announced_on": "2026-11-20",
+                         "entry_close": "2026-11-27", "exit_close": "2026-12-01"},
+                "last": {"quarter": "Q2 FY 2027", "date": "2026-11-03", "filed_at": None}},
+    },
+}
+
+
+@unittest.skipUnless(NODE, "needs node")
+class Calendar(unittest.TestCase):
+    def ev(self, expr):
+        return js_eval(CAL_JS, expr, CAL)
+
+    def test_the_quarter_shown_picks_the_next_or_the_last_results(self):
+        self.assertEqual(self.ev("['Q3 FY 2027', 'Q2 FY 2027', 'Q1 FY 2027'].map(q => (sigCalendarFor(DATA, 'angelone', q) || {}).kind || null)"),
+                         ["next", "last", None])
+        self.assertIsNone(self.ev("sigCalendarFor(DATA, 'groww', 'Q3 FY 2027')"))
+        self.assertIsNone(self.ev("sigCalendarFor(null, 'angelone', 'Q3 FY 2027')"))
+
+    def test_next_results_cell(self):
+        html = self.ev("sigCalendarHTML(sigCalendarFor(DATA, 'angelone', 'Q3 FY 2027'), '2026-11-29', DATA.holidays_known_to)")
+        for part in ("about 14 Jan 2027", "provisional", "enter 30 Dec · exit 15 Jan †", "Buy at the close of 30 Dec 2026"):
+            self.assertIn(part, html)
+        html = self.ev("sigCalendarHTML(sigCalendarFor(DATA, 'mcx', 'Q3 FY 2027'), '2026-11-29', DATA.holidays_known_to)")
+        self.assertIn("announced", html)
+        self.assertIn("entered 27 Nov · exit 1 Dec", html)
+        self.assertNotIn("about", html)
+        self.assertNotIn("†", html)
+
+    def test_filed_and_due_cells(self):
+        html = self.ev("sigCalendarHTML(sigCalendarFor(DATA, 'angelone', 'Q2 FY 2027'), '2026-11-29', DATA.holidays_known_to)")
+        self.assertIn("after close", html)
+        self.assertIn("filed 15 Oct, 17:18 IST · exit 16 Oct", html)
+        self.assertIn("filing due", self.ev("sigCalendarHTML(sigCalendarFor(DATA, 'mcx', 'Q2 FY 2027'), '2026-11-29', null)"))
+
+    def test_note_and_today_in_india(self):
+        note = self.ev("sigCalendarNote(DATA, 'Q3 FY 2027')")
+        self.assertIn("1 announced, 1 provisional", note)
+        self.assertIn("29 Nov 2026", note)
+        self.assertIn("Holidays after 31 Dec 2026", note)
+        self.assertIn("could not be loaded", self.ev("sigCalendarNote(null, 'Q3 FY 2027')"))
+        self.assertEqual(self.ev("sigTodayIST(new Date('2026-11-29T20:00:00Z'))"), "2026-11-30")
 
 
 if __name__ == "__main__":

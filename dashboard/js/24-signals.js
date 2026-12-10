@@ -12,7 +12,9 @@
 // the signal is the quarter's figure on its last session. In results season
 // (the first SIG_SEASON_SESSIONS sessions of a quarter) the tab opens on the
 // completed quarter, whose results are then being reported. The backtest
-// figures are fixed text from the Signal Book, not recomputed here.
+// figures are fixed text from the Signal Book, not recomputed here. Results
+// dates, the rule's entry and exit closes and each latest filing's time come
+// from data/results_calendar.json (scripts/results_calendar.py, every weekday).
 // ========================
 
 // Activity measures: the exchanges whose daily rows they read and the field summed
@@ -29,18 +31,21 @@ const SIG_HEADLINE = ['adr', 'fo', 'bse', 'mcx'];
 const SIG_COLORS = { adr: RX.model, fo: '#7A5BB5', bse: RX.rev, mcx: RX.pos };
 
 // The names the rule applies to, with the measure read for each and the Signal Book's record.
+// id: the name's key in data/results_calendar.json (scripts/results_calendar.py NAMES).
 // proxy: the measure stands in for the company's own count, which the dashboard does not have yet.
 // short: down quarters lost money in the backtest, so a paper short is listed too.
+// Records are scored from each filing's time stamp (the Signal Book's re-score of 26 Nov 2026):
+// the first session after the filing, with the two-session figure where it differs.
 const SIG_NAMES = [
-  { name: 'Angel One', measure: 'fo', proxy: 'Stands in for Angel One’s own F&amp;O order count (reported monthly), which is the signal and is not in the dashboard yet.',
+  { id: 'angelone', name: 'Angel One', measure: 'fo', proxy: 'Stands in for Angel One’s own F&amp;O order count (reported monthly), which is the signal and is not in the dashboard yet.',
     record: 'Own F&amp;O orders called 17 of 23 results since 2021 (74 %)',
     rule: 'Orders up: +15.1 % a trade, 13 of 16 won · down: −5.5 %, 7 of 8 lost', short: true },
-  { name: 'MCX', measure: 'mcx', record: 'Called 7 of 8 results since mid-2023 (88 %)' },
-  { name: 'Motilal Oswal (MOSL)', measure: 'adr', record: 'Called 9 of 13 results since 2023 (69 %)' },
-  { name: 'BSE', measure: 'bse', record: 'Called 8 of 13 results since 2023 (62 %)' },
-  { name: 'Groww', measure: 'adr', record: '4 results since its Nov 2025 listing: too few to score' },
-  { name: 'CDSL', measure: 'cash', proxy: 'The signal is CDSL’s new demat accounts (rank corr. +0.41 over 33 results since 2018), not in the dashboard yet; NSE cash trades are the secondary measure (+0.54 over 11 results).',
-    record: 'New demat accounts: rank corr. +0.41 with the results-day move over 33 results since 2018',
+  { id: 'mcx', name: 'MCX', measure: 'mcx', record: 'Called 6 of 8 results since mid-2023 (75 %)' },
+  { id: 'mosl', name: 'Motilal Oswal (MOSL)', measure: 'adr', record: 'Rank corr. +0.64 since 2023; direction 7 of 13 on the first session, 9 of 13 over two' },
+  { id: 'bse', name: 'BSE', measure: 'bse', record: 'Revenue does not call the reaction (6 of 13 since 2023); the rule still made +7.3 % a trade on BSE, from the run-up' },
+  { id: 'groww', name: 'Groww', measure: 'adr', record: '4 results since its Nov 2025 listing: too few to score' },
+  { id: 'cdsl', name: 'CDSL', measure: 'cash', proxy: 'The signal is CDSL’s new demat accounts (rank corr. +0.42 over 33 results since 2018), not in the dashboard yet; NSE cash trades are the secondary measure (+0.54 over 11 results).',
+    record: 'New demat accounts: rank corr. +0.42 with the reaction over 33 results since 2018',
     rule: 'New accounts down: −5.6 % a trade, 13 of 14 lost · up: +1.8 %', short: true },
 ];
 
@@ -50,6 +55,67 @@ const SIG_SEASON_SESSIONS = 30;
 const SIG_CHART_FROM = 5;
 
 const SIG_STATE = { seq: 0, basis: null };
+
+// ── Results calendar (data/results_calendar.json) ────────────────────────────
+
+// A name's calendar entry for `quarter`: the latest results when they are that
+// quarter's ({ kind: 'last', … }), else the next ({ kind: 'next', … }), else null.
+function sigCalendarFor(cal, id, quarter) {
+  const r = cal && cal.names && cal.names[id];
+  if (!r) return null;
+  if (r.last && r.last.quarter === quarter) return { kind: 'last', ...r.last };
+  if (r.next && r.next.quarter === quarter) return { kind: 'next', ...r.next };
+  return null;
+}
+
+// "30 Dec" from "2026-12-30" (the cell's first line carries the year)
+function sigShortDate(iso) {
+  return rxDate(iso).replace(/ \d{4}$/, '');
+}
+
+// "15:30 IST" from "2026-11-03 19:41:05"
+function sigClock(ts) {
+  const m = /\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})/.exec(ts || '');
+  return m ? `${m[1]}:${m[2]} IST` : '';
+}
+
+// The Results date cell: date, status chip, and the rule's trade dates or the filing.
+// `today` is an ISO date (IST); `knownTo` the last date whose holidays the calendar has.
+function sigCalendarHTML(c, today, knownTo) {
+  if (!c) return '—';
+  const d = rxDate(c.date);
+  if (c.kind === 'last') {
+    if (!c.filed_at) {
+      return `<b>${escHtml(d)}</b> ${rxChip(c.date > today ? 'announced' : 'filing due', 'warn')}`;
+    }
+    const tip = c.timing === 'during hours' ? 'Filed while the market was open: that day trades on it'
+      : `The market first traded on it on ${rxDate(c.reaction_session)}`;
+    return `<b>${escHtml(d)}</b> <span title="${escHtml(tip)}">${rxChip(escHtml(c.timing), 'data')}</span>`
+      + `<br><span class="rx-src">filed ${escHtml(sigShortDate(c.filed_at))}, ${escHtml(sigClock(c.filed_at))} · exit ${escHtml(sigShortDate(c.exit_close))}</span>`;
+  }
+  const prov = c.status === 'provisional';
+  const chip = prov
+    ? `<span title="${escHtml(`Not announced yet: last year's date for this quarter moved to the same weekday (${c.basis || ''})`)}">${rxChip('provisional', 'warn')}</span>`
+    : `<span title="${escHtml(c.announced_on ? `Announced ${rxDate(c.announced_on)}` : 'Announced')}">${rxChip('announced', 'ok')}</span>`;
+  const entered = c.entry_close <= today;
+  const beyond = knownTo && c.exit_close > knownTo ? ' †' : '';
+  const tip = `Buy at the close of ${rxDate(c.entry_close)}, 11 sessions before the results session (${rxDate(c.results_session || c.date)}), and sell at the close of ${rxDate(c.exit_close)}`;
+  return `<b>${prov ? 'about ' : ''}${escHtml(d)}</b> ${chip}`
+    + `<br><span class="rx-src" title="${escHtml(tip)}">${entered ? 'entered' : 'enter'} ${escHtml(sigShortDate(c.entry_close))} · exit ${escHtml(sigShortDate(c.exit_close))}${beyond}</span>`;
+}
+
+// Today's date in India (YYYY-MM-DD)
+function sigTodayIST(now = new Date()) {
+  return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+async function sigLoadCalendar() {
+  try {
+    return (await fetchDataFile('./data/results_calendar.json')).json;
+  } catch (e) {
+    return null;
+  }
+}
 
 // "Q3 FY 2027" → "Q2 FY 2027"; "Q1 FY 2027" → "Q4 FY 2026"
 function sigPrevQuarter(label) {
@@ -133,7 +199,8 @@ function sigReadingHTML(qc, name) {
     : rxChip(name.short ? 'Down: skip; paper short' : 'Down: skip', 'bad');
 }
 
-function sigTableHTML(qcs) {
+function sigTableHTML(qcs, cal, quarter, today) {
+  const knownTo = cal && cal.holidays_known_to;
   const rows = SIG_NAMES.map(n => {
     const m = SIG_MEASURES[n.measure], qc = qcs[n.measure];
     const measure = `${escHtml(m.label)}${n.proxy ? ` <span title="${escHtml(n.proxy.replace(/&amp;/g, '&'))}">${rxChip('proxy', 'warn')}</span>` : ''}`;
@@ -141,9 +208,10 @@ function sigTableHTML(qcs) {
       <td><b>${escHtml(n.name)}</b></td>
       <td class="rx-hl ${qc && qc.chg > 0 ? 'rx-up' : qc && qc.chg < 0 ? 'rx-dn' : ''}">${qc ? rxSignedPct(qc.chg) : '—'}</td>
       <td class="rx-l">${sigReadingHTML(qc, n)}</td>
+      <td class="sig-cal">${cal ? sigCalendarHTML(sigCalendarFor(cal, n.id, quarter), today, knownTo) : '—'}</td>
       <td>${qc ? sigValueText(qc.prevAvg, m.unit) : '—'}</td>
       <td>${qc ? sigValueText(qc.avg, m.unit) : '—'}</td>
-      <td class="rx-l">${measure}</td>
+      <td class="sig-measure">${measure}</td>
       <td class="rx-wrap">${n.record}${n.rule ? `<br><span class="rx-src">${n.rule}</span>` : ''}</td>
     </tr>`;
   }).join('');
@@ -152,6 +220,7 @@ function sigTableHTML(qcs) {
     <thead><tr><th scope="col">Company</th>
       <th scope="col" class="rx-hl" title="(this quarter − the quarter before) ÷ the quarter before, on daily averages">Change</th>
       <th scope="col" class="rx-l">Reading</th>
+      <th scope="col" class="rx-l" title="The quarter's results date and the rule's entry and exit closes; once filed, when the filing came">Results</th>
       <th scope="col" title="Daily average over the quarter before">${escHtml(any ? any.prev : 'Previous quarter')}</th>
       <th scope="col" title="Daily average over the quarter's sessions so far">${escHtml(any ? any.quarter : 'Quarter')}</th>
       <th scope="col" class="rx-l">Activity measure</th><th scope="col" class="rx-l">Backtest record</th></tr></thead>
@@ -159,13 +228,30 @@ function sigTableHTML(qcs) {
   </table></div>`;
 }
 
+// One line on where the dates come from, how fresh they are and their holiday caveat
+function sigCalendarNote(cal, quarter) {
+  if (!cal || !cal.names) return 'Results dates could not be loaded: confirm each board meeting before its entry date.';
+  const recs = SIG_NAMES.map(n => sigCalendarFor(cal, n.id, quarter)).filter(Boolean);
+  const ann = recs.filter(c => c.kind === 'next' && c.status === 'announced').length;
+  const prov = recs.filter(c => c.kind === 'next' && c.status === 'provisional').length;
+  const filed = recs.filter(c => c.kind === 'last' && c.filed_at).length;
+  const parts = [];
+  if (ann) parts.push(`${ann} announced`);
+  if (prov) parts.push(`${prov} provisional (last year's date, same weekday)`);
+  if (filed) parts.push(`${filed} filed`);
+  const beyond = recs.some(c => c.exit_close && cal.holidays_known_to && c.exit_close > cal.holidays_known_to)
+    ? ` † Holidays after ${rxDate(cal.holidays_known_to)} are not in the calendar yet, so those dates assume every weekday trades.` : '';
+  return `Results dates: ${parts.join(', ') || 'none for this quarter'} · from the companies' board-meeting notices to NSE (MCX: BSE), checked each weekday evening, last ${rxDate((cal.generated_at || '').slice(0, 10))}.${beyond}`;
+}
+
 function sigHowHTML() {
   return rxHow('How this is read', `
-    <p><b>The rule.</b> Hold the stock and short Nifty futures at its rolling 250-day beta from the close 10 sessions before its results to the close of the session after, only when the quarter's activity rose against the quarter before. Since 2023, on the exchange-activity names (BSE, MCX, MOSL, Groww): <b>+6.1 % a trade after costs, 73 % won, t 3.2, 30 trades</b>. A quarter's NSE+BSE revenue change called the direction of the results-day move in 64 % of 50 results since 2023 (rank corr. +0.48).</p>
+    <p><b>The rule.</b> Hold the stock and short Nifty futures at its rolling 250-day beta through the 10 sessions before its results day, the results day and the session after (enter at the close 11 sessions before, exit at the close of the session after), only when the quarter's activity rose against the quarter before. Since 2023, on the exchange-activity names (BSE, MCX, MOSL, Groww): <b>+6.1 % a trade after costs, 73 % won, t 3.2, 30 trades</b>. Measured from each filing's time stamp, a quarter's revenue change lines up with the first session after the filing at rank corr. +0.39 over 50 results since 2023, with the direction right 56 % of the time (64 % over two sessions).</p>
     <ul>
       <li><b>A regime, not a law.</b> Rebuilt back to 2017, BSE's and MCX's activity did not call their results before mid-2023 (40 results, direction right 40 %). The link dates from when F&amp;O transaction revenue came to dominate both exchanges' earnings; stop using it if it fails for two seasons running.</li>
       <li><b>Angel One and CDSL</b> are read on their own counts in the backtest (F&amp;O orders; new demat accounts), which are not in this dashboard yet, so their rows show a proxy. For both, down quarters lost money, so a paper short is listed when the reading is down.</li>
-      <li><b>Provisional until the quarter ends.</b> The signal is the quarter's daily average on its last session; a reading partway through can still turn. Results dates are not in the dashboard: confirm each board meeting before the entry date.</li>
+      <li><b>Provisional until the quarter ends.</b> The signal is the quarter's daily average on its last session; a reading partway through can still turn.</li>
+      <li><b>Results dates</b> come from each company's board-meeting notice to NSE (MCX's to BSE), read every weekday evening. Until a company announces, the date is last year's for the same quarter moved forward 52 weeks to the same weekday, marked provisional. Once it files, the row shows when: after the close or on a holiday, the market first trades on it the next session, which is where the Signal Book now measures the reaction.</li>
       <li>Daily averages are over the quarter's sessions; NSE+BSE measures use the dates both exchanges have, MCX its actual (not modelled) days, and Muhurat and DR-test sessions are left out. NSE and BSE revenue is at today's rates, as everywhere on the dashboard.</li>
       <li>Source of the backtest figures: Tusk's Capital Markets Signal Book (November 2026). They are fixed text, not recomputed from these files.</li>
     </ul>`);
@@ -179,7 +265,7 @@ async function buildSignals() {
   const own = VIEW_LOADED && !DATA.components ? VIEW_LOADED.exchange : null;
   const cached = ['nse', 'bse', 'mcx'].filter(e => e !== own);
   if (cached.some(e => !MARKET_RAW[e])) el.innerHTML = `<div class="rx">${rxPanel({ title: 'Results signals', body: '<div class="rx-empty"><b>Loading NSE, BSE and MCX data…</b></div>' })}</div>`;
-  await ensureFreshMarketData(cached);
+  const [, cal] = await Promise.all([ensureFreshMarketData(cached), sigLoadCalendar()]);
   if (seq !== SIG_STATE.seq || currentExchange !== ex) return;   // rebuilt or switched away while loading
   const rowsByEx = {};
   ['nse', 'bse', 'mcx'].forEach(e => { rowsByEx[e] = (rawFor(e) || {}).daily_all || null; });
@@ -226,8 +312,8 @@ async function buildSignals() {
       </div>
       ${kpis}
       ${rxPanel({ title: 'Hold into results when activity rose', meta: `${escHtml(quarter)} against ${escHtml(sigPrevQuarter(quarter))} · daily averages`,
-        body: sigTableHTML(qcs),
-        foot: 'Up: hold the stock hedged with Nifty futures from 10 sessions before results to the session after. Down: skip; for Angel One and CDSL, whose down quarters lost money, also note a paper short. Hover a proxy chip for what the signal really counts.',
+        body: sigTableHTML(qcs, cal, quarter, sigTodayIST()),
+        foot: `Up: hold the stock hedged with Nifty futures from the entry close to the exit close. Down: skip; for Angel One and CDSL, whose down quarters lost money, also note a paper short. Hover a proxy chip for what the signal really counts. ${escHtml(sigCalendarNote(cal, quarter))}`,
         how: sigHowHTML() })}
       ${rxPanel({ title: 'The quarter so far against the quarter before', meta: '<span data-sig="meta"></span>',
         body: `${rxCanvas('chartSignalsRunning')}<div class="rx-pb" data-sig="legend"></div>`,

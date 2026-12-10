@@ -80,7 +80,8 @@ class PredictorMirrorsPipeline(unittest.TestCase):
         if not model:
             self.skipTest("committed nse_pnl has no two actual quarters with a revenue split")
         txn = 3500.0
-        py = nse.compute_predicted_quarters({"transaction_rev_extrapolated": txn}, hist,
+        py = nse.compute_predicted_quarters({"transaction_rev_extrapolated": txn, "daily_avg_rev": txn / 62,
+                                             "expected_trading_days": 62}, hist,
                                             [{"quarter": "Q3 FY 2027", "days": 11, "total_rev": 620.0}])["Q3 FY 2027"]
         # 11 sessions banked (₹620 Cr), 51 left at a daily rate that lands the quarter on `txn`
         rest_adr = (txn - 620.0) / 51
@@ -106,7 +107,9 @@ class PredictorMirrorsPipeline(unittest.TestCase):
         if not model:
             self.skipTest("committed nse_pnl has no two actual quarters with a revenue split")
         seg_txn, otx = 3500.0, 0.74
-        py = nse.compute_predicted_quarters({"transaction_rev_extrapolated": seg_txn + otx * 62, "other_txn_rev": otx * 62},
+        py = nse.compute_predicted_quarters({"transaction_rev_extrapolated": seg_txn + otx * 62, "other_txn_rev": otx * 62,
+                                             "daily_avg_rev": seg_txn / 62, "other_txn_per_day": otx,
+                                             "expected_trading_days": 62},
                                             hist, [{"quarter": "Q3 FY 2027", "days": 11, "total_rev": 620.0}])["Q3 FY 2027"]
         rest_adr = (seg_txn - 620.0) / 51
         ctx = {"segs": ["opt", "fut", "cash"], "n": 11, "banked": {"opt": 500.0, "fut": 40.0, "cash": 80.0}}
@@ -124,17 +127,20 @@ class PredictorMirrorsPipeline(unittest.TestCase):
                 self.assertAlmostEqual(js[k], py[pk], delta=0.011)
 
     def test_nse_special_sessions_mirror(self):
-        # A Muhurat in the current quarter: banked in the forecast, not grown into the next
+        # A Muhurat in the current quarter: banked in the forecast, not carried into the next
         hist = _nse_pnl()
         model = nse.nse_ratio_model(hist)
         if not model:
             self.skipTest("committed nse_pnl has no two actual quarters with a revenue split")
         seg_txn, otx, spc = 3500.0, 0.74, 19.33
-        pred = {"transaction_rev_extrapolated": seg_txn + spc + otx * 62, "other_txn_rev": otx * 62, "special_rev": spc}
+        pred = {"transaction_rev_extrapolated": seg_txn + spc + otx * 62, "other_txn_rev": otx * 62, "special_rev": spc,
+                "daily_avg_rev": seg_txn / 62, "other_txn_per_day": otx, "expected_trading_days": 62}
         got = nse.compute_predicted_quarters(pred, hist, [{"quarter": "Q3 FY 2027", "days": 11, "total_rev": 620.0}])
         py = got["Q3 FY 2027"]
         self.assertEqual((py["segments_rev"], py["special_rev"]), (seg_txn, spc))
-        self.assertAlmostEqual(got["Q4 FY 2027"]["transaction_rev"], seg_txn * 1.10 + otx * 62, delta=0.011)  # 10 % default growth
+        # the same pace per session over Q4's own sessions
+        self.assertAlmostEqual(got["Q4 FY 2027"]["transaction_rev"],
+                               (seg_txn / 62 + otx) * nse._quarter_sessions_ahead("Q4 FY 2027"), delta=0.011)
         self.assertEqual(got["Q4 FY 2027"]["special_rev"], 0)
         rest_adr = (seg_txn - 620.0) / 51
         ctx = {"segs": ["opt", "fut", "cash"], "n": 11, "banked": {"opt": 500.0, "fut": 40.0, "cash": 80.0}, "special": spc}
@@ -171,9 +177,10 @@ class PredictorMirrorsPipeline(unittest.TestCase):
 VALUATION_JS = ["valuationNum", "valuationIsoDate", "VALUATION_EXCHANGES", "VALUATION_METHODS", "VALUATION_EDITABLE", "VALUATION_STORAGE_KEY",
                 "valuationDefaultsFrom", "valuationSameInput", "valuationInputOk", "readValuationOverrides",
                 "valuationInputsFor", "setValuationOverride", "valuationAdrPath", "valuationAdrModel",
-                "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel"]
+                "valuationRegBand", "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel",
+                "VALUATION_REG_BANDS"]
 SHARE_FIT_JS = ["computeRollingMA", "SHARE_GATE", "shareOlsStats", "shareHoldout", "shareGateReasons", "shareFitFrom",
-                "shareLiveMa", "computeShareModel", "shareRatioStats", "shareResidualSE"]
+                "shareLiveMa", "computeShareModel", "shareRatioStats", "shareResidualSE", "shareAbSeries", "shareAbStats"]
 
 
 def js_eval_async(names, body, data=None):
@@ -193,11 +200,13 @@ def _valuation_inputs_file():
 
 def _valuation_inputs_16nov():
     """The defaults file as it was on 16 Nov 2026, the date ValuationGoldenNumbers' figures come from: the
-    current file with the inputs the workbook changed by 25 Nov put back (every other value is unchanged)."""
+    current file with the inputs the workbook changed by 25 Nov, and BSE's weights changed on 9 Dec, put back
+    (every other value is unchanged)."""
     f = _valuation_inputs_file()
     f["discount_to_today_pct"] = 9
     ex = f["exchanges"]
     ex["bse"]["editable"]["adr_estimate_cr"] = 24
+    ex["bse"]["editable"]["weights_pct"] = {"regression": 45, "ratio": 10, "adr_model": 45}
     ex["mcx"]["editable"]["adr_estimate_cr"] = 14
     ex["nse"]["editable"].update({"adr_estimate_cr": None, "qoq_growth_pct": 5})
     ex["nse"]["fixed"]["pat_margin_pct"] = 58
@@ -298,7 +307,11 @@ class ValuationGoldenNumbers(unittest.TestCase):
             self.close(t["avg"], a["now"], 1e-9)
 
     def test_regression_bear_bull_are_the_standard_error(self):
-        m = self.model("bse")["m"]
+        """The file puts BSE on the % band, but these 16 Nov fits carry no A/B stats, so the row falls back to the
+        ₹ standard error (rather than going blank) and the 16 Nov figures still hold."""
+        r = self.model("bse")
+        self.assertEqual(r["v"]["band"], "pct")
+        m = r["m"]
         fit = self.CTX["bse"]["fit"]
         for t in (m["dma"], m["est"]):
             reg = t["vals"]["reg"]
@@ -321,6 +334,78 @@ class ValuationGoldenNumbers(unittest.TestCase):
         self.assertGreater(grown["adrModel"]["adrFY"], base["adrModel"]["adrFY"])
         self.assertAlmostEqual(grown["adrModel"]["fwd"][1], grown["adrModel"]["eps"] * 50, places=6)
         self.assertEqual(grown["dma"]["vals"]["reg"], base["dma"]["vals"]["reg"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationRegressionPercentBand(unittest.TestCase):
+    """MCX's Regression row on the A/B (percent) band: base × (A/B mean ∓ σ) instead of base ∓ the ₹ standard
+    error. Inputs as the dashboard had them on 1 Dec 2026 (fit from 1 Nov 2024, 470 sessions; the defaults
+    file's MCX inputs), passed in directly so the figures stay pinned."""
+
+    FIT = {"intercept": 376.5750716092489, "slope": 216.25382282144693, "se": 348.9476579350167,
+           "n": 470, "r2": 0.8088080039223724,
+           "abMean": 0.9960772158287114, "abSd": 0.14098774688723392, "abN": 470}
+    C = {"start": {"q": 3, "fy": 2027}, "qAdr": 14.352823255813952, "adr45": 14.184091111111108, "fit": FIT,
+         "ratio": {"mean": 269.5085353194389, "sd": 40.4074486244826}}
+    V = {"adr": 13.8, "g": 7, "pe0": 41, "pe1": 46, "pe2": 51, "w0": 20, "w1": 40, "w2": 40, "from": "2024-11-01",
+         "oi": 466.5895, "margin": 57, "days": 258, "d1": 18, "d2": 6.75}
+    SHARES = 25.45
+
+    def model(self, band):
+        v = dict(self.V, band=band) if band else self.V
+        return js_eval(VALUATION_JS, "valuationModel(DATA.c, DATA.v, DATA.shares)", {"c": self.C, "v": v, "shares": self.SHARES})
+
+    def rounded(self, t):
+        return {k: [round(x) for x in t["vals"][k]] for k in ("reg", "ratio", "adr")} | {"avg": [round(x) for x in t["avg"]]}
+
+    def test_mcx_before_and_after(self):
+        before, after = self.model(None), self.model("pct")
+        # 45 DMA table (ADR 14.18): only Regression's Bear / Bull and the weighted Bear / Bull move
+        self.assertEqual(self.rounded(before["dma"]), {"reg": [3095, 3444, 3793], "ratio": [3250, 3823, 4396],
+                                                       "adr": [3771, 4231, 4690], "avg": [3427, 3910, 4393]})
+        self.assertEqual(self.rounded(after["dma"]), {"reg": [2945, 3444, 3916], "ratio": [3250, 3823, 4396],
+                                                      "adr": [3771, 4231, 4690], "avg": [3397, 3910, 4418]})
+        # Estimate table (ADR 13.8)
+        self.assertEqual(self.rounded(before["est"])["reg"], [3012, 3361, 3710])
+        self.assertEqual(self.rounded(before["est"])["avg"], [3322, 3793, 4263])
+        self.assertEqual(self.rounded(after["est"])["reg"], [2874, 3361, 3822])
+        self.assertEqual(self.rounded(after["est"])["avg"], [3295, 3793, 4285])
+
+    def test_band_is_a_percent_of_base(self):
+        after = self.model("pct")
+        for t in (after["dma"], after["est"]):
+            reg = t["vals"]["reg"]
+            base = self.FIT["intercept"] + self.FIT["slope"] * t["adr"]
+            self.assertAlmostEqual(reg[1], base, places=9)   # centred on base, not base × mean
+            self.assertAlmostEqual(reg[0] / base, self.FIT["abMean"] - self.FIT["abSd"], places=12)
+            self.assertAlmostEqual(reg[2] / base, self.FIT["abMean"] + self.FIT["abSd"], places=12)
+
+    def test_rupee_band_and_fallback(self):
+        rupee = self.model("rupee")
+        self.assertEqual(rupee["dma"], self.model(None)["dma"])
+        reg = rupee["dma"]["vals"]["reg"]
+        self.assertAlmostEqual(reg[2] - reg[1], self.FIT["se"], places=9)
+        # 'pct' without A/B stats falls back to rupees rather than dropping the row
+        no_ab = js_eval(VALUATION_JS, "[valuationRegression(DATA.f, 14, 'pct'), valuationRegBand(DATA.f, 'pct')]",
+                        {"f": {k: v for k, v in self.FIT.items() if not k.startswith("ab")}})
+        self.assertAlmostEqual(no_ab[0][2] - no_ab[0][1], self.FIT["se"], places=9)
+        self.assertEqual(no_ab[1], "rupee")
+
+    def test_band_comes_from_the_defaults_file(self):
+        """regression_band in each exchange's fixed block: every exchange on 'pct' (10 Dec 2026); absent = 'pct';
+        an unusable value = 'pct' and named in bandBad; 'rupee' is kept."""
+        expr = """(() => {
+          const bands = f => { const d = valuationDefaultsFrom(f); return d && { b: Object.fromEntries(VALUATION_EXCHANGES.map(e => [e, d.ex[e].band])), bad: d.bandBad }; };
+          const edit = (ex, val) => { const f = JSON.parse(JSON.stringify(DATA)); if (val === undefined) delete f.exchanges[ex].fixed.regression_band; else f.exchanges[ex].fixed.regression_band = val; return f; };
+          return { file: bands(DATA), absent: bands(edit('bse', undefined)), bad: bands(edit('nse', 'percent')), rupee: bands(edit('bse', 'rupee')),
+                   inputs: valuationInputsFor(valuationDefaultsFrom(DATA), { mcx: { band: 'rupee' } }, 'mcx').v.band };
+        })()"""
+        got = js_eval(VALUATION_JS, expr, _valuation_inputs_file())
+        self.assertEqual(got["file"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": []})
+        self.assertEqual(got["absent"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": []})
+        self.assertEqual(got["bad"], {"b": {"bse": "pct", "mcx": "pct", "nse": "pct"}, "bad": ["nse"]})
+        self.assertEqual(got["rupee"]["b"]["bse"], "rupee")
+        self.assertEqual(got["inputs"], "pct")   # not an editable input: a browser's saved value is ignored
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -369,11 +454,15 @@ class ValuationTuskInputGolden(unittest.TestCase):
                 self.close(m["adrModelEst"]["now"], k["est"])
                 self.close(m["est"]["vals"]["adr"], k["est"])
 
+    # Inputs the defaults file has changed since this workbook: BSE's method weights (9 Dec 2026)
+    SET_AFTER = {"bse": {"w0": 25, "w1": 25, "w2": 50}}
+
     def test_defaults_file_is_this_workbook(self):
         """dashboard/data/valuation_inputs.json holds the same inputs (other income rounded to ₹0.0001 Cr)."""
         d = js_eval(VALUATION_JS, "valuationDefaultsFrom(DATA)", _valuation_inputs_file())["ex"]
         for ex, k in self.CASES.items():
             for key, want in k["v"].items():
+                want = self.SET_AFTER.get(ex, {}).get(key, want)
                 with self.subTest(ex=ex, key=key):
                     self.assertAlmostEqual(d[ex][key], want, delta=0.0001)
 
@@ -437,9 +526,12 @@ class ValuationInputs(unittest.TestCase):
     def test_file_parses(self):
         parsed = js_eval(VALUATION_JS, "valuationDefaultsFrom(DATA)", _valuation_inputs_file())
         self.assertEqual(parsed["fy"], 2028)
-        self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 45, "w1": 10,
-                                               "w2": 45, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
-                                               "d1": 18, "d2": 6.75})
+        self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 25, "w1": 25,
+                                               "w2": 50, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
+                                               "d1": 18, "d2": 6.75, "band": "pct"})
+        # Every exchange's Regression Bear / Bull is the % (A/B) band (regression_band, 10 Dec 2026)
+        self.assertEqual([parsed["ex"][ex]["band"] for ex in ("bse", "mcx", "nse")], ["pct"] * 3)
+        self.assertEqual(parsed["bandBad"], [])
         # Regression data from: BSE 1 Jan 2025, MCX 1 Nov 2024, NSE all data
         self.assertEqual([parsed["ex"][ex]["from"] for ex in ("bse", "mcx", "nse")], ["2025-01-01", "2024-11-01", None])
         self.assertEqual((parsed["ex"]["mcx"]["oi"], parsed["ex"]["nse"]["oi"]), (466.5895, 6532.68))   # ₹467 / 6,533 Cr
@@ -480,7 +572,7 @@ class ValuationInputs(unittest.TestCase):
         })()"""
         got = js_eval(VALUATION_JS, expr, {"file": _valuation_inputs_file()})
         bse, mcx, nse = got["bse"], got["mcx"], got["nse"]
-        self.assertEqual((bse["v"]["pe1"], bse["v"]["adr"], bse["v"]["w0"], bse["v"]["days"]), (48, None, 45, 247))
+        self.assertEqual((bse["v"]["pe1"], bse["v"]["adr"], bse["v"]["w0"], bse["v"]["days"]), (48, None, 25, 247))
         self.assertEqual(bse["edited"], ["adr", "pe1"])
         self.assertEqual((mcx["v"]["g"], mcx["v"]["adr"], mcx["edited"]), (7, 13.8, []))
         self.assertEqual(nse["edited"], [])
@@ -663,9 +755,11 @@ class ValuationDataFrom(unittest.TestCase):
         expr = """(() => {
           const m = computeShareModel(DATA, 45);
           const se = shareResidualSE(m.series, m.reg, DATA.regression_start);
+          const ab = shareAbStats(shareAbSeries(m.series), DATA.regression_start);   // the Regression tab's A/B
           const c = { share: DATA };
           return { f: valuationFitFields(DATA, null), same: valuationFitted(c, null) === c,
-                   want: { intercept: m.reg.intercept, slope: m.reg.slope, se: se.se, n: se.n, r2: m.reg.r_squared },
+                   want: { intercept: m.reg.intercept, slope: m.reg.slope, se: se.se, n: se.n, r2: m.reg.r_squared,
+                           abMean: ab.mean, abSd: ab.sd, abN: ab.n },
                    ratio: shareRatioStats(m.series, DATA.regression_start) };
         })()"""
         got = js_eval(VALUATION_FIT_JS, expr, share)
@@ -942,6 +1036,102 @@ class LiveCards(unittest.TestCase):
         forms = ["2026-10-16T15:30:00", "16/10/26", "16/10/2026", "16-10-26", "16-10-2026", "16-Oct-2026"]
         got = js_eval(["normalizeTradeDateJS"], "DATA.map(normalizeTradeDateJS)", forms)
         self.assertEqual(got, ["2026-10-16"] * len(forms))
+
+
+LIVE_CONTRACTS_JS = LIVE_CARD_JS + ["LIVE_CONTRACTS_MIN_DAYS", "LIVE_CONTRACTS_PER_CRORE", "liveContractsHourly",
+                                   "liveContractsHistory", "liveContractsCardModel"]
+CHECKPOINT_LABELS = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
+
+
+def _with_contracts(day, frac_14, eod=200_000_000):
+    """`day` with a contracts curve (as live_common archives it) that had reached `frac_14` of its close by 14:00."""
+    fr = [0.05, 0.1, 0.15, 0.2, frac_14, 0.95, 1.0]
+    return dict(day, contracts={"eod": eod, "n_samples": 80, "checkpoints": {
+        label: {"value": round(f * eod), "fraction": f} for label, f in zip(CHECKPOINT_LABELS, fr)}})
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class LiveContractsCards(unittest.TestCase):
+    """The live cards in F&O contracts (Revenue Summary's Contracts toggle): the polls' counts and the
+    archive's contracts curves read through liveCardModel, on the revenue's curve until enough are archived."""
+
+    NORMAL = LiveCards.NORMAL                      # revenue shares at 14:00: .5 .6 .7
+    EXPIRY = LiveCards.EXPIRY
+    POLL = dict(LiveCards.POLL, fo_contracts=120_000_000, opt_contracts=119_000_000, fut_contracts=1_000_000)
+
+    def card(self, days, samples=None, status=None, close=None, day_type="normal"):
+        hourly = {"date": "2026-10-26", "day_type": day_type,
+                  "samples": samples if samples is not None else [{"elapsed_minutes": 0, "total_revenue": 5.0}, self.POLL]}
+        data = {"h": hourly, "hist": {"days": days}, "close": close or [], "st": status or LiveCards.LIVE}
+        return js_eval(LIVE_CONTRACTS_JS, "liveContractsCardModel(DATA.h, DATA.hist, DATA.close, DATA.st)", data)
+
+    def test_polls_in_crore_of_contracts(self):
+        got = js_eval(LIVE_CONTRACTS_JS, "liveContractsHourly(DATA).samples", {"samples": [
+            self.POLL, dict(LiveCards.POLL, elapsed_minutes=290),                      # no count: left out
+            dict(self.POLL, elapsed_minutes=295, fo_contracts=25_000_000, opt_contracts=25_000_000, fut_contracts=None)]})
+        self.assertEqual([s["elapsed_minutes"] for s in got], [285, 295])
+        self.assertEqual((got[0]["total_revenue"], got[0]["options_revenue"], got[0]["futures_revenue"]), (12.0, 11.9, 0.1))
+        self.assertIsNone(got[1]["futures_revenue"])                                   # BSE: one count, all options
+        self.assertEqual([got[0][k] for k in ("cash_revenue", "predicted_eod")], [None, None])
+
+    def test_revenue_curve_until_three_sessions_of_the_type(self):
+        c = self.card(self.NORMAL + self.EXPIRY)                                       # no contracts archived yet
+        self.assertEqual((c["unit"], c["kind"], c["booked"]), ("contracts", "live", 12.0))
+        self.assertAlmostEqual(c["pred"], 12.0 / 0.6, places=9)                        # revenue's median share
+        self.assertEqual(c["curve"], {"from": "revenue", "have": 0, "type": "normal"})
+        self.assertIsNone(c["predModel"])
+        self.assertEqual([s[0] for s in c["segs"]], ["Options", "Futures"])
+        # two normal sessions with contracts are not yet enough
+        two = [_with_contracts(self.NORMAL[0], 0.4), _with_contracts(self.NORMAL[1], 0.45), self.NORMAL[2]]
+        self.assertEqual(self.card(two + self.EXPIRY)["curve"]["have"], 2)
+
+    def test_own_curve_from_three_sessions(self):
+        days = [_with_contracts(d, f) for d, f in zip(self.NORMAL, (0.4, 0.45, 0.5))] + self.EXPIRY
+        c = self.card(days)
+        self.assertIsNone(c["curve"])
+        self.assertAlmostEqual(c["pred"], 12.0 / 0.45, places=9)                       # contracts' median share
+        self.assertAlmostEqual(c["range"]["lo"], 12.0 / (0.45 + 0.8 * 0.05), places=9)
+        self.assertEqual(c["poolType"], "normal")
+        # an expiry day has no contracts sessions of its type: back on revenue's expiry curve (all days, 2 < 3)
+        self.assertEqual(self.card(days, day_type="expiry")["curve"]["type"], "expiry")
+
+    def test_archive_in_crore_of_contracts(self):
+        got = js_eval(LIVE_CONTRACTS_JS, "liveContractsHistory(DATA).days",
+                      {"days": [_with_contracts(self.NORMAL[0], 0.4), self.NORMAL[1]]})
+        self.assertEqual(len(got), 1)                                                  # a day without a curve is left out
+        self.assertEqual(got[0]["eod_revenue"], 20.0)
+        self.assertEqual(got[0]["checkpoints"]["14:00"], {"revenue": 8.0, "fraction": 0.4})
+
+    def test_actual_close_from_the_contracts_rows(self):
+        c = self.card(self.NORMAL, status=LiveCards.CLOSED, close=[{"date": "2026-10-26", "total_rev": 15.0}])
+        self.assertEqual(c["actual"], 15.0)
+        self.assertAlmostEqual(c["predError"], (12.0 / 0.6) / 15.0 - 1, places=9)
+
+    def test_card_html_in_each_unit(self):
+        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveCardHTML", "fmtNum", "fmtTradeDate", "fmtSessionProgress",
+                                     "fmtElapsed", "flagTags", "rxSignedPct"]
+        data = {"h": {"date": "2026-10-26", "day_type": "normal", "samples": [self.POLL]},
+                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE}
+        ctr = js_eval(names, "liveCardHTML('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        rev = js_eval(names, "liveCardHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        self.assertIn('<span class="lvc-unit">F&amp;O contracts</span>', ctr)
+        self.assertIn('<span class="lvc-big" title="Options 11.90 · Futures 0.10 Cr contracts">12.00</span>', ctr)
+        self.assertIn("revenue curve</span>", ctr)
+        self.assertIn("crore contracts booked of a predicted 20.00 crore contracts close", ctr)
+        self.assertNotIn("₹", ctr)
+        # the revenue card as it was: rupees, one decimal, no unit tag or curve chip
+        self.assertIn('title="Options ₹40.00 · Futures ₹1.00 · Cash ₹2.00 Cr">₹43.0</span>', rev)
+        self.assertIn("typical range ₹63.2–82.7 · n 3", rev)   # 43 ÷ .68 and 43 ÷ .52 (LiveCards.test_live_card)
+        self.assertNotIn("lvc-unit", rev)
+        self.assertNotIn("revenue curve", rev)
+        nocount = js_eval(names, "liveCardHTML('bse', {kind: 'nocontracts', unit: 'contracts', sessDate: '2026-10-26'})")
+        self.assertIn("No contract count in the polls", nocount)
+
+    def test_no_counts_in_the_polls(self):
+        bare = [{"elapsed_minutes": 0, "total_revenue": 5.0}, LiveCards.POLL]
+        self.assertEqual(self.card(self.NORMAL, samples=bare)["kind"], "nocontracts")
+        self.assertEqual(self.card(self.NORMAL, samples=bare[:1])["kind"], "none")
+        self.assertEqual(js_eval(LIVE_CONTRACTS_JS, "liveContractsCardModel(null, null, [])")["kind"], "unavailable")
 
 
 @unittest.skipUnless(NODE, "node not installed")

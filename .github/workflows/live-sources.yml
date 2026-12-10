@@ -1,0 +1,52 @@
+name: Live source check
+
+# Read-only: reads NSE's getMarketTurnoverSummary and BSE's MTurnover/w (and BSE's
+# F&O summary for today) through the live pollers' own fetchers and parsers
+# (scripts/nse_live_poller.py --check, scripts/bse_live_poller.py --check), and
+# prints every field each row carries, with what the poller makes of it, in the
+# job summary: the check that the turnover and F&O contract fields the pollers
+# read are still where they expect. Nothing is written or committed. Runs on
+# demand, and on a pull request that changes this file, the live pollers or
+# live_common.py; fails only when an exchange can't be reached at all.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/live-sources.yml'
+      - 'scripts/nse_live_poller.py'
+      - 'scripts/bse_live_poller.py'
+      - 'scripts/live_common.py'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Read NSE's live turnover
+        if: ${{ !cancelled() }}
+        run: python scripts/nse_live_poller.py --check
+
+      - name: Read BSE's live turnover
+        if: ${{ !cancelled() }}
+        run: python scripts/bse_live_poller.py --check

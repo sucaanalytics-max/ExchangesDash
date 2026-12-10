@@ -320,6 +320,106 @@ def _participants_monthly(d):
     return out
 
 
+def _india_vix(d):
+    return [{"date": date, "vix": close} for date, close in d.get("daily", [])]
+
+
+def _india_vix_window(d):
+    """india_vix_history's window and its stats, kept in meta["window"]."""
+    return {"window": {"source": d.get("source"), "years": d.get("window_years"),
+                       "from": d.get("from"), "to": d.get("to"), **(d.get("stats") or {})}}
+
+
+def _commodity_vix(d):
+    return [{"date": r[0], "ovx": r[1], "gvz": r[2]} for r in d.get("daily", []) if len(r) >= 3]
+
+
+def _commodity_vix_window(d):
+    """commodity_vix_history's per-series windows and stats, kept in meta["series"]."""
+    return {"series": d.get("series") or {}, "window": {"source": d.get("source"), "years": d.get("window_years"),
+                                                      "from": d.get("from"), "to": d.get("to")}}
+
+
+def _futures_basis_days(d):
+    """futures_basis: the stored {fields, rows} inputs, one row per (session, symbol), with the
+    derived basis from `series` for the stocks."""
+    t, s = d.get("days") or {}, d.get("series") or {}
+    fields = t.get("fields") or []
+    at = {x: i for i, x in enumerate(s.get("dates") or [])}
+    out = []
+    for r in t.get("rows") or []:
+        row = dict(zip(fields, r))
+        i, ser = at.get(row.get("date")), (s.get("names") or {}).get(row.get("symbol"))
+        if i is not None:
+            row["nifty_ann"] = (s.get("nifty_ann") or [None] * (i + 1))[i]
+            for k in ("ann", "rev_gain", "term"):
+                row[k] = ser[k][i] if ser else None
+        out.append(row)
+    return out
+
+
+def _futures_basis_trades(d):
+    """futures_basis' signal tracker: one row per trade and entry (`signal` close, a day `late`)."""
+    out = []
+    for t in (d.get("tracker") or {}).get("trades") or []:
+        base = {k: t.get(k) for k in ("symbol", "label", "kind", "signal", "expiry", "expiry2", "live", "status",
+                                      "marked", "days_left")}
+        for k, e in (t.get("entries") or {}).items():
+            if e:
+                out.append({**base, "entry": k, **e})
+    return out
+
+
+def _results_calendar(d):
+    """One row per known results meeting, plus each name's provisional next date."""
+    out = []
+    for key, r in (d.get("names") or {}).items():
+        for h in r.get("history") or []:
+            out.append({"id": key, "name": r.get("name"), "quarter": h.get("quarter"), "date": h.get("date"),
+                        "status": "held" if h.get("date", "") <= d.get("today", "") else "announced",
+                        "announced_on": h.get("announced_on"), "filed_at": h.get("filed_at"), "source": h.get("source")})
+        n = r.get("next")
+        if n and n.get("status") == "provisional":
+            out.append({"id": key, "name": r.get("name"), "quarter": n.get("quarter"), "date": n.get("date"),
+                        "status": "provisional", "announced_on": None, "filed_at": None, "source": n.get("basis")})
+    return out
+
+
+def _nse_forecast(d):
+    """pnl_predicted_quarters, one row per quarter (horizon: ended, current or next); the current one
+    carries its sessions."""
+    pred, model = d.get("pnl_predictor") or {}, d.get("pnl_forecast_model") or {}
+
+    def key(q):
+        parts = str(q).split()
+        return (int(parts[2]), int(parts[0][1:])) if len(parts) == 3 else (0, 0)
+    out = []
+    for q in sorted(d.get("pnl_predicted_quarters") or {}, key=key):
+        f = d["pnl_predicted_quarters"][q]
+        cur = q == pred.get("quarter")
+        out.append({"quarter": q, "current": cur,
+                    "trading_days_so_far": pred.get("trading_days_so_far") if cur else None,
+                    "expected_trading_days": pred.get("expected_trading_days") if cur else None,
+                    "base_quarters": ", ".join(model.get("base_quarters") or []) or None,
+                    **{k: v for k, v in f.items() if k != "one_offs"}})
+    return out
+
+
+def _nse_pnl_caveats(rows, raw):
+    model = [r.get("quarter") for r in rows if r.get("forecast") == "model"]
+    manual = [r.get("quarter") for r in rows if r.get("is_predicted") and r.get("forecast") != "model"]
+    out = ["Rows with is_predicted true are forecasts, not reported figures. forecast 'model' is the "
+           "pipeline's default forecast (the same figures as nse_forecast, with lines it does not split "
+           "lumped); 'manual', or no forecast key, is Supabase nse_pnl's hand-kept row, which is not "
+           "refreshed from the trading data. Files before Dec 2026 publish only hand-kept forecasts; "
+           "the model's are in nse_forecast."]
+    if model:
+        out.append("Model forecast: " + ", ".join(model) + ".")
+    if manual:
+        out.append("Hand-kept forecast: " + ", ".join(manual) + ".")
+    return out
+
+
 def _none(_d):
     return []
 
@@ -406,9 +506,12 @@ PARTICIPANT_SOURCES = ["nse_fo_oi", "nse_fo_vol", "nse_fii_fo", "nse_cm_cat", "n
 REGISTRY = {}
 
 
-def _reg(name, path, extract, desc, unit=None, date_key="date", caveats=None, optional=False):
+def _reg(name, path, extract, desc, unit=None, date_key="date", caveats=None, optional=False,
+         extra_meta=None):
+    """extra_meta: raw file → dict merged into the Dataset's meta (file-level figures)."""
     REGISTRY[name] = {"path": path, "extract": extract, "desc": desc, "unit": unit,
-                      "date_key": date_key, "caveats": caveats, "optional": optional}
+                      "date_key": date_key, "caveats": caveats, "optional": optional,
+                      "extra_meta": extra_meta}
 
 
 for _ex, _label in (("nse", "NSE"), ("bse", "BSE"), ("mcx", "MCX")):
@@ -442,11 +545,24 @@ for _ex, _label in (("nse", "NSE"), ("bse", "BSE"), ("mcx", "MCX")):
              "₹ Cr", date_key=None, caveats=_exchange_caveats(_ex, True))
 
 _reg("nse_pnl", f"{D}nse_dashboard_data.json", _key("pnl"),
-     "NSE quarterly P&L: reported quarters (scripts/nse_reported_pnl.py) and the forecast (is_predicted)",
-     "₹ Cr", date_key=None,
-     caveats=_static("Rows with is_predicted true are the model's forecast, not reported figures."))
+     "NSE quarterly P&L: reported quarters (scripts/nse_reported_pnl.py) and forecasts (is_predicted)",
+     "₹ Cr", date_key=None, caveats=_nse_pnl_caveats)
 _reg("nse_pnl_fy", f"{D}nse_dashboard_data.json", _key("pnl_fy"), "NSE P&L by financial year", "₹ Cr",
-     date_key=None)
+     date_key=None,
+     caveats=_static("A year with is_predicted true is the sum of its four quarters, the ones in "
+                     "predicted_quarters forecasts (`forecast` says whose); other years are Supabase "
+                     "nse_pnl_fy's hand-kept rows. Files before Dec 2026 have no is_predicted here: their "
+                     "FY 2027 row summed hand-kept forecasts for Q3 and Q4."))
+_reg("nse_forecast", f"{D}nse_enriched_data.json", _nse_forecast,
+     "NSE P&L forecast: the pipeline's default forecast (ratio model) for any ended quarter awaiting results, "
+     "the quarter trading and the next (horizon ended / current / next)",
+     "₹ Cr", date_key=None,
+     caveats=_static("Re-made every run from the trading data to date (a date ref gives the forecast as it "
+                     "stood then), at today's fee rates. transaction_rev is on NSE's reported basis: "
+                     "segments_rev (daily files) + special_rev (Muhurat, DR tests) + other_txn_rev (MF, "
+                     "currency, NSEIX charges). The next quarter runs the current one's pace per session "
+                     "over its own trading_days (from Dec 2026; before, it grew the current quarter at its "
+                     "year-on-year rate). Forecasts carry no one-offs."))
 
 _reg("nse_commodity_daily", f"{D}nse_commodity_daily.json", _commodity_long("daily"),
      "NSE vs MCX commodity derivatives per day and underlying", "contracts / ₹ Cr",
@@ -495,6 +611,51 @@ _reg("participants_monthly", f"{D}participants_monthly.json", _participants_mont
      "The Participants tab's views by month (value, share) and Market Pulse's monthly shares", None,
      date_key="month")
 
+_reg("india_vix_history", f"{D}india_vix_history.json", _india_vix,
+     "India VIX daily closes over the last 10 years (Yahoo ^INDIAVIX), the Revenue Summary chart's input",
+     "index points", extra_meta=_india_vix_window,
+     caveats=_static("Yahoo's feed, the same as nse_daily's `vix`, which re-checks only its last 10 days "
+                     "each run, so an older close Yahoo has since revised can differ there.",
+                     "A rolling 10-year window: rows older than 10 years before the latest close drop "
+                     "off. The window's n, mean, sample sd and the latest close's z and pct_below are "
+                     "in meta['window'] (raw['stats'])."))
+_reg("commodity_vix_history", f"{D}commodity_vix_history.json", _commodity_vix,
+     "CBOE crude oil (OVX) and gold (GVZ) volatility index closes over the last 10 years (FRED), "
+     "the MCX view's commodity VIX panel's input", "index points", extra_meta=_commodity_vix_window,
+     optional=True,
+     caveats=_static("US closes, dated by the US session: the dashboard pairs each MCX session with the "
+                     "previous US close. A day one series lacks is null in that column.",
+                     "A rolling 10-year window per series. Each series' n, mean, sample sd and the latest "
+                     "close's z and pct_below are in meta['series'][key]['stats']."))
+
+_reg("results_calendar", f"{D}results_calendar.json", _results_calendar,
+     "Results board meetings of the Results Signals tab's names (held, announced, provisional), with filing times", None,
+     caveats=_static("Provisional dates are last year's for the same quarter + 52 weeks, not announcements.",
+                     "filed_at is IST: the exchange's dissemination time, else the submission time; null until found. "
+                     "Each name's next results with the rule's entry / exit closes are in .raw['names'][id]['next']."))
+_reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
+     "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
+     "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",
+     None, caveats=_static(
+         "ann, rev_gain and term are fractions (0.12 = 12 % a year); ann adds dividends going ex before the near "
+         "expiry (.raw['dividends']); rev_gain is after 0.3 % costs at the Nifty's carry. Expiries are the first "
+         "after the session. The rules, and what blocks them (ban lists in .raw['bans'], dividends), are in "
+         ".raw['names'] for the latest session and futures_basis_signals for the last 60.",
+         "About a year of sessions is kept (the backtest behind the rules is the Signal Book's, from 2019)."))
+_reg("futures_basis_signals", f"{D}futures_basis.json", _key("signals"),
+     "Futures vs cash: the swap, carry and calendar rules' first session per name, rule and monthly series, "
+     "last 60 sessions (blocked days left out)", None, date_key="first")
+_reg("futures_basis_trades", f"{D}futures_basis.json", _futures_basis_trades,
+     "Futures vs cash: each signal held as a trade to its series' expiry, one row per trade and entry (at the "
+     "signal close, or a day late at the next close): open ones and those signalled in the last 60 sessions",
+     None, date_key="signal", caveats=_static(
+         "Fractions of the entry cash price (0.01 = 1 %). now: the gain at the `marked` close (the result once "
+         "closed); locked: what the entry locks at expiry; result: closed trades only. swap after 0.3 % costs with "
+         "the proceeds at the Nifty's carry (nifty_ann at entry); carry gross, with the Nifty's carry over the same "
+         "days in bench_now / bench_locked, and result = now - bench_now; calendar after 0.15 % costs, not locked. "
+         "status `missing`: the expiry day's close is not stored. A row with `pending` enters at that date's close.",
+         "Signals before 7 Dec 2026 (live false) fell in the Signal Book's backtest sample. The record over every "
+         "stored session, per rule and entry, is in .raw['tracker']['record']."))
 _reg("valuation_inputs", f"{D}valuation_inputs.json", _none,
      "Shared valuation defaults (hand-edited); use .raw", None, date_key=None)
 _reg("signal_tree_backtest", "data/signal_tree/backtest.json", _none,
@@ -573,6 +734,8 @@ class Snapshot:
         caveats = spec["caveats"](rows, raw) if spec["caveats"] else []
         meta = self._meta(name, spec["desc"], spec["unit"], [spec["path"]], rows, spec["date_key"],
                           raw, caveats)
+        if spec["extra_meta"]:
+            meta.update(spec["extra_meta"](raw))
         return Dataset(name, rows, meta, raw)
 
     def _load_csv_dir(self, name, path, desc, date_key):

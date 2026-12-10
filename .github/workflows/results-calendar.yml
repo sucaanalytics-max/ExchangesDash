@@ -1,0 +1,81 @@
+name: Results Calendar
+
+# Results dates for the dashboard's Results Signals tab (scripts/results_calendar.py): each name's
+# next results board meeting (announced, or last year's date + 52 weeks until it is), the Signal
+# Book's entry and exit closes for it, and each latest filing's time stamp, from NSE's board-meeting
+# notices and announcements (BSE's for MCX). Runs on GitHub's own schedule after most evening
+# results filings; a late or dropped run is caught up by the next, since each run reads the feeds
+# afresh and keeps what it has seen in the file's history. The file is committed only when it
+# changes ("📅 Results calendar: …", a bot data commit that vercel-ignore-build.sh skips), so it goes
+# live with the day's "[deploy]" commit after the 15:30 UTC exchange update.
+
+on:
+  schedule:
+    - cron: '47 14 * * 1-5'   # 20:17 IST Mon–Fri
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install "curl_cffi>=0.7.0"
+
+      - name: Build the calendar
+        id: cal
+        run: python scripts/results_calendar.py | tee calendar.log
+
+      - name: Commit and push
+        if: steps.cal.outputs.changed == '1'
+        env:
+          ANNOUNCED: ${{ steps.cal.outputs.announced }}
+        run: |
+          git config user.name "Research-Tusk"
+          git config user.email "research@tuskinvest.com"
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+          git add dashboard/data/results_calendar.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "📅 Results calendar: $(TZ=Asia/Kolkata date +%F) — ${ANNOUNCED:-0} announced"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            echo "Push rejected (a concurrent job likely pushed first) — retrying with rebase, attempt $i…"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; echo "::error::Rebase conflict with origin/main"; exit 1; }
+            sleep $((RANDOM % 5 + 1))
+          done
+          echo "::error::Push still rejected after 5 attempts — the calendar was NOT saved"
+          exit 1
+
+      - name: Summary
+        if: always()
+        env:
+          CHANGED: ${{ steps.cal.outputs.changed }}
+          NEXT_ENTRY: ${{ steps.cal.outputs.next_entry }}
+          ERRORS: ${{ steps.cal.outputs.errors }}
+        run: |
+          {
+            echo "### Results calendar"
+            echo "- **Changed:** ${CHANGED:-no run}; **next entry:** ${NEXT_ENTRY:-none}; **source errors:** ${ERRORS:-?}"
+            echo '```'
+            cat calendar.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

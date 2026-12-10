@@ -239,11 +239,6 @@ function shareRangeStart(ser, range, regStart) {
   return d.toISOString().slice(0, 10);
 }
 
-function filterShareSeries(ser, range, regStart) {
-  const cutoff = shareRangeStart(ser, range, regStart);
-  return ser.filter(r => r.date >= cutoff);
-}
-
 // ========================
 // REGRESSION TAB — share price vs the revenue moving average, one builder
 // for NSE, BSE and MCX. The answer (price vs fair value, and the price ÷ MA
@@ -286,6 +281,68 @@ function shareRatioStats(series, regStart) {
   return { mean, sd };
 }
 
+// Indian FY quarter of an ISO date, { q, fy }: Apr–Jun is Q1, FY 2027 runs Apr 2026 – Mar 2027
+function shareFyQuarter(iso) {
+  const y = +iso.slice(0, 4), m = +iso.slice(5, 7);
+  return m >= 4 ? { q: Math.floor((m - 4) / 3) + 1, fy: y + 1 } : { q: 4, fy: y };
+}
+
+// The Valuation Model's other two methods, base case, as a fair value for each session of
+// a share-model series (computeShareModel's), beside the regression's price_pred:
+//   ratio: the mean price ÷ revenue MA over the fit (ratioMean) × the session's MA;
+//   adr:   the ADR model (valuationAdrPath / valuationAdrModel, 14-valuation.js) started
+//          from the session's MA in the session's own quarter, grown v.g % a quarter to
+//          the next FY, at today's inputs v (base P/E, other income, PAT margin,
+//          sessions, discounts) and shares (Cr). With the MA held flat it falls at each
+//          quarter start (a quarter less growth to the same FY, still discounted at
+//          today's d2) and rises each April (a new target year): about 3.5 % and 11 % at
+//          BSE's inputs (shareAdrSteps gives them for the note under the chart), so a
+//          step at a quarter start is not a move in revenue.
+// [{ ratio, adr }] in series order; a value is null where it cannot be formed.
+function shareMethodLines(series, ratioMean, v, shares) {
+  return (series || []).map(r => {
+    const ok = r && r.rev_ma > 0;
+    const ratio = ok && ratioMean > 0 ? ratioMean * r.rev_ma : null;
+    let adr = null;
+    if (ok && v && shares > 0 && isFinite(v.g)) {
+      const path = valuationAdrPath(shareFyQuarter(r.date), r.rev_ma, v.g);
+      const a = valuationAdrModel(v, path.adr, shares).now[1];
+      adr = a > 0 ? a : null;
+    }
+    return { ratio, adr };
+  });
+}
+
+// Which fair-value lines the price chart draws, saved in this browser. Close is always
+// drawn; by default only the regression joins it (the chart as it was before the ratio
+// and ADR-model lines came in, 10 Dec 2026), the other two are a click on the legend away.
+const SHARE_LINES_KEY = 'share_price_lines_v1';
+// { reg, ratio, adr } from the stored JSON (or null / junk): reg on unless stored false,
+// ratio and adr off unless stored true
+function shareLinesParse(raw) {
+  let o = null;
+  try { o = JSON.parse(raw || 'null'); } catch (e) { o = null; }
+  if (!o || typeof o !== 'object') o = {};
+  return { reg: o.reg !== false, ratio: o.ratio === true, adr: o.adr === true };
+}
+function shareLinesRead() {
+  try { return shareLinesParse(localStorage.getItem(SHARE_LINES_KEY)); } catch (e) { return shareLinesParse(null); }
+}
+function shareLinesSave(lines) {
+  try { localStorage.setItem(SHARE_LINES_KEY, JSON.stringify(lines)); } catch (e) { /* storage blocked: not remembered */ }
+}
+
+// The ADR model line's calendar steps at a flat MA (ma): the average % fall at the
+// Jul / Oct / Jan quarter starts and the % rise on 1 Apr, from shareMethodLines itself
+// (fixed other income damps them below the growth rate). null if they cannot be formed.
+function shareAdrSteps(ma, v, shares) {
+  const days = ['2025-04-01', '2025-07-01', '2025-10-01', '2026-01-01', '2026-04-01'];
+  const a = shareMethodLines(days.map(date => ({ date, rev_ma: ma })), null, v, shares).map(l => l.adr);
+  if (a.some(x => !(x > 0))) return null;
+  const fall = (a[0] / a[1] + a[1] / a[2] + a[2] / a[3]) / 3;
+  return { fall: 100 * (1 - 1 / fall), rise: 100 * (a[4] / a[3] - 1) };
+}
+
 // Actual ÷ model (A/B): each session's close ÷ its fair value, [{ date, ab, price,
 // price_pred, in_fit }], only where the model gives a positive fair value
 function shareAbSeries(series) {
@@ -312,6 +369,23 @@ function shareResidualSE(series, reg, regStart) {
   if (fit.length < 3) return null;
   const ss = fit.reduce((s, r) => s + (r.price - (reg.intercept + reg.slope * r.rev_ma)) ** 2, 0);
   return { se: Math.sqrt(ss / (fit.length - 2)), n: fit.length };
+}
+
+// How often each Regression band held the close over the fitted sessions: the % band, the
+// fair value × (A/B mean ∓ k σ), against the ₹ band, the fair value ∓ k standard errors, for
+// k = 1 and 2 (a normal range holds about 68 % and 95 %). series: the model's rows
+// ({ date, price, price_pred, in_fit }); se: shareResidualSE's se (₹); ab: shareAbStats.
+// { n, pct: [k1, k2], rupee: [k1, k2] } as shares of n, or null without both bands.
+function shareBandCoverage(series, se, ab, regStart) {
+  if (!(se > 0) || !ab || !(ab.sd > 0)) return null;
+  const fit = (series || []).filter(r => r && r.price > 0 && r.price_pred > 0 && (r.in_fit === undefined ? r.date >= regStart : r.in_fit));
+  if (!fit.length) return null;
+  const share = test => [1, 2].map(k => fit.filter(r => test(r, k)).length / fit.length);
+  return {
+    n: fit.length,
+    pct: share((r, k) => Math.abs(r.price / r.price_pred - ab.mean) <= k * ab.sd),
+    rupee: share((r, k) => Math.abs(r.price - r.price_pred) <= k * se),
+  };
 }
 
 function shareChecksHTML(d) {
@@ -383,7 +457,9 @@ function shareHeroHTML(ex, s, d, fit, w, lag) {
   main += `<div class="rx-mono">${eq}</div>
     <p class="rx-foot" style="margin-top:3px">n ${fmtNum(d.n, 0)} sessions · fitted over ${fitSpan} · revenue lagged ${lagTxt} · R² ${d.reg.r_squared.toFixed(2)}, r ${d.reg.pearson_r.toFixed(2)} (in-sample) · ${priceWhen}</p>`;
   if (fit.key !== 'fit') {
-    main += `<p class="rx-foot" style="margin-top:3px">${rxChip(fit.clamped ? `Fit from ${rxDate(regStart)}, the regression start` : `Re-fitted on the last ${fit.label}`, 'data')}
+    const chip = fit.clamped ? `Fit from ${rxDate(regStart)}, the regression start`
+      : fit.key === 'from' ? `Re-fitted from ${rxDate(fit.from)}` : `Re-fitted on the last ${fit.label}`;
+    main += `<p class="rx-foot" style="margin-top:3px">${rxChip(chip, 'data')}
       Every figure on this tab is fitted on the range picked below. The published fair value used elsewhere (banner, Valuation tab, share file) stays the full-window fit from ${rxDate(regStart)}.</p>`;
   }
 
@@ -409,13 +485,45 @@ function shareHeroHTML(ex, s, d, fit, w, lag) {
   const how = rxHow('How this model works', `<ul>
     <li>Each close is paired with the ${w}-session average of daily transaction revenue up to the previous session${lag ? `, shifted back a further ${lag} sessions` : ''}. The average runs over every revenue day, so missing quotes do not shorten it.</li>
     <li>The fit is ordinary least squares over the sessions from ${rxDate(fit.from)}${ex === 'mcx' ? '; modelled MCX revenue (before 2 Sep 2024) is left out' : ''}. R² and r describe that same window (in-sample), as do the price ÷ MA mean and σ.</li>
-    <li>The Range buttons re-fit on their span, but never before ${rxDate(regStart)}, where the published fit starts; the fair value shown on other tabs is always that full-window fit.</li>
+    <li>The Range buttons re-fit on their span, and a "fit from" date re-fits on the sessions from that date (the MA still runs over every revenue day before it), but never before ${rxDate(regStart)}, where the published fit starts; the fair value shown on other tabs is always that full-window fit.</li>
     <li>Slope significance uses Newey-West standard errors (bandwidth 1.3·√n), which allow for the autocorrelation Durbin-Watson measures.</li>
     <li>Holdout: the model is refitted on the first 80 % of the window and scored on the last 20 % against “price unchanged”.</li>
     <li>A fair value is shown only with ≥ ${SHARE_GATE.minN} sessions, a positive slope with t ≥ ${SHARE_GATE.minT}, and a revenue MA that moved ≥ ${Math.round(SHARE_GATE.minSpread * 100)} %.</li>
   </ul>`);
 
   return `<section class="rx-panel"><div class="rx-hero"><div class="rx-hero-main">${main}</div>${side ? `<div class="rx-hero-side">${side}</div>` : ''}</div>${how}</section>`;
+}
+
+// Today's fair value by each Valuation Model method (14-valuation.js), as that tab works it
+// out: the base case of the triangulation its target strip shows (at the ADR estimate, or
+// the 45 DMA when none is set), each method's Bear / Bull and weight, and the weighted
+// average. val: { defaults (loadValuationDefaults), c (valuationExchange(ex).c), error },
+// or null while loading.
+function shareMethodsHTML(ex, val) {
+  const title = 'Fair value today by method';
+  const right = `<button type="button" class="rx-link" data-rx-goto="valuation">Open Valuation Model →</button>`;
+  if (!val) return rxPanel({ title, meta: 'Valuation Model · loading…', body: '' });
+  if (val.defaults && val.defaults.error || !val.c) {
+    const why = val.defaults && val.defaults.error ? 'the valuation inputs did not load' : (val.error || 'no data');
+    return rxPanel({ title, meta: 'Valuation Model', right, body: rxAlert(`<strong>No valuation:</strong> ${escHtml(why)}.`) });
+  }
+  const { v } = valuationInputsFor(val.defaults, readValuationOverrides(), ex, val.c.lastDate);
+  const c = valuationFitted(val.c, v.from);
+  const m = valuationModel(c, v, SHARES_OUTSTANDING_CR[ex].value);
+  const t = m.est, cmp = c.cmp, w = [v.w0, v.w1, v.w2];
+  const why = { reg: c.fitWhy || 'no fit', ratio: c.ratioWhy || 'no price ÷ MA history', adr: 'needs a share count' };
+  const sub = x => `${cmp ? `vs CMP ${valuationUpHTML(x[1], cmp)}` : 'no CMP yet'}<br>Bear ${rxRupee(x[0])} · Bull ${rxRupee(x[2])}`;
+  const tiles = VALUATION_METHODS.map(([k, label], i) => {
+    const x = t.vals[k];
+    return rxKpi(`${label} · weight ${valuationPct(w[i])}`, x ? rxRupee(x[1]) : '—', x ? sub(x) : escHtml(why[k]));
+  });
+  tiles.push(rxKpi('Weighted average', t.avg ? rxRupee(t.avg[1]) : '—', t.avg ? sub(t.avg) : 'no method with a weight has a value', { accent: true }));
+  const at = m.estIsDma ? `the 45 DMA, ADR ₹${fmtNum(t.adr, 2)} Cr (no estimate set)` : `your ADR estimate, ₹${fmtNum(t.adr, 2)} Cr`;
+  return rxPanel({ title, meta: `Valuation Model · ₹ per share · at ${at} · CMP ${rxRupee(cmp, 2)} (${valuationCmpWhen(c)})`, right,
+    body: rxKpis(tiles, `${SHARE_EXCHANGE_NAMES[ex]} fair value by method`),
+    foot: `The Valuation Model tab’s figures with its inputs (P/E ${fmtNum(v.pe0, 0)} / ${fmtNum(v.pe1, 0)} / ${fmtNum(v.pe2, 0)}, ADR growth ${fmtNum(v.g, 1)} % a quarter). `
+      + `Its regression and ratio are fitted on ${valuationWindowText(c.win)}, priced at the ADR above, so its Regression can differ from this tab’s fair value, which is the fit on the range picked below at the latest revenue MA. `
+      + (valuationTriNote(t, c) || '') });
 }
 
 function buildShareAnalysis(ex) {
@@ -431,16 +539,23 @@ function buildShareAnalysis(ex) {
 
   const name = SHARE_EXCHANGE_NAMES[ex];
   const regStart = s.regression_start;
-  const state = { dma: SHARE_MA_WINDOWS.includes(s.ma_window) ? s.ma_window : 45, lag: 0, range: 'fit' };
+  // range 'from': the "fit from" date in state.from (ISO) instead of a Range button
+  const state = { dma: SHARE_MA_WINDOWS.includes(s.ma_window) ? s.ma_window : 45, lag: 0, range: 'fit', from: null };
   // The Range re-fits the model: 'fit' is the published window (no fitStart,
   // so the figures match the share file); a fixed span starts where its chart
-  // does, held at regression_start.
+  // does, held at regression_start; a "fit from" date fits and charts from that
+  // date, also held at regression_start. chartFrom: the charts' first date.
   const fitScope = () => {
+    if (state.range === 'from') {
+      const from = shareFitFrom(regStart, state.from);
+      return { key: 'from', fitStart: state.from, from, chartFrom: from, clamped: state.from < regStart, label: `from ${rxDate(state.from)}` };
+    }
     const start = shareRangeStart(s.series || [], state.range, regStart);
     const fitStart = state.range === 'fit' ? undefined : start;
-    return { key: state.range, fitStart, from: shareFitFrom(regStart, fitStart), clamped: fitStart !== undefined && start < regStart,
+    return { key: state.range, fitStart, from: shareFitFrom(regStart, fitStart), chartFrom: start, clamped: fitStart !== undefined && start < regStart,
       label: { '1m': 'month', '3m': '3 months', '6m': '6 months', '1y': 'year', '2y': '2 years' }[state.range] || state.range };
   };
+  const ser = s.series || [];
   const cache = {};
   const model = (w, lag) => {
     const { fitStart } = fitScope();
@@ -449,29 +564,35 @@ function buildShareAnalysis(ex) {
     return cache[k];
   };
   const id = k => `rxShare${k}-${ex}`;
+  // The Valuation Model's inputs and data for this exchange (shareMethodsHTML and the
+  // ratio / ADR model lines); null until loaded
+  let val = null;
+  const seq = el._shareSeq = (el._shareSeq || 0) + 1;   // a later build of this tab supersedes this one
 
   el.innerHTML = `<div class="rx">
     ${s.limited_data ? rxAlert(`<strong>Limited data.</strong> ${name} listed on ${rxDate(s.listing_date)}; this fit uses ${s.n_days} sessions of price history and refits every day.`) : ''}
     <div data-rx="hero"></div>
+    <div data-rx="methods"></div>
     <div data-rx="checks"></div>
     <div class="rx-bar" role="toolbar" aria-label="Model and chart controls">
       <div class="rx-grp"><span class="rx-lbl">MA window</span>${rxSeg('dma', SHARE_MA_WINDOWS.map(w => [w, w + ' D']), state.dma, 'Revenue moving-average window')}</div>
       <div class="rx-grp"><span class="rx-lbl">Extra lag</span>${rxSeg('lag', SHARE_LAGS.map(l => [l, l ? l + ' D' : 'None']), state.lag, 'Extra revenue lag')}</div>
-      <div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('range', shareRanges(s.series || [], regStart), state.range, 'Fit and chart range')}</div>
+      <div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('range', shareRanges(ser, regStart), state.range, 'Fit and chart range')}
+        <label class="rx-from"><span class="rx-lbl">or fit from</span><input class="rx-in rx-date-in" type="date" data-rx="from" min="${regStart}"${ser.length ? ` max="${ser[ser.length - 1].date}"` : ''} aria-label="Fit and chart from this date"></label></div>
       <p class="rx-foot" data-rx="r2"></p>
     </div>
-    ${rxPanel({ title: 'Share price: actual vs model', meta: `₹ · <span data-rx="span"></span>`, attrs: 'data-rx-chartblock',
+    ${rxPanel({ title: 'Share price vs fair value', meta: `₹ · <span data-rx="span"></span> · click Regression, Ratio or ADR model in the legend to show or hide it`, attrs: 'data-rx-chartblock',
       right: `<span data-rx="legPrice"></span>`,
       body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Price'))}<div data-rx="residWrap">${rxCanvas(id('Resid'))}</div></div>`,
       foot: `<span data-rx="residNote"></span>` })}
-    ${rxPanel({ title: 'Actual ÷ model (A/B)', meta: `close ÷ fair value · 1.00× = at the model · <span data-rx="abSpan"></span>`, attrs: 'data-rx-chartblock',
+    ${rxPanel({ title: 'Regression: actual ÷ fair value (A/B)', meta: `close ÷ the regression's fair value · 1.00× = at the model · the Valuation Model's Regression Bear / Bull are the fair value × (A/B mean ∓ 1σ) · <span data-rx="abSpan"></span>`, attrs: 'data-rx-chartblock',
       right: `<span data-rx="legAb"></span>`,
       body: `<div data-rx="abMsg"></div><div class="rx-pb" style="padding-bottom:4px" data-rx="abWrap">${rxCanvas(id('Ab'))}</div>`,
       foot: `<span data-rx="abNote"></span>` })}
     <div class="rx-row" data-rx-chartblock>
-      ${rxPanel({ cls: 'rx-col-half', title: `Price ÷ revenue MA<span data-rx="w"></span>`, meta: 'mean ± 1σ and ± 2σ over the fitted range',
+      ${rxPanel({ cls: 'rx-col-half', title: `Ratio: price ÷ revenue MA<span data-rx="w"></span>`, meta: 'mean ± 1σ and ± 2σ over the fitted range · the Valuation Model\'s Ratio Bear / Base / Bull are (mean − σ, mean, mean + σ) × ADR',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Ratio'))}</div><div class="rx-chart-note" data-rx="legRatio"></div>` })}
-      ${rxPanel({ cls: 'rx-col-half', title: `Revenue MA<span data-rx="w"></span> → price`, meta: 'each session, shaded by date',
+      ${rxPanel({ cls: 'rx-col-half', title: `Regression fit: revenue MA<span data-rx="w"></span> → price`, meta: 'each session, shaded by date',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Scatter'))}</div><div class="rx-chart-note" data-rx="legScatter"></div>` })}
     </div>
     ${rxPanel({ title: `Price and revenue MA<span data-rx="w"></span>, indexed`, meta: 'start of range = 100 · one axis, so the two lines compare like for like', attrs: 'data-rx-chartblock',
@@ -481,6 +602,17 @@ function buildShareAnalysis(ex) {
 
   const q = k => el.querySelector(`[data-rx="${k}"]`);
   const setAll = (k, html) => el.querySelectorAll(`[data-rx="${k}"]`).forEach(n => { n.innerHTML = html; });
+  // The price chart's legend shows or hides Regression, Ratio and ADR model (saved:
+  // shareLinesRead); priceNote rewrites the note under the chart for the lines shown
+  let priceLines = shareLinesRead();
+  let priceNote = () => {};
+  q('legPrice').addEventListener('click', e => rxLegendToggled(e, (k, on) => {
+    priceLines = { ...priceLines, [k]: on };
+    shareLinesSave(priceLines);
+    const c = charts.shPrice, i = { reg: 1, ratio: 2, adr: 3 }[k];
+    if (c && i != null) { c.setDatasetVisibility(i, on); c.update('none'); }
+    priceNote();
+  }));
 
   function renderText() {
     const d = model(state.dma, state.lag);
@@ -496,7 +628,7 @@ function buildShareAnalysis(ex) {
       const lagTxt = state.lag ? ` with a ${state.lag}-session lag` : '';
       q('hero').innerHTML = fit.key === 'fit'
         ? rxAlert(`Too few overlapping price and revenue sessions to fit a ${state.dma}-session MA${lagTxt}.`)
-        : rxAlert(`<strong>Too few sessions in this range.</strong> Fewer than 10 sessions from ${rxDate(fit.from)} have a ${state.dma}-session revenue MA${lagTxt}, so there is nothing to fit. Pick a longer range.`);
+        : rxAlert(`<strong>Too few sessions in this range.</strong> Fewer than 10 sessions from ${rxDate(fit.from)} have a ${state.dma}-session revenue MA${lagTxt}, so there is nothing to fit. ${fit.key === 'from' ? 'Pick an earlier date.' : 'Pick a longer range.'}`);
       q('checks').innerHTML = '';
       return null;
     }
@@ -509,31 +641,45 @@ function buildShareAnalysis(ex) {
     const d = model(state.dma, state.lag);
     const fit = fitScope();
     ['shPrice', 'shResid', 'shAb', 'shRatio', 'shScatter', 'shIndex'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } });
-    const view = d ? filterShareSeries(d.series, state.range, regStart) : [];
+    const view = d ? d.series.filter(r => r.date >= fit.chartFrom) : [];
     // No model for this range (renderText says why): hide the charts rather than leave stale legends
     el.querySelectorAll('[data-rx-chartblock]').forEach(n => { n.style.display = view.length ? '' : 'none'; });
     if (!view.length) return;
     const lat = s.latest || {};
     const w = state.dma;
     const hasFv = view.some(r => r.price_pred != null);
+    // The Valuation Model's ratio and ADR model as fair-value lines (shareMethodLines): the
+    // ratio at this range's mean price ÷ MA, the ADR model at the Valuation Model's inputs
+    const rsFit = shareRatioStats(d.series, fit.from);
+    const vIn = val && val.c && !(val.defaults && val.defaults.error)
+      ? valuationInputsFor(val.defaults, readValuationOverrides(), ex, val.c.lastDate).v : null;
+    const meth = shareMethodLines(view, rsFit && rsFit.mean, vIn, SHARES_OUTSTANDING_CR[ex] && SHARES_OUTSTANDING_CR[ex].value);
+    const lastMa = view.length ? view[view.length - 1].rev_ma : null;
+    const adrSteps = lastMa > 0 ? shareAdrSteps(lastMa, vIn, SHARES_OUTSTANDING_CR[ex] && SHARES_OUTSTANDING_CR[ex].value) : null;
+    const hasRatio = meth.some(l => l.ratio != null), hasAdr = meth.some(l => l.adr != null);
     const labels = view.map(r => fmtChartDate(r.date));
     const dateTitle = items => rxDate(view[items[0].dataIndex].date);
     q('span').textContent = `${rxDate(view[0].date)} – ${rxDate(view[view.length - 1].date)}`;
 
     q('legPrice').innerHTML = rxLegend([{ label: 'Close', color: RX.ink, kind: 'line' }]
-      .concat(hasFv ? [{ label: 'Model (fair value)', color: RX.model, kind: 'dash' }, { label: 'Close above model', color: RX.above }, { label: 'Below', color: RX.below }] : []));
+      .concat(hasFv ? [{ label: 'Regression (fair value)', color: RX.model, kind: 'dash', toggle: 'reg', on: priceLines.reg }] : [],
+        hasRatio ? [{ label: 'Ratio (mean × MA)', color: RX.rev, kind: 'dot', toggle: 'ratio', on: priceLines.ratio }] : [],
+        hasAdr ? [{ label: 'ADR model', color: RX.pos, kind: 'dash', toggle: 'adr', on: priceLines.adr }] : [],
+        hasFv ? [{ label: 'Close above regression', color: RX.above }, { label: 'Below', color: RX.below }] : []));
     rxChart('shPrice', id('Price'), 300, {
       type: 'line',
       data: { labels, datasets: [
         { label: 'Close', data: view.map(r => r.price), borderColor: RX.ink, borderWidth: 1.75, pointRadius: 0, tension: 0 },
-        { label: 'Model', data: view.map(r => r.price_pred), borderColor: RX.model, borderWidth: 1.75, borderDash: [5, 3], pointRadius: 0, tension: 0 },
+        { label: 'Regression', data: view.map(r => r.price_pred), borderColor: RX.model, borderWidth: 1.75, borderDash: [5, 3], pointRadius: 0, tension: 0, hidden: !priceLines.reg },
+        { label: 'Ratio', data: meth.map(l => l.ratio), borderColor: RX.rev, borderWidth: 1.5, borderDash: [2, 3], pointRadius: 0, tension: 0, hidden: !hasRatio || !priceLines.ratio },
+        { label: 'ADR model', data: meth.map(l => l.adr), borderColor: RX.pos, borderWidth: 1.5, borderDash: [9, 4], pointRadius: 0, tension: 0, hidden: !hasAdr || !priceLines.adr },
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
         plugins: { tooltip: { callbacks: {
           title: dateTitle,
           label: ctx => ctx.raw == null ? null : ` ${ctx.dataset.label}: ₹${fmtNum(ctx.raw, 0)}`,
-          footer: items => { const r = view[items[0].dataIndex]; return r.price_pred ? `Close vs model ${rxSignedPct(r.price / r.price_pred - 1)}` : ''; },
+          footer: items => { const r = view[items[0].dataIndex]; return r.price_pred ? `Close vs regression ${rxSignedPct(r.price / r.price_pred - 1)}` : ''; },
         } } },
         scales: {
           x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0, autoSkip: true } },
@@ -544,9 +690,16 @@ function buildShareAnalysis(ex) {
 
     const residWrap = q('residWrap');
     residWrap.hidden = !hasFv;
-    q('residNote').textContent = hasFv
-      ? 'Lower strip: close ÷ model − 1. Long runs on one side are the Durbin-Watson warning made visible.'
-      : 'No model line: the fair value is withheld for this window (see the checks above).';
+    // Only the lines shown are explained; the note is rewritten when one is toggled (priceNote)
+    const methNote = () => (hasRatio && priceLines.ratio ? ` Ratio: the mean price ÷ MA${w} over the fit (${fmtNum(rsFit.mean, 0)}) × each session’s MA.` : '')
+      + (hasAdr && priceLines.adr ? ` ADR model: the Valuation Model’s base case (P/E ${fmtNum(vIn.pe1, 0)}, ${fmtNum(vIn.g, 1)} % a quarter) started from each session’s MA${w} in its own quarter, at today’s inputs. ${adrSteps ? `It falls about ${fmtNum(adrSteps.fall, 1)} % at each quarter start (a quarter less growth) and rises about ${fmtNum(adrSteps.rise, 0)} % each April (a new target year), so a step at a quarter start is not a change in revenue.` : 'It steps at each quarter start and each April, from the target year, not from revenue.'}` : '')
+      + (!val && priceLines.adr ? ' The ADR model line follows once the valuation inputs load.' : '');
+    priceNote = () => {
+      q('residNote').textContent = (hasFv
+        ? 'Lower strip: close ÷ regression − 1. Long runs on one side are the Durbin-Watson warning made visible.'
+        : 'No regression line: the fair value is withheld for this window (see the checks above).') + methNote();
+    };
+    priceNote();
     if (hasFv) {
       const gaps = view.map(r => r.price_pred ? (r.price / r.price_pred - 1) * 100 : null);
       const lim = Math.max(10, Math.ceil(Math.max(...gaps.filter(g => g != null).map(Math.abs)) / 10) * 10);
@@ -738,17 +891,48 @@ function buildShareAnalysis(ex) {
       { label: 'At the model 1.00×', color: RX.model, kind: 'dash' },
     ]));
     const h = d.meth && d.meth.holdout;
+    const se = shareResidualSE(d.series, d.reg, fit.from);
+    const cov = se ? shareBandCoverage(d.series, se.se, st, fit.from) : null;
+    const pc = v => `${Math.round(v * 100)} %`;
     q('abNote').textContent = `Above 1.00× the close is above the regression's fair value; below, under it. Mean over the fit ${x(st.mean)}, σ ${fmtNum(st.sd, 3)}.`
+      + (cov ? ` Over the fit's ${fmtNum(cov.n, 0)} sessions the close stayed inside ± 1σ on ${pc(cov.pct[0])} of them and ± 2σ on ${pc(cov.pct[1])} (a normal range: about 68 % and 95 %); the ₹ band, the fair value ∓ 1 or 2 standard errors (₹${fmtNum(se.se, 0)}), held ${pc(cov.rupee[0])} and ${pc(cov.rupee[1])}. The Valuation Model's Regression Bear / Bull use the % band.` : '')
       + (h ? ` Out of sample the model's typical miss is ${h.mape_pct.toFixed(1)} %${h.beats_naive ? '' : ', worse than "price unchanged"'}.` : '')
       + (liveAb != null ? ` Live: ${x(liveAb)} against the fair value at the MA to the session before today, as in the headline.` : '');
   }
 
   rxOnSeg(el, 'dma', v => { state.dma = +v; renderText(); renderCharts(); });
   rxOnSeg(el, 'lag', v => { state.lag = +v; renderText(); renderCharts(); });
-  rxOnSeg(el, 'range', v => { state.range = v; renderText(); renderCharts(); });
+  // A "fit from" date takes over from the Range buttons (none pressed); a Range
+  // button clears the date, and clearing the date goes back to the published fit.
+  const fromIn = q('from');
+  const showFrom = () => {
+    fromIn.classList.toggle('is-edited', state.range === 'from');
+    el.querySelectorAll('[data-rx-seg="range"] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === state.range)));
+  };
+  fromIn.addEventListener('change', () => {
+    if (fromIn.value) { state.range = 'from'; state.from = fromIn.value; }
+    else if (state.range === 'from') state.range = 'fit';
+    else return;
+    showFrom(); renderText(); renderCharts();
+  });
+  rxOnSeg(el, 'range', v => { state.range = v; fromIn.value = ''; showFrom(); renderText(); renderCharts(); });
+  // Valuation inputs can change on the Valuation Model tab: re-read them when this tab shows again
+  const renderMethods = () => { const n = q('methods'); if (n) n.innerHTML = shareMethodsHTML(ex, val); };
   renderText();
+  renderMethods();
   renderCharts();
-  RX_TAB_REFRESH.share = renderCharts;
+  RX_TAB_REFRESH.share = () => { renderMethods(); renderCharts(); };
+  Promise.all([loadValuationDefaults(), valuationExchange(ex)]).then(([defaults, data]) => {
+    if (el._shareSeq !== seq || currentExchange !== ex) return;
+    val = { defaults, c: data.c, error: data.error };
+    renderMethods();
+    renderCharts();
+  }).catch(e => {
+    console.warn('Regression tab: valuation methods failed', e);
+    if (el._shareSeq !== seq) return;
+    val = { defaults: { error: String(e && e.message || e) }, c: null };
+    renderMethods();
+  });
 }
 
 // Before a newly listed share has SHARE_GATE.minN sessions (NSE listed

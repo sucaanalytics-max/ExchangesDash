@@ -298,14 +298,16 @@ class RangeRefit(unittest.TestCase):
 # rxOnSeg's click handlers are kept so a Range click can be replayed, and
 # Chart.js drawing is stubbed out.
 TAB_JS = SHARE_RANGE_JS + [
-    "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "filterShareSeries", "SHARE_EXCHANGE_NAMES",
-    "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats",
-    "buildShareAnalysis",
-    "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
+    "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
+    "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats", "shareResidualSE", "shareBandCoverage",
+    "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "shareAdrSteps", "valuationAdrPath", "valuationAdrModel",
+    "SHARE_LINES_KEY", "shareLinesParse", "shareLinesRead", "shareLinesSave",
+    "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxLegendToggled", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
 TAB_HARNESS = r"""(() => {
   const nodes = {}, clicks = {}, blocks = [0, 1, 2].map(() => ({ style: {} }));
-  const node = k => nodes[k] || (nodes[k] = { innerHTML: '', textContent: '', hidden: false, style: {},
+  const node = k => nodes[k] || (nodes[k] = { innerHTML: '', textContent: '', hidden: false, style: {}, value: '', dataset: {},
+    classList: { toggle: () => {} }, setAttribute: () => {},
     addEventListener: (t, f) => { clicks[k] = f; }, querySelectorAll: () => [] });
   const root = { set innerHTML(v) {}, querySelector: sel => node(sel),
     querySelectorAll: sel => sel === '[data-rx-chartblock]' ? blocks : [node(sel)] };
@@ -315,14 +317,25 @@ TAB_HARNESS = r"""(() => {
   globalThis.rxChart = () => null;
   globalThis.rxFixHeight = () => {};
   globalThis.fmtTradeDate = iso => iso;
+  // The Valuation Model's inputs never arrive here: the methods panel stays "loading" and the chart has no ADR model line
+  globalThis.loadValuationDefaults = () => new Promise(() => {});
+  globalThis.valuationExchange = () => new Promise(() => {});
+  globalThis.SHARES_OUTSTANDING_CR = { bse: { value: 40 } };
   const pick = v => clicks['[data-rx-seg="range"]']({ target: { closest: () => ({ getAttribute: () => 'false', dataset: { value: v } }) } });
+  // A "fit from" date typed into the date input ('' clears it)
+  const pickFrom = v => { node('[data-rx="from"]').value = v; clicks['[data-rx="from"]'](); };
   const shot = () => ({ hero: node('[data-rx="hero"]').innerHTML, checks: node('[data-rx="checks"]').innerHTML,
     r2: node('[data-rx="r2"]').innerHTML, charts: blocks.map(b => b.style.display || ''),
     abMsg: node('[data-rx="abMsg"]').innerHTML, abHidden: node('[data-rx="abWrap"]').hidden,
-    abLeg: node('[data-rx="legAb"]').innerHTML, abNote: node('[data-rx="abNote"]').textContent });
+    abLeg: node('[data-rx="legAb"]').innerHTML, abNote: node('[data-rx="abNote"]').textContent,
+    priceLeg: node('[data-rx="legPrice"]').innerHTML, priceNote: node('[data-rx="residNote"]').textContent,
+    from: node('[data-rx="from"]').value });
   buildShareAnalysis('bse');
-  const out = { fit: shot() };
-  for (const v of RANGES) { pick(v); out[v] = shot(); }
+  // Range keys by name; { from } steps, in order, in out.steps
+  const out = { fit: shot(), steps: [] };
+  for (const v of RANGES) {
+    if (typeof v === 'object') { pickFrom(v.from); out.steps.push(shot()); } else { pick(v); out[v] = shot(); }
+  }
   return out;
 })()"""
 
@@ -367,6 +380,39 @@ class RangeRefitTab(unittest.TestCase):
         # The controls still work: picking the full window brings the model and charts back
         self.assertIn("fitted over", tab["fit"]["hero"])
         self.assertEqual(tab["fit"]["charts"], [""] * 3)
+
+    def test_fit_from_date_refits_and_range_clears_it(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[150],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        later = dates[260]
+        tab = self.run_tab(out, [{"from": later}, {"from": dates[20]}, "3m", {"from": later}, {"from": ""}])
+        on_date, early, again, cleared = tab["steps"]
+        # From a date: re-fitted on the sessions from it, the same fit the Python method gives
+        n = sr.fit_model(prices, rev, 10, later)["n"]
+        self.assertIn(f"n {n} sessions", on_date["hero"])
+        self.assertIn("Re-fitted from", on_date["hero"])
+        self.assertIn("stays the full-window fit", on_date["hero"])
+        self.assertNotEqual(on_date["checks"], tab["fit"]["checks"])
+        self.assertEqual(on_date["charts"], [""] * 3)
+        # A date before regression_start is held there, and says so
+        self.assertIn("the regression start", early["hero"])
+        # A Range button clears the date; typing it again gives the same fit
+        self.assertEqual(tab["3m"]["from"], "")
+        self.assertIn("Re-fitted on the last 3 months", tab["3m"]["hero"])
+        self.assertEqual(again["hero"], on_date["hero"])
+        # Clearing the date goes back to the published fit
+        self.assertEqual(cleared["hero"], tab["fit"]["hero"])
+
+    def test_fit_from_date_with_too_few_sessions(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[150],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        tab = self.run_tab(out, [{"from": dates[-3]}])
+        self.assertIn("Pick an earlier date", tab["steps"][0]["hero"])
+        self.assertEqual(tab["steps"][0]["charts"], ["none"] * 3)
 
 
 
@@ -540,6 +586,22 @@ class ActualOverModel(unittest.TestCase):
         self.assertAlmostEqual(st["mean"], 1, delta=0.01)
         self.assertGreater(st["sd"], 0)
 
+    def test_band_coverage_counts_each_band_over_the_fit(self):
+        """Share of fitted sessions inside the % band (fair × (mean ∓ kσ)) and the ₹ band (fair ∓ k SE)."""
+        cov = js_eval(AB_JS + ["shareBandCoverage"],
+                      "shareBandCoverage(DATA, 12, shareAbStats(shareAbSeries(DATA)), '2025-01-01')", self.ROWS)
+        # In fit: A/B 0.9, 1.05, 1.2 (mean 1.05, σ 0.122); residuals -10, +5, +20
+        self.assertEqual(cov["n"], 3)
+        self.assertEqual([round(v, 4) for v in cov["pct"]], [round(1 / 3, 4), 1])
+        self.assertEqual([round(v, 4) for v in cov["rupee"]], [round(2 / 3, 4), 1])
+
+    def test_band_coverage_needs_both_bands(self):
+        st = {"mean": 1, "sd": 0.1, "n": 3}
+        for expr in ("shareBandCoverage(DATA, null, ST, '2025-01-01')", "shareBandCoverage(DATA, 12, null, '2025-01-01')",
+                     "shareBandCoverage(DATA, 12, { mean: 1, sd: 0, n: 3 }, '2025-01-01')", "shareBandCoverage([], 12, ST, '')"):
+            with self.subTest(expr=expr):
+                self.assertIsNone(js_eval(["shareBandCoverage"], expr.replace("ST", json.dumps(st)), self.ROWS))
+
 
 @unittest.skipUnless(NODE, "node not installed")
 class ActualOverModelTab(unittest.TestCase):
@@ -567,6 +629,91 @@ class ActualOverModelTab(unittest.TestCase):
         self.assertTrue(tab["abHidden"])
         self.assertIn("No fair value for this window", tab["abMsg"])
         self.assertEqual(tab["abLeg"], "")
+
+    def test_price_chart_opens_with_close_and_regression_only(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[300],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        tab = self.run_tab(out)
+        self.assertIn('data-rx-leg="reg" aria-pressed="true"', tab["priceLeg"])
+        self.assertIn('data-rx-leg="ratio" aria-pressed="false"', tab["priceLeg"])
+        self.assertNotIn("Ratio: the mean price", tab["priceNote"])   # explained only while drawn
+
+
+PRICE_LINES_JS = ["SHARE_LINES_KEY", "shareLinesParse", "rxLegend", "rxLegendToggled", "escHtml"]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class PriceLines(unittest.TestCase):
+    """The Regression tab's price chart: which fair-value lines are drawn, kept in localStorage."""
+
+    def test_default_is_regression_only(self):
+        out = js_eval(PRICE_LINES_JS, "[null, '', 'not json', '3', JSON.stringify({ ratio: true }),"
+                      " JSON.stringify({ reg: false, adr: true })].map(shareLinesParse)")
+        self.assertEqual(out[:4], [{"reg": True, "ratio": False, "adr": False}] * 4)
+        self.assertEqual(out[4], {"reg": True, "ratio": True, "adr": False})
+        self.assertEqual(out[5], {"reg": False, "ratio": False, "adr": True})
+
+    def test_legend_toggle_markup(self):
+        html = js_eval(PRICE_LINES_JS, "rxLegend([{ label: 'Close', color: '#000', kind: 'line' },"
+                       " { label: 'Ratio', color: '#f00', kind: 'dot', toggle: 'ratio', on: false },"
+                       " { label: 'Regression', color: '#00f', kind: 'dash', toggle: 'reg' }])")
+        self.assertIn('<span><i class="rx-ln" style="color:#000"></i>Close</span>', html)
+        self.assertIn('<button type="button" class="rx-leg-tog" data-rx-leg="ratio" aria-pressed="false" title="Show Ratio">', html)
+        self.assertIn('data-rx-leg="reg" aria-pressed="true" title="Hide Regression"', html)
+
+    def test_click_flips_the_button_and_reports_it(self):
+        out = js_eval(PRICE_LINES_JS, """(() => {
+          const attrs = { 'aria-pressed': 'false' }, seen = [];
+          const b = { dataset: { rxLeg: 'ratio' }, textContent: ' Ratio ', title: '',
+            getAttribute: k => attrs[k], setAttribute: (k, v) => { attrs[k] = v; } };
+          const hit = rxLegendToggled({ target: { closest: () => b } }, (k, on) => seen.push([k, on]));
+          const miss = rxLegendToggled({ target: { closest: () => null } }, () => seen.push('no'));
+          return { hit, miss, seen, pressed: attrs['aria-pressed'], title: b.title };
+        })()""")
+        self.assertEqual(out, {"hit": True, "miss": False, "seen": [["ratio", True]], "pressed": "true", "title": "Hide Ratio"})
+
+
+METHOD_JS = ["valuationAdrPath", "valuationAdrModel", "shareFyQuarter", "shareMethodLines", "shareAdrSteps"]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class MethodLines(unittest.TestCase):
+    """shareMethodLines: the Valuation Model's ratio and ADR model as a fair value per session (Regression tab)."""
+    V = {"g": 5, "days": 247, "oi": 2000, "margin": 50, "pe0": 40, "pe1": 45, "pe2": 50, "d1": 18, "d2": 6.75}
+
+    def test_fy_quarter(self):
+        got = js_eval(METHOD_JS, "['2026-04-01', '2026-06-30', '2026-07-01', '2026-12-09', '2027-01-02', '2027-03-31'].map(shareFyQuarter)")
+        self.assertEqual(got, [{"q": 1, "fy": 2027}, {"q": 1, "fy": 2027}, {"q": 2, "fy": 2027},
+                               {"q": 3, "fy": 2027}, {"q": 4, "fy": 2027}, {"q": 4, "fy": 2027}])
+
+    def test_values_match_the_valuation_model(self):
+        series = [{"date": "2026-12-08", "rev_ma": 24.0}, {"date": "2026-04-15", "rev_ma": 20.0}]
+        got = js_eval(METHOD_JS, "shareMethodLines(DATA.s, 180, DATA.v, 40)", {"s": series, "v": self.V})
+        self.assertAlmostEqual(got[0]["ratio"], 180 * 24.0, places=9)
+        # Q3 FY27: FY28's four quarters are 24 × 1.05^2 … 1.05^5
+        adr_fy = 24.0 * sum(1.05 ** k for k in range(2, 6)) / 4
+        eps = (adr_fy * 247 + 2000) * 0.5 / 40
+        self.assertAlmostEqual(got[0]["adr"], eps * 45 / 1.18 / 1.0675, places=6)
+        # Q1 FY27: FY28's quarters are 1.05^4 … 1.05^7
+        adr_fy = 20.0 * sum(1.05 ** k for k in range(4, 8)) / 4
+        self.assertAlmostEqual(got[1]["adr"], (adr_fy * 247 + 2000) * 0.5 / 40 * 45 / 1.18 / 1.0675, places=6)
+
+    def test_missing_inputs_give_null(self):
+        series = [{"date": "2026-12-08", "rev_ma": None}, {"date": "2026-12-09", "rev_ma": 10.0}]
+        got = js_eval(METHOD_JS, "[shareMethodLines(DATA.s, null, null, 40), shareMethodLines(DATA.s, 180, DATA.v, 0)]",
+                      {"s": series, "v": self.V})
+        self.assertEqual(got[0], [{"ratio": None, "adr": None}, {"ratio": None, "adr": None}])
+        self.assertEqual(got[1], [{"ratio": None, "adr": None}, {"ratio": 1800, "adr": None}])
+
+    def test_calendar_steps(self):
+        # Jay's flat-MA check at BSE's inputs (MA ₹20 Cr, 40 Cr shares): about −3.5 % at each
+        # quarter start and +11 % each April, damped below the 5 % growth by the fixed other income
+        got = js_eval(METHOD_JS, "[shareAdrSteps(20, DATA.v, 40), shareAdrSteps(20, DATA.v, 0)]", {"v": self.V})
+        self.assertAlmostEqual(got[0]["fall"], 3.5, delta=0.3)
+        self.assertAlmostEqual(got[0]["rise"], 11, delta=1)
+        self.assertIsNone(got[1])
 
 
 if __name__ == "__main__":
