@@ -629,6 +629,7 @@ const NAV_ICONS = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
   tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></svg>',
+  target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
 };
 
@@ -645,8 +646,9 @@ const NAV_ICONS = {
 // Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
 // under each exchange's own view
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
-// under the All view only; so is Futures vs Cash (js/27-basis.js), which covers
-// the whole group's F&O names from its own file
+// under the All view only; so are Futures vs Cash (js/27-basis.js), which covers
+// the whole group's F&O names from its own file, and Signal Tracker, its signals
+// held as trades (buildBasisTracker in the same file)
 const EXCHANGE_TABS = {
   nse: [
     { id: 'revenue',    label: 'Revenue Summary',    icon: 'revenue' },
@@ -681,6 +683,7 @@ const EXCHANGE_TABS = {
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'signals',    label: 'Results Signals',     icon: 'list' },
     { id: 'basis',      label: 'Futures vs Cash',     icon: 'versus' },
+    { id: 'track',      label: 'Signal Tracker',      icon: 'target' },
   ],
   nsebse: [
     { id: 'revenue',      label: 'Revenue Summary',     icon: 'revenue' },
@@ -723,6 +726,7 @@ const TAB_TITLES = {
     contracts: 'Contracts to Premium — NSE + BSE',
     signals: 'Results Signals — activity into results',
     basis: 'Futures vs Cash — swaps, carry and calendar spreads',
+    track: 'Signal Tracker — each futures signal held as a trade',
   },
   nsebse: {
     revenue: 'NSE + BSE Revenue Summary',

@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-08T19:15:34Z",
+ "updated_at": "2026-12-09T19:15:37Z",
  "unit": "INR crore",
  "source": "https://nsearchives.nseindia.com/content/equities/mrg_trading_DDMMYY.zip",
  "note": "NSE 'Net scripwise outstanding at the end of the day' (closing_cr in mtf_daily.json; NSE's revised figures once it republishes a date), keyed on the reporting date. Written by scripts/mtf_pipeline.py.",
@@ -1233,6 +1233,7 @@
   {"date": "2026-12-02", "book_cr": 149352.349},
   {"date": "2026-12-03", "book_cr": 149660.962},
   {"date": "2026-12-04", "book_cr": 149800.2006},
-  {"date": "2026-12-07", "book_cr": 149518.808}
+  {"date": "2026-12-07", "book_cr": 149518.808},
+  {"date": "2026-12-08", "book_cr": 149796.3042}
  ]
 }

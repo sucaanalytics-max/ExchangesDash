@@ -11,7 +11,8 @@ on:
     # 7:15 AM IST Tue–Sat = 01:45 UTC — MCX only: the previous session's contracts,
     # which mcx-vercel writes to mcx_commodity_daily from 05:30 IST once MCX's report
     # is complete (retries to 06:55, backstop 07:00); Saturday's run carries Friday's.
-    # Other jobs skip this slot.
+    # Other jobs skip this slot. It deploys: MCX closes at 23:30 / 23:55 IST, after the
+    # 15:30 UTC slot, so the previous session (committed at 00:30 UTC) goes live here.
     - cron: '45 1 * * 2-6'
     # 6:00 AM IST Sat–Sun = 00:30 UTC — MCX only: Friday's contracts on Saturday at the
     # weekday 00:30 time, and on Sunday when mcx-vercel only loaded them that morning
@@ -696,11 +697,13 @@ jobs:
   deploy:
     # Vercel skips the bot data commits above (dashboard/vercel-ignore-build.sh),
     # so the day's data is deployed by an empty "[deploy]" commit after the
-    # 15:30 UTC slot and the MTF-only 19:15 UTC slot (run by Vercel Cron, or by
-    # GitHub's late fallback schedule), and after every manual run. Nothing is pushed when main's head
-    # is not a bot data commit (already deployed).
+    # 15:30 UTC slot, the MTF-only 19:15 UTC slot and the MCX-only 01:45 UTC slot
+    # (run by Vercel Cron, or by GitHub's late fallback schedule), and after every
+    # manual run. MCX closes after the 15:30 UTC slot, so its session is committed at
+    # 00:30 UTC and goes live at 01:45 UTC (07:15 IST), not at the next 15:30 UTC.
+    # Nothing is pushed when main's head is not a bot data commit (already deployed).
     needs: [nse-update, bse-update, mcx-update, mtf-update, participants-update, basis-update, nse-share-analysis, bse-share-analysis, mcx-share-analysis]
-    if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.cron == '') || github.event.schedule == '30 15 * * 1-5' || inputs.cron == '30 15 * * 1-5' || github.event.schedule == '15 19 * * 1-5' || inputs.cron == '15 19 * * 1-5') }}
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.cron == '') || github.event.schedule == '30 15 * * 1-5' || inputs.cron == '30 15 * * 1-5' || github.event.schedule == '15 19 * * 1-5' || inputs.cron == '15 19 * * 1-5' || github.event.schedule == '45 1 * * 2-6' || inputs.cron == '45 1 * * 2-6') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
