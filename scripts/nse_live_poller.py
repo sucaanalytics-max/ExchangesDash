@@ -27,7 +27,7 @@ from pathlib import Path
 
 from curl_cffi import requests as cffi_requests
 sys.path.insert(0, str(Path(__file__).parent))
-from live_common import save_hourly_snapshot, in_market_session, normalize_trade_date
+from live_common import save_hourly_snapshot, in_market_session, normalize_trade_date, contract_count, sum_counts
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -101,6 +101,8 @@ def fetch_live_turnover(session):
         "Stock Futures"  → value          = SF turnover (₹)
         "Index Options"  → premiumTurnover = IO premium (₹)
         "Stock Options"  → premiumTurnover = SO premium (₹)
+        each one's volume = contracts traded so far (prevVolume, the previous
+        session's, equals the daily pipeline's *_QTY for that day)
       data.equities[]    — segment CM instruments:
         "Equity"         → value          = cash traded (₹)
     """
@@ -139,6 +141,12 @@ def fetch_live_turnover(session):
     fut_turnover = if_val + sf_val
     opt_premium  = io_prem + so_prem
 
+    # F&O contracts so far, per instrument (null when NSE sent no count, never 0)
+    if_ctr, sf_ctr, io_ctr, so_ctr = (contract_count(r.get("volume")) for r in (if_row, sf_row, io_row, so_row))
+    opt_ctr = sum_counts(io_ctr, so_ctr)
+    fut_ctr = sum_counts(if_ctr, sf_ctr)
+    fo_ctr  = sum_counts(opt_ctr, fut_ctr)
+
     fut_rev   = fut_turnover * TR_FUT
     opt_rev   = opt_premium  * TR_OPT
     cash_rev  = cash_val     * TR_CASH
@@ -156,6 +164,7 @@ def fetch_live_turnover(session):
             f"IO prem ₹{io_prem} Cr  SO prem ₹{so_prem} Cr  "
             f"Cash ₹{cash_val} Cr"
         )
+        print(f"  F&O contracts → Opt {opt_ctr} | Fut {fut_ctr} | Total {fo_ctr}")
         print(
             f"  Revenue → Fut ₹{round(fut_rev,4)} Cr | "
             f"Opt ₹{round(opt_rev,4)} Cr | "
@@ -183,6 +192,13 @@ def fetch_live_turnover(session):
         "total_revenue":            round(total_rev, 4),
         "has_data":                 has_data,
         "source":                   "live",
+        "if_contracts":             if_ctr,
+        "sf_contracts":             sf_ctr,
+        "io_contracts":             io_ctr,
+        "so_contracts":             so_ctr,
+        "opt_contracts":            opt_ctr,
+        "fut_contracts":            fut_ctr,
+        "fo_contracts":             fo_ctr,
     }
 
 
@@ -398,10 +414,54 @@ def attach_india_vix(hourly_file, vix):
 
 
 # ---------------------------------------------------------------------------
+# Source check (--check): read-only, for .github/workflows/live-sources.yml
+# ---------------------------------------------------------------------------
+
+def _summary(lines):
+    """Print `lines` and append them to the job summary when there is one."""
+    text = "\n".join(lines)
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(text + "\n")
+
+
+def check_source():
+    """Print getMarketTurnoverSummary's rows as NSE sends them (every field)
+    and what fetch_live_turnover makes of them. Writes no file. Returns 1 only
+    when NSE could not be reached at all."""
+    session = make_session()
+    status = None
+    try:
+        r = session.get(LIVE_TURNOVER, impersonate="chrome", timeout=15)
+        status = r.status_code
+        raw = r.json().get("data", {}) if r.status_code == 200 and r.text.strip() else None
+    except Exception as e:
+        print(f"Live turnover error: {e}")
+        raw = None
+    if raw is None:
+        _summary(["## NSE getMarketTurnoverSummary", "",
+                  f"NSE could not be reached (HTTP {status}). NSE refuses some runners' addresses: re-run the job."])
+        return 1
+    lines = ["## NSE getMarketTurnoverSummary", "",
+             f"Top-level keys: `{sorted(raw)}`", ""]
+    for seg in ("equityDerivatives", "equities"):
+        for row in raw.get(seg) or []:
+            lines.append(f"- `{seg}` / **{row.get('instrument')}**: `{json.dumps(row, default=str)}`")
+    lines += ["", "Parsed:", "", "```", json.dumps(fetch_live_turnover(session), indent=1), "```", ""]
+    _summary(lines)
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 def main():
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_source())
+
     now_utc = datetime.now(timezone.utc)
     now_ist = now_utc.astimezone(IST)
     ts_iso  = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -15,7 +15,7 @@ This file is the map and the rules that bite. The detail is in `docs/areas/` and
 
 ## Data flow (summary)
 
-GitHub Actions run the writers. The daily update, the mirror and the live polls are dispatched on time by Vercel Cron (`dashboard/api/trigger-scheduled.js`, `trigger-live-polls.js`), because GitHub's own schedule runs hours late and is only a fallback; `SLOTS`, the `crons` in `dashboard/vercel.json` and the workflows' `schedule:` must match (`tests/test_trigger_scheduled.py`). Outputs go to `dashboard/data/` (NSE/BSE copies in `data/`) and, behind repository variables, Supabase.
+GitHub Actions run the writers. The daily update, the mirror, the live polls and the #tex-dash-build bridge (another repo, `HUB_DISPATCH_PAT`) are dispatched on time by Vercel Cron (`dashboard/api/trigger-scheduled.js`, `trigger-live-polls.js`), because GitHub's own schedule runs hours late and is only a fallback; `SLOTS`, the `crons` in `dashboard/vercel.json` and the workflows' `schedule:` must match (`tests/test_trigger_scheduled.py`). Outputs go to `dashboard/data/` (NSE/BSE copies in `data/`) and, behind repository variables, Supabase.
 
 | Writer (`scripts/`) | When | Writes |
 |---|---|---|
@@ -31,10 +31,10 @@ GitHub Actions run the writers. The daily update, the mirror and the live polls 
 | `intraday_prices.py` | `intraday-prices.yml`, 11:47 UTC (GitHub schedule) | `data/intraday/5m/` |
 | `stock_options_history.py` | `options-history.yml`, 13:30 UTC (GitHub schedule) | `data/options/` |
 | `results_calendar.py` | `results-calendar.yml`, 14:47 UTC (GitHub schedule) | `results_calendar.json` |
-| `futures_basis.py` | `basis-update` job each main slot | `futures_basis.json` (Futures vs Cash tab) |
+| `futures_basis.py` | `basis-update` job each main slot | `futures_basis.json` (Futures vs Cash and Signal Tracker tabs) |
 | `signal_tree_backtest.py` | by hand | `data/signal_tree/` |
 
-Deploys: Vercel's project root is `dashboard/`; `vercel-ignore-build.sh` skips builds for live-only and bot data commits, so the day's data goes live with the `[deploy]` commit pushed after the 15:30 UTC run, the 19:15 UTC MTF run and every manual run.
+Deploys: Vercel's project root is `dashboard/`; `vercel-ignore-build.sh` skips builds for live-only and bot data commits, so the day's data goes live with the `[deploy]` commit pushed after the 15:30 UTC run, the 19:15 UTC MTF run, the 01:45 UTC MCX-only run (MCX's previous session, which closes after 15:30 UTC) and every manual run.
 
 ## Dashboard (summary)
 

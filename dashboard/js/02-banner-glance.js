@@ -470,7 +470,7 @@ function rebuildAll() {
   const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildLiveCards, buildNseCommodityMemo];
   const byExchange = {
     nsebse: [() => buildMarketSharePanel(['nse', 'bse']), buildMarketShareTrend, buildContractsPremium],
-    all:    [() => buildMarketSharePanel(['nse', 'bse', 'mcx']), buildContractsPremium, buildSignals, buildBasis],
+    all:    [() => buildMarketSharePanel(['nse', 'bse', 'mcx']), buildContractsPremium, buildSignals, buildBasis, buildBasisTracker],
     nse:    [() => buildRevenuePredictor('nse'), () => buildValuation('nse'), () => buildLogicTree('nse'), () => buildShareAnalysis('nse'),
              () => buildLivePredictor('nse'), buildContractsPremium, () => buildParticipants('nse')],
     bse:    [() => buildRevenuePredictor('bse'), () => buildShareAnalysis('bse'), () => buildValuation('bse'), () => buildLogicTree('bse'),

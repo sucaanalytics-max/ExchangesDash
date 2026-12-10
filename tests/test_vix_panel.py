@@ -648,7 +648,9 @@ LIVE_CARDS_HARNESS = r"""(() => {
   globalThis.document = { getElementById: () => el };
   globalThis.console = { ...console, warn: (msg) => warned.push(msg) };
   globalThis.liveCardFor = ex => ex;
-  globalThis.liveCardHTML = ex => `<card ${ex}>`;
+  globalThis.liveContractsCardFor = ex => `ctr-${ex}`;
+  globalThis.contractsModeActive = () => !!DATA.contracts;
+  globalThis.liveCardHTML = (ex, m) => `<card ${m}>`;
   globalThis.vixTickerNow = () => { if (DATA.throwNow) throw new Error('no VIX'); return {}; };
   globalThis.vixTickerHTML = () => { if (DATA.throwHtml) throw new Error('bad VIX'); return '<vix>'; };
   globalThis.vixPanelSyncToday = () => { if (DATA.throwSync) throw new Error('bad panel'); };
@@ -668,6 +670,11 @@ class LiveCardsSurviveVix(unittest.TestCase):
     def test_cards_and_banner_with_vix_working(self):
         out = self.run_cards()
         self.assertEqual((out["html"], out["banner"], out["warned"]), ("<card nse><card bse><vix>", 1, []))
+
+    def test_cards_follow_the_contracts_toggle(self):
+        # the Revenue Summary's Contracts toggle turns the cards to contracts; the banner refresh is unchanged
+        out = self.run_cards(contracts=True)
+        self.assertEqual((out["html"], out["banner"], out["warned"]), ("<card ctr-nse><card ctr-bse><vix>", 1, []))
 
     def test_cards_and_banner_when_vix_throws(self):
         for throws in ({"throwNow": True}, {"throwHtml": True}, {"throwSync": True},

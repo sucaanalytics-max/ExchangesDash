@@ -3,7 +3,8 @@
 # directory (dashboard/). Exit 0 = skip this build, exit 1 = build.
 #
 # 1. A commit message containing "[deploy]" always builds. The daily workflow
-#    pushes one after the day's last exchange update (and after manual runs).
+#    pushes one after the 15:30 UTC, 19:15 UTC (MTF) and 01:45 UTC (MCX) slots
+#    and after manual runs.
 # 2. Bot data commits ("📊 NSE update: …", "📊 MTF update: …", "📊 Participants update: …", "📈 BSE share analysis: …",
 #    "📊 Futures basis update: …", "📡 Live update: …", "📈 Intraday prices: …", "📈 Options history: …",
 #    "📅 Results calendar: …") are skipped when everything

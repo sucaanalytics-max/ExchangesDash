@@ -1465,7 +1465,10 @@ function buildRevenueSummary() {
 // so both draw on one copy of these files, refreshed together: polls are read
 // again after 5 min, archives after 30 (they change daily). The India VIX
 // ticker (vixTickerHTML, 21-vix.js) follows the cards, read from the same NSE
-// poll file.
+// poll file. Under the Revenue Summary's ₹ ADR | Contracts toggle on Contracts
+// (contractsModeActive, 23-contracts-view.js) the cards show F&O contracts
+// instead, from the same files (liveContractsCardModel); the banner and the
+// phone glance card read liveCardFor, which stays in revenue.
 // ========================
 const LIVE_CARD_EXCHANGES = ['nse', 'bse'];
 const LIVE_CARD_CACHE = {};
@@ -1512,49 +1515,86 @@ function liveCardFor(ex) {
   return liveCardModel(c.hourly, c.history, c.closeRows);
 }
 
+// The card in F&O contracts: the exchange's contracts rows (contractsViewFor,
+// 23-contracts-view.js) hold the official close in crore of contracts
+function liveContractsCardFor(ex) {
+  const c = LIVE_CARD_CACHE[ex] || {};
+  let closeRows = null;
+  try { closeRows = contractsViewFor(ex)?.data?.daily_all || null; } catch (e) { /* no close yet */ }
+  return liveContractsCardModel(c.hourly, c.history, closeRows);
+}
+
+// What a card's figures are in: revenue (₹ Cr) or F&O contracts (crore of
+// contracts, as the Revenue Summary's Contracts view)
+const LIVE_CARD_UNITS = {
+  adr: {
+    fig: v => `₹${fmtNum(v, 1)}`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', words: 'crore', soFar: 'Revenue so far',
+    title: ex => `${ex.toUpperCase()} total revenue at today's statutory fees, from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is at today's fees too, so it is compared like for like`,
+    closeFoot: 'actual close at today\'s rates',
+  },
+  contracts: {
+    fig: v => fmtNum(v, 2), seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', words: 'crore contracts', soFar: 'Contracts so far',
+    title: ex => `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the predicted close is the contracts so far ÷ the median share of the day's contracts past sessions of the same type had reached by then, as the revenue card does; the actual close is from the evening data`,
+    closeFoot: 'official close from the evening data',
+  },
+};
+
 function liveCardHTML(ex, m) {
-  const name = `<span class="lvc-name">${ex.toUpperCase()}</span>`;
-  if (m.kind === 'unavailable' || m.kind === 'none') {
+  const u = LIVE_CARD_UNITS[m.unit === 'contracts' ? 'contracts' : 'adr'];
+  const unitTag = m.unit === 'contracts' ? '<span class="lvc-unit">F&amp;O contracts</span>' : '';
+  const name = `<span class="lvc-name">${ex.toUpperCase()}</span>${unitTag}`;
+  if (m.kind === 'unavailable' || m.kind === 'none' || m.kind === 'nocontracts') {
     const msg = m.kind === 'none'
       ? `No poll since the 09:15 open${m.sessDate ? ` on ${fmtTradeDate(m.sessDate, true)}` : ''}`
-      : 'Live feed unavailable';
+      : m.kind === 'nocontracts'
+        ? `No contract count in the polls${m.sessDate ? ` of ${fmtTradeDate(m.sessDate, true)}` : ''}`
+        : 'Live feed unavailable';
     return `<div class="lvc lvc--${ex}"><div class="lvc-top">${name}</div><div class="lvc-empty">${msg}</div></div>`;
   }
   const open = m.kind === 'live' || m.kind === 'stale';
   const pill = m.kind === 'live' ? `<span class="lvc-pill lvc-pill--live"><i></i>Live ${m.time}</span>`
     : m.kind === 'stale' ? `<span class="lvc-pill lvc-pill--stale" title="Last poll ${m.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
       : `<span class="lvc-pill"><i></i>Closed · ${fmtTradeDate(m.sessDate, true)}</span>`;
-  const cr = v => `₹${fmtNum(v, 1)}`;
-  const segTitle = m.segs.map(([k, v]) => `${k} ₹${fmtNum(v, 2)}`).join(' · ') + ' Cr';
-  const predTitle = `Predicted close: ${m.method}`;
+  const cr = u.fig;
+  const segTitle = m.segs.map(([k, v]) => `${k} ${u.seg(v)}`).join(' · ') + ` ${u.segUnit}`;
+  // Contracts read on the revenue's share-of-day curve until enough sessions of their own are archived
+  const curveNote = m.curve
+    ? `; the shares are revenue's: the archive has ${m.curve.have} of ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contracts so far`
+    : '';
+  const predTitle = `Predicted close: ${m.method}${curveNote}`;
+  const curveChip = m.curve
+    ? ` <span class="lvc-warn" title="Until ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contract counts are archived (${m.curve.have} so far), the predicted close and range use the share of the day's revenue past sessions had reached by now">revenue curve</span>`
+    : '';
 
   let head, side, footL;
   if (m.actual != null) {
     head = `<span class="lvc-big">${cr(m.actual)}</span><span class="lvc-lbl">Cr actual close</span>
       ${m.pred != null ? `<span class="lvc-lbl" title="${predTitle}">· predicted ${cr(m.pred)}</span>` : ''}`;
     side = m.predError != null ? `prediction ${rxSignedPct(m.predError)} off` : '';
-    footL = `actual close at today's rates${flagTags(m.actualFlags)}`;
+    footL = `${u.closeFoot}${flagTags(m.actualFlags)}`;
   } else {
     head = `<span class="lvc-big" title="${segTitle}">${cr(m.booked)}</span><span class="lvc-lbl">Cr ${open ? 'booked' : 'at last poll'}</span>
       <span class="lvc-arrow" aria-hidden="true">→</span>
       <span class="lvc-big" title="${predTitle}">${m.pred != null ? cr(m.pred) : '—'}</span><span class="lvc-lbl">${open ? 'close' : 'predicted'}</span>`;
     side = m.pctOfClose != null ? `${Math.round(m.pctOfClose * 100)}% of close` : '';
     footL = m.range
-      ? `<span title="Revenue so far ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt} · n = ${m.range.n}">typical range ₹${fmtNum(m.range.lo, 1)}–${fmtNum(m.range.hi, 1)} · n ${m.range.n}</span>`
+      ? `<span title="${u.soFar} ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt} · n = ${m.range.n}${curveNote}">typical range ${cr(m.range.lo)}–${u.fig(m.range.hi).replace(/^₹/, '')} · n ${m.range.n}</span>`
+        + curveChip
         + (m.outsideRange ? ` <span class="lvc-warn" title="The live model's close (₹${fmtNum(m.predModel, 1)} Cr) is ${m.outsideRange} the range; the close shown is the share-of-day estimate, the middle of the range">live model ${m.outsideRange} range</span>` : '')
       : m.sessionDone ? 'session complete · official close with the evening data' : 'typical range needs complete past sessions';
   }
   const footR = open ? fmtSessionProgress(m.elapsed) : `last poll ${m.time} IST`;
   const b = m.bar;
+  const w = u.words;
   const barLabel = m.actual != null
-    ? `Actual close ${cr(m.actual)} crore${m.pred != null ? `, predicted ${cr(m.pred)} crore` : ''}`
-    : `${cr(m.booked)} crore booked of a predicted ${m.pred != null ? cr(m.pred) : 'unknown'} crore close${m.range ? `, typical range ${cr(m.range.lo)} to ${cr(m.range.hi)} crore` : ''}`;
+    ? `Actual close ${cr(m.actual)} ${w}${m.pred != null ? `, predicted ${cr(m.pred)} ${w}` : ''}`
+    : `${cr(m.booked)} ${w} booked of a predicted ${m.pred != null ? cr(m.pred) : 'unknown'} ${w} close${m.range ? `, typical range ${cr(m.range.lo)} to ${cr(m.range.hi)} ${w}` : ''}`;
   const bar = `<div class="lvc-bar" role="img" aria-label="${barLabel}">
       <div class="lvc-fill" style="width:${(b.fill || 0).toFixed(1)}%"></div>
       ${b.lo != null ? `<div class="lvc-band" style="left:${b.lo.toFixed(1)}%;width:${(b.hi - b.lo).toFixed(1)}%"></div>` : ''}
       ${b.mark != null ? `<div class="lvc-mark" style="left:${b.mark.toFixed(1)}%"></div>` : ''}
     </div>`;
-  return `<div class="lvc lvc--${ex}" title="${ex.toUpperCase()} total revenue at today's statutory fees, from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is at today's fees too, so it is compared like for like">
+  return `<div class="lvc lvc--${ex}" title="${u.title(ex)}">
     <div class="lvc-top">${name}${pill}<span class="lvc-side">${side}</span></div>
     <div class="lvc-nums">${head}</div>
     ${bar}
@@ -1571,7 +1611,9 @@ function renderLiveCards() {
   // takes down the NSE/BSE cards or the banner that buildLiveCards refreshes next.
   let vix = '';
   try { vix = vixTickerHTML(vixTickerNow()); } catch (e) { console.warn('VIX ticker failed', e); }
-  el.innerHTML = LIVE_CARD_EXCHANGES.map(ex => liveCardHTML(ex, liveCardFor(ex))).join('') + vix;
+  // In F&O contracts under the Revenue Summary's Contracts toggle (NSE, BSE and NSE+BSE views)
+  const contracts = contractsModeActive();
+  el.innerHTML = LIVE_CARD_EXCHANGES.map(ex => liveCardHTML(ex, contracts ? liveContractsCardFor(ex) : liveCardFor(ex))).join('') + vix;
   try { vixPanelSyncToday(); } catch (e) { console.warn('VIX panel sync failed', e); }
 }
 
