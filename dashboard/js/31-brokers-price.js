@@ -4,6 +4,9 @@
 // - The regression of price on ADR-DMA by ExchangesDash's own method
 //   (computeShareModel in js/13-regression.js: one-session lag, Newey-West t,
 //   holdout, fair-value gate), for the chosen period and, in a table, every period.
+// - Actual ÷ regression price (A/B), as on the exchanges' Regression tab: each close ÷
+//   the period's regression price, its mean and ±1σ / ±2σ over the in-fit days and
+//   today's A/B with its z, so its σ is the regression's spread in % rather than ₹.
 // ADR is the engine's sb_daily_revenue summed per day; prices are sb_share_prices
 // `close` (split- and bonus-adjusted, not dividend-adjusted: dividends have nothing
 // to do with ADR). A DMA that includes a projected day is drawn but kept
@@ -81,6 +84,28 @@ function brkPriceModel(adr, prices, dma, months) {
   return { status: 'ok', model, start: first, view: model.series, partial: { from: first, cover, months: span(first, end) / 30.44 } };
 }
 
+// A/B for one period's model (brkPriceModel's result): close ÷ regression price on each
+// day of the period's view, with mean and σ over the in-fit days (shareAbSeries /
+// shareAbStats in js/13-regression.js) and the latest day's A/B and z. The latest day
+// may include projected ADR (in_fit false) and is shown, as on the ratio chart.
+// { rows, st, last, z } or { why } when the period has no fair value.
+function brkAbSummary(res) {
+  if (!res || res.status !== 'ok' || !res.model) return { why: 'insufficient history' };
+  const m = res.model;
+  if (!m.meth || !m.meth.fair_value_supported) {
+    return { why: (m.meth && m.meth.gate_reasons && m.meth.gate_reasons.length) ? m.meth.gate_reasons.join('; ') : 'the fit does not pass the significance checks' };
+  }
+  const shown = new Set((res.view || []).map(r => r.date));
+  const rows = shareAbSeries(m.series).filter(r => shown.has(r.date));
+  const st = shareAbStats(rows, res.start);
+  if (!rows.length || !st) return { why: 'fewer than 2 in-fit sessions with a fair value' };
+  const last = rows[rows.length - 1];
+  return { rows, st, last, z: st.sd > 0 ? (last.ab - st.mean) / st.sd : null };
+}
+
+const brkAbX = v => `${fmtNum(v, 2)}×`;
+const brkSigma = z => (z == null ? '—' : `${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}σ`);
+
 async function buildBrokersPrice() {
   const el = brkSection('price'), summary = BRK.summary, st = BRK.priceView;
   if (!summary.run) { el.innerHTML = `<div class="brk-wrap">${brkRunBar({ legend: false })}${brkNoRunHTML()}</div>`; return; }
@@ -125,14 +150,16 @@ async function buildBrokersPrice() {
   // Relationship in every period: one row per horizon
   const horizons = BRK_PRICE_PERIODS.map(([k, label, months]) => {
     const r = brkPriceModel(adr, prices, dma, months);
-    if (r.status !== 'ok') return `<tr><td class="rx-l">${label}</td><td colspan="6" class="rx-l rx-foot">insufficient history${r.from ? ` (paired data from ${escHtml(fmtLongDate(r.from))})` : ''}</td></tr>`;
-    const m = r.model, t = m.meth.t_stat_newey_west;
+    if (r.status !== 'ok') return `<tr><td class="rx-l">${label}</td><td colspan="10" class="rx-l rx-foot">insufficient history${r.from ? ` (paired data from ${escHtml(fmtLongDate(r.from))})` : ''}</td></tr>`;
+    const m = r.model, t = m.meth.t_stat_newey_west, ab = brkAbSummary(r);
+    const abCells = ab.st ? `<td>${brkAbX(ab.last.ab)}</td><td>${brkAbX(ab.st.mean)}</td><td>${fmtNum(ab.st.sd, 3)}</td><td>${brkSigma(ab.z)}</td>`
+      : '<td>—</td><td>—</td><td>—</td><td>—</td>';
     return `<tr${k === st.period ? ' class="rx-out"' : ''}><td class="rx-l">${label}${r.partial ? ` <span class="rx-foot">from ${escHtml(fmtLongDate(r.partial.from))}</span>` : ''}</td><td>${fmtNum(m.n, 0)}</td><td>${fmtNum(m.reg.slope, 2)}</td><td>${fmtNum(m.reg.intercept, 1)}</td>
-      <td>${fmtNum(m.reg.r_squared, 2)}</td><td>${t == null ? '—' : t.toFixed(2)}</td><td class="rx-l">${m.meth.fair_value_supported ? rxChip('Supported', 'ok') : rxChip('Not supported', 'warn')}</td></tr>`;
+      <td>${fmtNum(m.reg.r_squared, 2)}</td><td>${t == null ? '—' : t.toFixed(2)}</td><td class="rx-l">${m.meth.fair_value_supported ? rxChip('Supported', 'ok') : rxChip('Not supported', 'warn')}</td>${abCells}</tr>`;
   }).join('');
   const horizonPanel = rxPanel({ title: 'Relationship by period', meta: `price = intercept + slope × ADR-DMA${dma} · ${escHtml(basisLabel)}`,
-    body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col" class="rx-l">Period</th><th scope="col">Sessions</th><th scope="col">Slope, ₹ per ₹ Cr</th><th scope="col">Intercept, ₹</th><th scope="col">R²</th><th scope="col">Newey-West t</th><th scope="col" class="rx-l">Fair value</th></tr></thead><tbody>${horizons}</tbody></table></div>`,
-    foot: 'A fair value is published only when ExchangesDash\'s gate passes: ≥ 60 sessions, a positive slope with Newey-West t ≥ 2, and an ADR-DMA that moved ≥ 10 % over the period.' });
+    body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col" class="rx-l">Period</th><th scope="col">Sessions</th><th scope="col">Slope, ₹ per ₹ Cr</th><th scope="col">Intercept, ₹</th><th scope="col">R²</th><th scope="col">Newey-West t</th><th scope="col" class="rx-l">Fair value</th><th scope="col">A/B now</th><th scope="col">A/B mean</th><th scope="col">A/B σ</th><th scope="col">A/B z</th></tr></thead><tbody>${horizons}</tbody></table></div>`,
+    foot: 'A fair value is published only when ExchangesDash\'s gate passes: ≥ 60 sessions, a positive slope with Newey-West t ≥ 2, and an ADR-DMA that moved ≥ 10 % over the period. A/B = the latest close ÷ that period\'s regression price; its mean and σ are over the period\'s in-fit days and z = (A/B − mean) ÷ σ, so σ is the regression\'s spread in %. Shown only where there is a fair value.' });
 
   if (res.status !== 'ok') {
     el.innerHTML = `<div class="brk-wrap">${brkRunBar({ legend: false })}<div class="rx">${controls}
@@ -158,6 +185,7 @@ async function buildBrokersPrice() {
     At the period's average ADR-DMA${dma} (${rxCr(maMean, 2)}) they give ${rxRupee(d.reg.slope * maMean + d.reg.intercept, 0)} and ${rxRupee(rs.mean * maMean, 0)};
     they part as ADR moves away from it, because the regression adds ₹${fmtNum(d.reg.slope, 2)} of price per ₹1 Cr of ADR-DMA and the proportional value ₹${fmtNum(rs.mean, 2)}.
     Today's ADR-DMA${dma} is ${rxCr(last.rev_ma, 2)}${last.in_fit ? '' : ' and includes projected ADR'}.</p>` : '';
+  const abNow = brkAbSummary(res);
   const partialNote = res.partial ? rxAlert(`<strong>${periodName} is partly covered.</strong> ${escHtml(basisLabel)} ADR starts on ${escHtml(fmtLongDate(adr.start))}, so prices paired with its ${dma}-day average start on ${escHtml(fmtLongDate(res.partial.from))}: ${fmtNum(res.partial.months, 1)} of ${BRK_PRICE_PERIODS.find(p => p[0] === st.period)[2]} months. Every figure below is over that span.`, 'info') : '';
   el.innerHTML = `<div class="brk-wrap">${brkRunBar({ legend: false })}<div class="rx">${controls}${partialNote}
     <section class="rx-kpis" aria-label="Regression">
@@ -165,10 +193,15 @@ async function buildBrokersPrice() {
       ${rxKpi(`ADR-DMA${dma}`, rxCr(last.rev_ma, 2), `${escHtml(basisLabel)} · to the session before`)}
       ${rxKpi('Price ÷ ADR-DMA', fmtNum(ratioNow, 1), rs ? `mean ${fmtNum(rs.mean, 1)} · ${z == null ? '' : `${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}σ`} over ${periodLabel}` : 'no in-fit days')}
       ${rxKpi(`Fair value (regression) · ${periodLabel}`, fv == null ? '—' : rxRupee(fv, 0), fv == null ? `not supported: ${escHtml(d.meth.gate_reasons[0] || 'gate failed')}` : `${rxChangeHTML(fv / last.price - 1)} vs close`, { accent: true })}
+      ${rxKpi('A/B (close ÷ regression)', abNow.st ? brkAbX(abNow.last.ab) : '—', abNow.st ? `${brkSigma(abNow.z)} · mean ${brkAbX(abNow.st.mean)}, σ ${fmtNum(abNow.st.sd, 3)} over ${periodLabel}` : 'no fair value, so no A/B')}
       ${rxKpi('R²', fmtNum(d.reg.r_squared, 2), `${fmtNum(d.n, 0)} sessions in the fit`)}
     </section>
     ${twoValues}
     ${rxPanel({ title: 'Price ÷ ADR-DMA', meta: `${periodLabel} · mean and ±1σ / ±2σ of the in-fit days`, body: `<div class="rx-pb">${rxCanvas(id('ratio'))}<div data-brk-leg="ratio"></div></div>` })}
+    ${rxPanel({ title: 'Actual ÷ regression price (A/B)', meta: abNow.st ? `${periodLabel} · close ÷ fair value · 1.00× = at the regression · ±1σ / ±2σ over ${fmtNum(abNow.st.n, 0)} in-fit days` : periodLabel,
+      body: abNow.st ? `<div class="rx-pb">${rxCanvas(id('ab'))}<div data-brk-leg="ab"></div></div>`
+        : `<div class="rx-pb">${rxAlert(`No fair value for ${periodLabel}, so no A/B: ${escHtml(abNow.why)}.`, 'info')}</div>`,
+      foot: abNow.st ? `Above 1.00× the close is above the regression's price for that day; below, under it. Mean ${brkAbX(abNow.st.mean)}, σ ${fmtNum(abNow.st.sd, 3)}: the regression's spread in %, so the bands widen with the price. Today ${brkAbX(abNow.last.ab)}, ${brkSigma(abNow.z)}${abNow.last.in_fit ? '' : ' (its ADR-DMA includes projected ADR)'}. The same measure as the exchanges' A/B chart on their Regression tab.` : '' })}
     <div class="rx-row">
       ${rxPanel({ cls: 'rx-col-wide', title: 'Price vs ADR-DMA', meta: escHtml(d.reg.equation.replace('Rev_MA', 'ADR_DMA')), body: `<div class="rx-pb">${rxCanvas(id('scatter'))}<div data-brk-leg="scatter"></div></div>` })}
       ${rxPanel({ cls: 'rx-col-narrow', title: 'Model checks', meta: periodLabel, body: `<div class="rx-pb">${shareChecksHTML(d)}</div>` })}
@@ -215,6 +248,7 @@ async function buildBrokersPrice() {
       { label: `Mean ${fmtNum(rs.mean, 1)}`, color: RX.muted, kind: 'dash' },
     ]);
   }
+  if (abNow.st) brkDrawAb(root, `brk-${view}-ab`, id('ab'), rows, abNow, labels, dateTitle);
 
   const fit = rows.filter(r => r.in_fit), out = rows.filter(r => !r.in_fit);
   const xs = rows.map(r => r.rev_ma), xMin = Math.min(...xs), xMax = Math.max(...xs);
@@ -245,6 +279,54 @@ async function buildBrokersPrice() {
     { label: 'Projected ADR (not in fit)', color: RX.light },
     { label: `Latest (${fmtTradeDate(last.date)})`, color: '#FFFFFF', style: `border:2px solid ${RX.ink};border-radius:50%;width:11px;height:11px` },
     { label: d.meth.fair_value_supported ? 'Fit' : 'Fit (not supported)', color: d.meth.fair_value_supported ? RX.model : RX.grey, kind: 'dash' },
+  ]);
+}
+
+// The A/B chart: close ÷ regression price over the period's view, with the in-fit
+// days' mean and ±1σ / ±2σ bands and the 1.00× line; days whose ADR-DMA includes
+// projected ADR are drawn faint, as on the ratio chart
+function brkDrawAb(root, key, canvasId, rows, ab, labels, dateTitle) {
+  const { st } = ab;
+  const byDate = new Map(ab.rows.map(r => [r.date, r]));
+  const rowsAb = rows.map(r => byDate.get(r.date) || null);
+  const flat = v => rows.map(() => v);
+  const band = (lbl, v, fill, bg) => ({ label: lbl, data: flat(v), borderWidth: 0, pointRadius: 0, fill, backgroundColor: bg, tension: 0 });
+  const zOf = v => (st.sd > 0 ? (v - st.mean) / st.sd : 0);
+  const pct = v => `${v >= 1 ? '+' : '−'}${Math.abs((v - 1) * 100).toFixed(1)} %`;
+  const inFit = i => !!(rowsAb[i] && rowsAb[i].in_fit);
+  rxChart(key, canvasId, 220, {
+    type: 'line',
+    data: { labels, datasets: [
+      band('+2σ', st.mean + 2 * st.sd, { target: 4 }, 'rgba(43, 92, 200, 0.07)'),
+      band('+1σ', st.mean + st.sd, { target: 3 }, 'rgba(43, 92, 200, 0.12)'),
+      { label: 'At the regression', data: flat(1), borderColor: RX.model, borderWidth: 1.25, borderDash: [5, 3], pointRadius: 0, fill: false },
+      band('−1σ', st.mean - st.sd, false, 'transparent'),
+      band('−2σ', st.mean - 2 * st.sd, false, 'transparent'),
+      { label: 'A/B', data: rowsAb.map(r => (r ? r.ab : null)), borderColor: RX.ink, borderWidth: 1.75, pointRadius: 0, tension: 0, fill: false, spanGaps: true,
+        segment: { borderColor: c => (inFit(c.p1DataIndex) ? RX.ink : RX.grey), borderDash: c => (inFit(c.p1DataIndex) ? undefined : [3, 3]) } },
+    ] },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { tooltip: {
+        filter: item => item.datasetIndex === 5 && item.raw != null,
+        callbacks: {
+          title: dateTitle,
+          label: ctx => ` A/B ${brkAbX(ctx.raw)} (${pct(ctx.raw)} vs the regression, ${brkSigma(zOf(ctx.raw))})${inFit(ctx.dataIndex) ? '' : ' · includes projected ADR'}`,
+          footer: items => { const r = rowsAb[items[0].dataIndex]; return r ? `Close ₹${fmtNum(r.price, 0)} · regression ₹${fmtNum(r.price_pred, 0)}` : ''; },
+        },
+      } },
+      scales: {
+        x: { grid: { display: false }, afterBuildTicks: brkMonthTicks(rows.map(r => r.date), 6), ticks: { maxTicksLimit: 6, maxRotation: 0, autoSkip: true } },
+        y: { grace: '4%', ticks: { callback: v => fmtNum(v, 2) + '×' } },
+      },
+    },
+  });
+  root.querySelector('[data-brk-leg="ab"]').innerHTML = rxLegend([
+    { label: `A/B ${brkAbX(ab.last.ab)} (${fmtTradeDate(ab.last.date)})`, color: RX.ink, kind: 'line' },
+    { label: 'includes projected ADR', color: RX.grey, kind: 'dash' },
+    { label: `± 1σ (${brkAbX(st.mean - st.sd)}–${brkAbX(st.mean + st.sd)})`, color: 'rgba(43, 92, 200, 0.19)' },
+    { label: `± 2σ (${brkAbX(st.mean - 2 * st.sd)}–${brkAbX(st.mean + 2 * st.sd)})`, color: 'rgba(43, 92, 200, 0.07)', style: 'box-shadow:inset 0 0 0 1px #DCE5F7' },
+    { label: 'At the regression 1.00×', color: RX.model, kind: 'dash' },
   ]);
 }
 

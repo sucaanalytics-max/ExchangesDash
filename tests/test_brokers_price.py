@@ -1,6 +1,9 @@
 """Brokers → Price vs ADR (dashboard/js/31-brokers-price.js): the daily ADR series
 each basis builds from the engine's sb_daily_revenue rows, run in Node."""
 
+import datetime as dt
+import math
+import random
 import unittest
 
 from helpers import NODE, js_eval
@@ -89,6 +92,78 @@ class PeriodCoverage(unittest.TestCase):
         r = period("2024-12-05", 36)          # 3 Y: about 22.5 of 36 months
         self.assertEqual(r["status"], "short")
         self.assertEqual(r["from"], "2024-12-05")
+
+
+SHARE_JS = ["computeRollingMA", "SHARE_GATE", "shareOlsStats", "shareHoldout", "shareGateReasons", "shareFitFrom",
+            "shareLiveMa", "computeShareModel", "shareAbSeries", "shareAbStats"]
+AB_JS = SHARE_JS + ["BRK_PRICE_SLACK_DAYS", "BRK_PRICE_MIN_COVER", "brkMonthsBack", "brkPriceModel", "brkAbSummary"]
+
+
+def ab_fixture(related=True, n=420, projected=3, seed=7):
+    """Weekday ADR rising from ~10 to ~20 Cr with noise; closes ≈ 50 × the 45-day ADR average
+    (or unrelated to it), one close past the last ADR day; the last `projected` ADR days are projected."""
+    rnd = random.Random(seed)
+    days, d = [], dt.date(2025, 1, 1)
+    while len(days) < n + 1:
+        if d.weekday() < 5:
+            days.append(d.isoformat())
+        d += dt.timedelta(days=1)
+    adr = [{"date": day, "revenue_cr": 10 + 10 * i / n + rnd.gauss(0, 1.5), "modelled": i >= n - projected}
+           for i, day in enumerate(days[:n])]
+    prices, ma = [], None
+    for i, day in enumerate(days):
+        window = [r["revenue_cr"] for r in adr[max(0, i - 45):i]]
+        ma = sum(window) / len(window) if len(window) == 45 else None
+        level = 50 * ma if (related and ma) else 750 + 40 * math.sin(i / 9)
+        prices.append({"date": day, "price": level * (1 + rnd.gauss(0, 0.04))})
+    return {"adr": {"rows": adr}, "prices": prices}
+
+
+def ab_summary(data, months=12):
+    return js_eval(AB_JS, f"brkAbSummary(brkPriceModel(DATA.adr, DATA.prices, 45, {months}))", data)
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ActualOverRegression(unittest.TestCase):
+    """A/B on the Brokers Regression tab: close ÷ the period's regression price, as on the exchanges."""
+
+    def test_stats_cover_the_in_fit_days_of_the_period(self):
+        data = ab_fixture()
+        got = ab_summary(data)
+        self.assertIn("st", got, got.get("why"))
+        rows = got["rows"]
+        last = dt.date.fromisoformat(data["prices"][-1]["date"])
+        start = last.replace(year=last.year - 1).isoformat()
+        fit = [r["ab"] for r in rows if r["in_fit"]]
+        mean = sum(fit) / len(fit)
+        self.assertEqual(got["st"]["n"], len(fit))
+        self.assertAlmostEqual(got["st"]["mean"], mean)
+        self.assertAlmostEqual(got["st"]["sd"], math.sqrt(sum((v - mean) ** 2 for v in fit) / len(fit)))
+        self.assertAlmostEqual(got["st"]["mean"], 1, delta=0.01)
+        # One year of the period only, every A/B the close over that day's regression price
+        self.assertGreaterEqual(rows[0]["date"], start)
+        self.assertLessEqual(rows[0]["date"], (dt.date.fromisoformat(start) + dt.timedelta(days=4)).isoformat())
+        for r in rows:
+            self.assertAlmostEqual(r["ab"], r["price"] / r["price_pred"])
+
+    def test_projected_days_are_shown_but_kept_out_of_the_stats(self):
+        got = ab_summary(ab_fixture())
+        rows = got["rows"]
+        # The DMAs of the last few closes include projected ADR: drawn, not in the fit
+        self.assertFalse(rows[-1]["in_fit"])
+        self.assertTrue(rows[0]["in_fit"])
+        self.assertEqual(got["st"]["n"], sum(1 for r in rows if r["in_fit"]))
+        self.assertEqual(got["last"]["date"], rows[-1]["date"])
+        self.assertAlmostEqual(got["z"], (got["last"]["ab"] - got["st"]["mean"]) / got["st"]["sd"])
+
+    def test_no_fair_value_no_ab(self):
+        got = ab_summary(ab_fixture(related=False))
+        self.assertNotIn("st", got)
+        self.assertTrue(got["why"])
+
+    def test_a_period_without_history_has_no_ab(self):
+        got = ab_summary(ab_fixture(), months=60)
+        self.assertEqual(got, {"why": "insufficient history"})
 
 
 if __name__ == "__main__":
