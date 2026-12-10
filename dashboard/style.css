@@ -3290,6 +3290,12 @@ a.rx-link { display: inline; }
 .rx-legend i.rx-ln--dash { border-top-style: dashed; }
 .rx-legend i.rx-ln--dot { border-top-style: dotted; }
 .rx-legend i.rx-tick { width: 0; height: 12px; border-left: 2px solid currentColor; margin-right: 6px; vertical-align: -2px; }
+/* A legend item that shows or hides its line (rxLegend's `toggle`): off is faded with a dashed edge */
+.rx-legend .rx-leg-tog { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 8px; font: inherit; color: inherit; background: var(--rx-surface); border: 1px solid var(--rx-rule); border-radius: 999px; cursor: pointer; }
+.rx-legend .rx-leg-tog:hover { border-color: var(--rx-ink-2); }
+.rx-legend .rx-leg-tog[aria-pressed="false"] { opacity: 0.5; border-style: dashed; }
+.rx-legend .rx-leg-tog:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 1px; }
+@media (max-width: 640px) { .rx-legend .rx-leg-tog { min-height: 32px; } }
 .rx-hatch { background: repeating-linear-gradient(135deg, #EAF0FB 0 3px, #9DB4E8 3px 5px); }
 
 /* Disclosure: method notes stay one click away */
@@ -3844,6 +3850,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .vix-chg--up { color: var(--vix-up); }
 .vix-chg--dn { color: var(--vix-dn); }
 #vixPanel { margin-top: var(--space-4); }
+#tab-vix > #vixPanel { margin-top: 0; }   /* the VIX tab's first panel */
 #vixPanel:empty { display: none; }
 /* India VIX: 10-year mean ± σ (js/25-vix-history.js), below #vixPanel */
 #vixHistoryPanel { margin-top: var(--space-4); }
@@ -3884,7 +3891,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .rx-table.vix-weekly td:first-child .rx-chip { display: table; margin: 2px 0 0; }
 }
 
-/* Week-on-week ADR (js/22-weekly-adr.js): the panel above #vixPanel. Holiday
+/* Week-on-week ADR (js/22-weekly-adr.js): a panel on the Revenue Summary. Holiday
    weeks shade amber. Dark values for any theme but data-theme="light", under
    the OS setting and an explicit dark theme. */
 :root {
@@ -3950,11 +3957,11 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 /* Revenue tab: the sub-tab row, the panels and notes under the Revenue Summary
    share its side padding (#subtab-rev-*), so every block starts on one edge */
 #tab-revenue > .rev-subtab-row,
-#weeklyAdrPanel, #vixPanel,
+#weeklyAdrPanel,
 #tab-revenue > .fee-note { margin-left: var(--space-2); margin-right: var(--space-2); }
 @media (pointer: coarse) and (max-width: 640px) {
   #tab-revenue > .rev-subtab-row,
-  #weeklyAdrPanel, #vixPanel,
+  #weeklyAdrPanel,
   #tab-revenue > .fee-note { margin-left: 0; margin-right: 0; }
 }
 

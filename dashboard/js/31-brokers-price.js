@@ -5,9 +5,10 @@
 //   (a gauge from −2σ to +2σ), with "How this model works";
 // - the model checks (shareChecksHTML);
 // - one control bar: ADR basis, DMA, extra lag, period or a "fit from" date, R² by DMA;
-// - Share price: actual vs model, with the close ÷ model − 1 strip under it;
-// - Actual ÷ model (A/B), with the mean and ±1σ / ±2σ of the in-fit days;
-// - Price ÷ ADR-DMA (mean, ±1σ / ±2σ) beside the ADR-DMA → price scatter;
+// - Regression: share price vs fair value, with the close ÷ model − 1 strip under it;
+// - Regression: actual ÷ fair value (A/B), with the mean and ±1σ / ±2σ of the in-fit days;
+// - Ratio: price ÷ ADR-DMA (mean, ±1σ / ±2σ) beside the Regression fit: ADR-DMA → price scatter;
+//   (titles name the Valuation Model method each chart belongs to, as on the exchanges' tab);
 // - Price and ADR-DMA, indexed to 100 at the start;
 // - then, brokers only, the relationship in every period (one row per period), with each
 //   period's A/B now, its mean, σ and z (brkAbSummary; the 8 Dec 2026 workbook's Summary sheet).
@@ -284,19 +285,19 @@ async function buildBrokersPrice() {
     ${brkPriceHeroHTML(d, rows, start, fitLabel, dma, lag, basisLabel)}
     ${shareChecksHTML(d)}
     ${bar}
-    ${rxPanel({ title: 'Share price: actual vs model', meta: `₹ · ${span}`,
+    ${rxPanel({ title: 'Regression: share price vs fair value', meta: `₹ · ${span}`,
       right: rxLegend([{ label: 'Close', color: RX.ink, kind: 'line' }].concat(hasFv ? [{ label: 'Model (fair value)', color: RX.model, kind: 'dash' }, { label: 'Close above model', color: RX.above }, { label: 'Below', color: RX.below }] : [])),
       body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('fit'))}${hasFv ? rxCanvas(id('resid')) : ''}</div>`,
       foot: hasFv ? 'Lower strip: close ÷ model − 1. Long runs on one side are the Durbin-Watson warning made visible.' : 'No model line: the fair value is withheld for this range (see the checks above).' })}
-    ${rxPanel({ title: 'Actual ÷ model (A/B)', meta: `close ÷ fair value · 1.00× = at the model${abv ? ` · bands: ± 1σ and ± 2σ over the fit, ${fmtNum(abv.st.n, 0)} sessions` : ''}`,
+    ${rxPanel({ title: 'Regression: actual ÷ fair value (A/B)', meta: `close ÷ the regression's fair value · 1.00× = at the model${abv ? ` · bands: ± 1σ and ± 2σ over the fit, ${fmtNum(abv.st.n, 0)} sessions` : ''}`,
       right: '<span data-brk-leg="ab"></span>',
       body: abv ? `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('ab'))}</div>`
         : `<div class="rx-pb">${rxAlert(`No fair value for this range, so no A/B: ${escHtml(d.meth.gate_reasons.join('; ') || 'the fit does not pass the significance checks')}.`, 'info')}</div>`,
       foot: abv ? `Above 1.00× the close is above the regression's fair value; below, under it. Mean over the fit ${fmtNum(abv.st.mean, 2)}×, σ ${fmtNum(abv.st.sd, 3)}.${h ? ` Out of sample the model's typical miss is ${h.mape_pct.toFixed(1)} %${h.beats_naive ? '' : ', worse than "price unchanged"'}.` : ''}` : '' })}
     <div class="rx-row">
-      ${rxPanel({ cls: 'rx-col-half', title: `Price ÷ ADR-DMA${dma}`, meta: 'mean ± 1σ and ± 2σ over the fitted range',
+      ${rxPanel({ cls: 'rx-col-half', title: `Ratio: price ÷ ADR-DMA${dma}`, meta: 'mean ± 1σ and ± 2σ over the fitted range · the ratio behind the Valuation Model\'s Ratio row',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('ratio'))}</div><div class="rx-chart-note" data-brk-leg="ratio"></div>` })}
-      ${rxPanel({ cls: 'rx-col-half', title: `ADR-DMA${dma} → price`, meta: 'each session, shaded by date',
+      ${rxPanel({ cls: 'rx-col-half', title: `Regression fit: ADR-DMA${dma} → price`, meta: 'each session, shaded by date',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('scatter'))}</div><div class="rx-chart-note" data-brk-leg="scatter"></div>` })}
     </div>
     ${rxPanel({ title: `Price and ADR-DMA${dma}, indexed`, meta: 'start of range = 100 · one axis, so the two lines compare like for like',

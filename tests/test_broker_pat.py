@@ -514,8 +514,8 @@ class Markup(unittest.TestCase):
 
     def test_regression_is_laid_out_as_the_exchanges(self):
         src = (ROOT / "dashboard" / "js" / "31-brokers-price.js").read_text()
-        order = ["brkPriceHeroHTML(d, rows", "shareChecksHTML(d)", "${bar}", "Share price: actual vs model", "Actual ÷ model (A/B)",
-                 "title: `Price ÷ ADR-DMA${dma}`", "ADR-DMA${dma} → price", "Price and ADR-DMA${dma}, indexed", "${horizonPanel}\n  </div></div>`;"]
+        order = ["brkPriceHeroHTML(d, rows", "shareChecksHTML(d)", "${bar}", "Regression: share price vs fair value", "Regression: actual ÷ fair value (A/B)",
+                 "title: `Ratio: price ÷ ADR-DMA${dma}`", "Regression fit: ADR-DMA${dma} → price", "Price and ADR-DMA${dma}, indexed", "${horizonPanel}\n  </div></div>`;"]
         page = src[src.index("<div class=\"rx\">${notes}"):]   # the tab's markup, once a period is fitted
         at = [page.index(k) for k in order]
         self.assertEqual(at, sorted(at))

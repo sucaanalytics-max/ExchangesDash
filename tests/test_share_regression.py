@@ -301,7 +301,8 @@ TAB_JS = SHARE_RANGE_JS + [
     "latestShareRow", "SHARE_RANGE_MONTHS", "shareRangeStart", "SHARE_EXCHANGE_NAMES",
     "SHARE_MA_WINDOWS", "SHARE_LAGS", "shareRanges", "shareChecksHTML", "shareHeroHTML", "shareAbSeries", "shareAbStats", "shareResidualSE", "shareBandCoverage",
     "buildShareAnalysis", "shareMethodsHTML", "shareFyQuarter", "shareMethodLines", "shareAdrSteps", "valuationAdrPath", "valuationAdrModel",
-    "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxSignedPct", "rxRupee",
+    "SHARE_LINES_KEY", "shareLinesParse", "shareLinesRead", "shareLinesSave",
+    "rxPanel", "rxChip", "rxSeg", "rxOnSeg", "rxCheck", "rxAlert", "rxHow", "rxLegend", "rxLegendToggled", "rxSignedPct", "rxRupee",
     "rxDate", "rxCanvas", "escHtml", "fmtNum", "fmtChartDate", "RX", "RX_ICONS", "charts"]
 TAB_HARNESS = r"""(() => {
   const nodes = {}, clicks = {}, blocks = [0, 1, 2].map(() => ({ style: {} }));
@@ -327,6 +328,7 @@ TAB_HARNESS = r"""(() => {
     r2: node('[data-rx="r2"]').innerHTML, charts: blocks.map(b => b.style.display || ''),
     abMsg: node('[data-rx="abMsg"]').innerHTML, abHidden: node('[data-rx="abWrap"]').hidden,
     abLeg: node('[data-rx="legAb"]').innerHTML, abNote: node('[data-rx="abNote"]').textContent,
+    priceLeg: node('[data-rx="legPrice"]').innerHTML, priceNote: node('[data-rx="residNote"]').textContent,
     from: node('[data-rx="from"]').value });
   buildShareAnalysis('bse');
   // Range keys by name; { from } steps, in order, in out.steps
@@ -627,6 +629,50 @@ class ActualOverModelTab(unittest.TestCase):
         self.assertTrue(tab["abHidden"])
         self.assertIn("No fair value for this window", tab["abMsg"])
         self.assertEqual(tab["abLeg"], "")
+
+    def test_price_chart_opens_with_close_and_regression_only(self):
+        dates, rev, prices = break_fixture()
+        out = sr.build_output(ticker="T", prices=prices, rev_rows=rev, reg_start=dates[300],
+                              window=5, ma_windows=[5], updated_at="x")
+        out["ma_window"] = 10
+        tab = self.run_tab(out)
+        self.assertIn('data-rx-leg="reg" aria-pressed="true"', tab["priceLeg"])
+        self.assertIn('data-rx-leg="ratio" aria-pressed="false"', tab["priceLeg"])
+        self.assertNotIn("Ratio: the mean price", tab["priceNote"])   # explained only while drawn
+
+
+PRICE_LINES_JS = ["SHARE_LINES_KEY", "shareLinesParse", "rxLegend", "rxLegendToggled", "escHtml"]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class PriceLines(unittest.TestCase):
+    """The Regression tab's price chart: which fair-value lines are drawn, kept in localStorage."""
+
+    def test_default_is_regression_only(self):
+        out = js_eval(PRICE_LINES_JS, "[null, '', 'not json', '3', JSON.stringify({ ratio: true }),"
+                      " JSON.stringify({ reg: false, adr: true })].map(shareLinesParse)")
+        self.assertEqual(out[:4], [{"reg": True, "ratio": False, "adr": False}] * 4)
+        self.assertEqual(out[4], {"reg": True, "ratio": True, "adr": False})
+        self.assertEqual(out[5], {"reg": False, "ratio": False, "adr": True})
+
+    def test_legend_toggle_markup(self):
+        html = js_eval(PRICE_LINES_JS, "rxLegend([{ label: 'Close', color: '#000', kind: 'line' },"
+                       " { label: 'Ratio', color: '#f00', kind: 'dot', toggle: 'ratio', on: false },"
+                       " { label: 'Regression', color: '#00f', kind: 'dash', toggle: 'reg' }])")
+        self.assertIn('<span><i class="rx-ln" style="color:#000"></i>Close</span>', html)
+        self.assertIn('<button type="button" class="rx-leg-tog" data-rx-leg="ratio" aria-pressed="false" title="Show Ratio">', html)
+        self.assertIn('data-rx-leg="reg" aria-pressed="true" title="Hide Regression"', html)
+
+    def test_click_flips_the_button_and_reports_it(self):
+        out = js_eval(PRICE_LINES_JS, """(() => {
+          const attrs = { 'aria-pressed': 'false' }, seen = [];
+          const b = { dataset: { rxLeg: 'ratio' }, textContent: ' Ratio ', title: '',
+            getAttribute: k => attrs[k], setAttribute: (k, v) => { attrs[k] = v; } };
+          const hit = rxLegendToggled({ target: { closest: () => b } }, (k, on) => seen.push([k, on]));
+          const miss = rxLegendToggled({ target: { closest: () => null } }, () => seen.push('no'));
+          return { hit, miss, seen, pressed: attrs['aria-pressed'], title: b.title };
+        })()""")
+        self.assertEqual(out, {"hit": True, "miss": False, "seen": [["ratio", True]], "pressed": "true", "title": "Hide Ratio"})
 
 
 METHOD_JS = ["valuationAdrPath", "valuationAdrModel", "shareFyQuarter", "shareMethodLines", "shareAdrSteps"]

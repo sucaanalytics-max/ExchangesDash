@@ -17,10 +17,16 @@
 // docs/superpowers/specs/2026-07-02-bse-excel-valuation-replication-design.md).
 // NSE's 247.5 is its paid-up equity capital (₹247.50 Cr at ₹1 face value) in
 // the audited Q1 FY27 results; reported PAT ÷ EPS gives 247.4–247.6 every quarter.
+// MCX's 25.4992 is the 25,49,91,845 shares issued in its shareholding pattern for
+// 30 Sep 2026 (filed on BSE; face value ₹2; ₹51.00 Cr paid-up), including the 4,77,755
+// its employee welfare trust holds. It is MCX's own EPS basis: in the Q2 FY27 results
+// (3 Nov 2026) basic and diluted EPS are equal, and reported PAT ÷ EPS gives
+// 25.4975–25.4997 Cr in every column (Q2 454.57 ÷ 17.83, H1 868.01 ÷ 34.04,
+// FY26 1,331.55 ÷ 52.22). It replaced 25.45, hard-coded with no source.
 // chip/kind: the input's provenance tag on the Predictor and Valuation tabs.
 const SHARES_OUTSTANDING_CR = {
   bse: { value: 40.79, as_of: '2026-06-18', source: 'PL Capital initiation, 18 Jun 2026 (407.88m); MOSL 1QFY27 update, 4 Aug 2026 (408m)', chip: 'Broker reports · Jun 2026', kind: 'data' },
-  mcx: { value: 25.45, as_of: null, source: 'hard-coded, unverified', chip: 'Hard-coded · unverified', kind: 'warn' },
+  mcx: { value: 25.4992, as_of: '2026-09-30', source: 'shareholding pattern, 30 Sep 2026 (BSE): 25,49,91,845 shares issued, incl. 4,77,755 held by the employee welfare trust; the EPS basis of the Q2 FY27 results (basic = diluted; PAT ÷ EPS 25.50 Cr)', chip: 'Shareholding filing · Sep 2026', kind: 'data' },
   nse: { value: 247.5, as_of: '2026-06-30', source: 'paid-up equity capital ₹247.50 Cr at ₹1 face value, audited Q1 FY27 results (30 Jul 2026)', chip: 'Results filing · Jun 2026', kind: 'data' },
 };
 
@@ -41,21 +47,23 @@ function sharesChip(ex) {
 }
 
 // ========================
-// ANALYST TARGETS (BSE) — dashboard/data/bse_analyst_targets.json, hand-edited
+// ANALYST TARGETS — dashboard/data/analyst_targets.json, hand-edited: sell-side 12-month
+// targets per exchange ({ exchanges: { bse: [...], mcx: [...], nse: [...] } }), display only
 // ========================
 
-let BSE_ANALYST_TARGETS_CACHE = null;
+let ANALYST_TARGETS_CACHE = null;
 
-async function loadBSEAnalystTargets() {
-  if (BSE_ANALYST_TARGETS_CACHE) return BSE_ANALYST_TARGETS_CACHE;
-  try {
-    const r = await fetch('./data/bse_analyst_targets.json');
-    const j = await r.json();
-    BSE_ANALYST_TARGETS_CACHE = j.targets || [];
-  } catch {
-    BSE_ANALYST_TARGETS_CACHE = [];
+async function loadAnalystTargets(ex) {
+  if (!ANALYST_TARGETS_CACHE) {
+    try {
+      const r = await fetch('./data/analyst_targets.json');
+      const j = await r.json();
+      ANALYST_TARGETS_CACHE = (j && j.exchanges) || {};
+    } catch {
+      ANALYST_TARGETS_CACHE = {};
+    }
   }
-  return BSE_ANALYST_TARGETS_CACHE;
+  return ANALYST_TARGETS_CACHE[ex] || [];
 }
 
 // Broker targets older than this are flagged as stale wherever they are shown.
@@ -660,19 +668,19 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
   </details>`;
 
   let analystHTML = '';
-  if (ex === 'bse') {
+  {  // this exchange's sell-side targets (analyst_targets.json)
     const oldest = analysts.reduce((mn, t) => (t.date && (!mn || t.date < mn) ? t.date : mn), null);
     const newest = analysts.reduce((mx, t) => (t.date && (!mx || t.date > mx) ? t.date : mx), null);
     const oldestAge = daysSinceIso(oldest);
     const avg = analysts.length ? analysts.reduce((s, t) => s + t.target_price, 0) / analysts.length : null;
-    analystHTML = rxPanel({ title: 'Analyst targets', meta: `bse_analyst_targets.json · 12-month targets${oldest ? ` · ${analystMonths(oldest, newest)}` : ''}${avg != null ? ` · mean ${rxRupee(avg)}` : ''}`,
+    analystHTML = rxPanel({ title: 'Analyst targets', meta: `analyst_targets.json · 12-month targets${oldest ? ` · ${analystMonths(oldest, newest)}` : ''}${avg != null ? ` · mean ${rxRupee(avg)}` : ''}`,
       right: oldestAge != null && oldestAge > ANALYST_TARGET_STALE_DAYS ? rxChip(`Oldest ${oldestAge} days old`, 'warn') : '',
       body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col">Broker</th><th scope="col">Target</th><th scope="col">vs CMP</th><th scope="col" class="rx-l">Rating</th><th scope="col">Date</th><th scope="col">Age</th><th scope="col" class="rx-l">Method</th><th scope="col" class="rx-l">Source</th></tr></thead><tbody>
         ${analysts.length ? analysts.slice().sort((a, b) => b.target_price - a.target_price).map(t => {
           const age = daysSinceIso(t.date);
           const url = safeHttpUrl(t.source_url);
           return `<tr><td>${escHtml(t.broker)}</td><td>${rxRupee(t.target_price)}</td><td>${cmp ? rxChangeHTML(t.target_price / cmp - 1) : '—'}</td><td class="rx-l">${escHtml(t.rating || '')}</td><td>${rxDate(t.date)}</td><td>${age == null ? '—' : rxChip(`${age} d`, age > ANALYST_TARGET_STALE_DAYS ? 'warn' : '')}</td><td class="rx-wrap">${escHtml(t.methodology || '')}</td><td class="rx-l">${url ? `<a class="rx-link" href="${url}" target="_blank" rel="noopener noreferrer">Report ↗</a>` : '<span class="rx-foot">not on file</span>'}</td></tr>`;
-        }).join('') : '<tr><td colspan="8" class="rx-l">No analyst targets on file: add them to dashboard/data/bse_analyst_targets.json</td></tr>'}
+        }).join('') : '<tr><td colspan="8" class="rx-l">No analyst targets on file for ${escHtml(SHARE_EXCHANGE_NAMES[ex])}: add them under exchanges.${ex} in dashboard/data/analyst_targets.json</td></tr>'}
       </tbody></table></div>`,
       foot: `Notes older than ${ANALYST_TARGET_STALE_DAYS} days are flagged. Analyst targets are their 12-month prices, not discounted.` });
   }
@@ -699,7 +707,7 @@ async function buildValuation(ex) {
   if (!el) return;
   const seq = ++VALUATION_BUILD_SEQ;
   const [defaults, data, analysts] = await Promise.all([
-    loadValuationDefaults(), valuationExchange(ex), ex === 'bse' ? loadBSEAnalystTargets() : [],
+    loadValuationDefaults(), valuationExchange(ex), loadAnalystTargets(ex),
   ]);
   if (seq !== VALUATION_BUILD_SEQ || currentExchange !== ex) return;  // rebuilt or switched away while loading
   if (defaults.error) {

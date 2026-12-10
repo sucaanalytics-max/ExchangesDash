@@ -386,14 +386,30 @@ function rxHow(summary, html) {
 }
 
 // Legend swatches: box (fill), line, dash, dot, tick, hatch
+// An item with `toggle` (a key) is a button that shows or hides its line: aria-pressed is
+// `on`, and the chart's owner listens for clicks on [data-rx-leg] (rxLegendToggled).
 function rxLegend(items) {
-  return `<div class="rx-legend">${items.map(({ label, color, kind = 'box', style = '' }) => {
+  return `<div class="rx-legend">${items.map(({ label, color, kind = 'box', style = '', toggle = null, on = true }) => {
     const sw = kind === 'box' ? `<i style="background:${color};${style}"></i>`
       : kind === 'hatch' ? `<i class="rx-hatch" style="${style}"></i>`
       : kind === 'tick' ? `<i class="rx-tick" style="color:${color}"></i>`
       : `<i class="rx-ln${kind === 'dash' ? ' rx-ln--dash' : kind === 'dot' ? ' rx-ln--dot' : ''}" style="color:${color}"></i>`;
+    if (toggle) return `<button type="button" class="rx-leg-tog" data-rx-leg="${escHtml(toggle)}" aria-pressed="${on ? 'true' : 'false'}" title="${on ? 'Hide' : 'Show'} ${escHtml(label)}">${sw}${label}</button>`;
     return `<span>${sw}${label}</span>`;
   }).join('')}</div>`;
+}
+
+// Click handler for a legend's toggle buttons (rxLegend items with `toggle`): flips the
+// button's aria-pressed and calls onToggle(key, on). Returns false when the click was not
+// on a toggle. Listen on the element whose innerHTML holds the legend.
+function rxLegendToggled(e, onToggle) {
+  const b = e.target.closest('[data-rx-leg]');
+  if (!b) return false;
+  const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', String(on));
+  b.title = `${on ? 'Hide' : 'Show'} ${b.textContent.trim()}`;
+  onToggle(b.dataset.rxLeg, on);
+  return true;
 }
 
 // Signed percentage of a ratio change (0.039 → "▲ +3.9 %"), with its class
@@ -612,6 +628,7 @@ function clearLoadError() {
 // ========================
 
 const NAV_ICONS = {
+  vix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 15l3-6 3 8 3-11 3 7 2-3"/></svg>',
   revenue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg>',
   temporal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
   prediction: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
@@ -648,6 +665,8 @@ const NAV_ICONS = {
 // the rest of premium per contract, futures and cash, under the NSE and BSE views
 // Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
 // under each exchange's own view
+// VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX and All, the
+// commodity VIX; under every exchange view, after Regression where there is one
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
 // under the All view only; so are Futures vs Cash (js/27-basis.js), which covers
 // the whole group's F&O names from its own file, and Signal Tracker, its signals
@@ -659,6 +678,7 @@ const EXCHANGE_TABS = {
     { id: 'prediction', label: 'Revenue Predictor',   icon: 'prediction' },
     { id: 'intraday',   label: 'Live Predictor',      icon: 'live' },
     { id: 'share',      label: 'Regression',          icon: 'share' },
+    { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'valuation',  label: 'Valuation Model',     icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',          icon: 'tree' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
@@ -670,6 +690,7 @@ const EXCHANGE_TABS = {
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
     { id: 'intraday',   label: 'Live Predictor',       icon: 'live' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
+    { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
@@ -679,12 +700,14 @@ const EXCHANGE_TABS = {
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
+    { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
     { id: 'competition', label: 'Competition',          icon: 'versus' },
   ],
   all: [
     { id: 'revenue',    label: 'Revenue Summary',     icon: 'revenue' },
+    { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'signals',    label: 'Results Signals',     icon: 'list' },
     { id: 'basis',      label: 'Futures vs Cash',     icon: 'versus' },
@@ -692,6 +715,7 @@ const EXCHANGE_TABS = {
   ],
   nsebse: [
     { id: 'revenue',      label: 'Revenue Summary',     icon: 'revenue' },
+    { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'marketshare',  label: 'Market Share Trend',  icon: 'pie' },
     { id: 'contracts',    label: 'Contracts to Premium', icon: 'ratio' },
   ],
@@ -704,6 +728,7 @@ const TAB_TITLES = {
     prediction: 'Revenue Predictor',
     intraday: 'Live Predictor',
     share: 'Regression',
+    vix: 'VIX — India VIX',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
     contracts: 'Contracts to Premium — NSE + BSE',
@@ -715,6 +740,7 @@ const TAB_TITLES = {
     prediction: 'Revenue Predictor',
     intraday: 'Live Predictor',
     share: 'Regression',
+    vix: 'VIX — India VIX',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
     contracts: 'Contracts to Premium — NSE + BSE',
@@ -724,12 +750,14 @@ const TAB_TITLES = {
     revenue: 'Revenue Summary',
     prediction: 'Revenue Predictor',
     share: 'Regression',
+    vix: 'VIX — India VIX and commodity VIX',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
     competition: 'Competition — NSE against MCX in commodity derivatives',
   },
   all: {
     revenue: 'Combined Revenue — NSE + BSE + MCX',
+    vix: 'VIX — India VIX and commodity VIX',
     contracts: 'Contracts to Premium — NSE + BSE',
     signals: 'Results Signals — activity into results',
     basis: 'Futures vs Cash — swaps, carry and calendar spreads',
@@ -737,6 +765,7 @@ const TAB_TITLES = {
   },
   nsebse: {
     revenue: 'NSE + BSE Revenue Summary',
+    vix: 'VIX — India VIX',
     marketshare: 'NSE vs BSE Market Share Trend',
     contracts: 'Contracts to Premium — NSE + BSE',
   },
