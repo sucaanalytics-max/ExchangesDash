@@ -56,6 +56,18 @@ class Lookups(unittest.TestCase):
         self.assertEqual(out[2], "Revenue Summary")
         self.assertEqual(out[3], [])
 
+    def test_every_exchange_view_has_a_vix_tab(self):
+        # after Regression where the view has one (NSE, BSE, MCX), else after Revenue Summary (All, NSE+BSE)
+        out = run("return ['nse', 'bse', 'mcx', 'all', 'nsebse'].map(k => "
+                  "[k, tabsFor(k).map(t => t.id), titlesFor(k).vix, NAV_ICONS.vix != null]);")
+        for key, ids, title, icon in out:
+            with self.subTest(view=key):
+                self.assertIn("vix", ids)
+                after = "share" if "share" in ids else "revenue"
+                self.assertEqual(ids.index("vix"), ids.index(after) + 1)
+                self.assertTrue(title and "VIX" in title)
+                self.assertTrue(icon)
+
     def test_broker_tabs_are_namespaced(self):
         out = run(f"registerBrokerView({ANGEL}); return [tabsFor('broker:angel'), titlesFor('broker:angel')];")
         tabs, titles = out

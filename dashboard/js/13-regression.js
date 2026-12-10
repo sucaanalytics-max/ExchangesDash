@@ -313,6 +313,25 @@ function shareMethodLines(series, ratioMean, v, shares) {
   });
 }
 
+// Which fair-value lines the price chart draws, saved in this browser. Close is always
+// drawn; by default only the regression joins it (the chart as it was before the ratio
+// and ADR-model lines came in, 10 Dec 2026), the other two are a click on the legend away.
+const SHARE_LINES_KEY = 'share_price_lines_v1';
+// { reg, ratio, adr } from the stored JSON (or null / junk): reg on unless stored false,
+// ratio and adr off unless stored true
+function shareLinesParse(raw) {
+  let o = null;
+  try { o = JSON.parse(raw || 'null'); } catch (e) { o = null; }
+  if (!o || typeof o !== 'object') o = {};
+  return { reg: o.reg !== false, ratio: o.ratio === true, adr: o.adr === true };
+}
+function shareLinesRead() {
+  try { return shareLinesParse(localStorage.getItem(SHARE_LINES_KEY)); } catch (e) { return shareLinesParse(null); }
+}
+function shareLinesSave(lines) {
+  try { localStorage.setItem(SHARE_LINES_KEY, JSON.stringify(lines)); } catch (e) { /* storage blocked: not remembered */ }
+}
+
 // The ADR model line's calendar steps at a flat MA (ma): the average % fall at the
 // Jul / Oct / Jan quarter starts and the % rise on 1 Apr, from shareMethodLines itself
 // (fixed other income damps them below the growth rate). null if they cannot be formed.
@@ -562,18 +581,18 @@ function buildShareAnalysis(ex) {
         <label class="rx-from"><span class="rx-lbl">or fit from</span><input class="rx-in rx-date-in" type="date" data-rx="from" min="${regStart}"${ser.length ? ` max="${ser[ser.length - 1].date}"` : ''} aria-label="Fit and chart from this date"></label></div>
       <p class="rx-foot" data-rx="r2"></p>
     </div>
-    ${rxPanel({ title: 'Share price: actual vs fair values', meta: `₹ · <span data-rx="span"></span>`, attrs: 'data-rx-chartblock',
+    ${rxPanel({ title: 'Share price vs fair value', meta: `₹ · <span data-rx="span"></span> · click Regression, Ratio or ADR model in the legend to show or hide it`, attrs: 'data-rx-chartblock',
       right: `<span data-rx="legPrice"></span>`,
       body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Price'))}<div data-rx="residWrap">${rxCanvas(id('Resid'))}</div></div>`,
       foot: `<span data-rx="residNote"></span>` })}
-    ${rxPanel({ title: 'Actual ÷ model (A/B)', meta: `close ÷ fair value · 1.00× = at the model · <span data-rx="abSpan"></span>`, attrs: 'data-rx-chartblock',
+    ${rxPanel({ title: 'Regression: actual ÷ fair value (A/B)', meta: `close ÷ the regression's fair value · 1.00× = at the model · the Valuation Model's Regression Bear / Bull are the fair value × (A/B mean ∓ 1σ) · <span data-rx="abSpan"></span>`, attrs: 'data-rx-chartblock',
       right: `<span data-rx="legAb"></span>`,
       body: `<div data-rx="abMsg"></div><div class="rx-pb" style="padding-bottom:4px" data-rx="abWrap">${rxCanvas(id('Ab'))}</div>`,
       foot: `<span data-rx="abNote"></span>` })}
     <div class="rx-row" data-rx-chartblock>
-      ${rxPanel({ cls: 'rx-col-half', title: `Price ÷ revenue MA<span data-rx="w"></span>`, meta: 'mean ± 1σ and ± 2σ over the fitted range',
+      ${rxPanel({ cls: 'rx-col-half', title: `Ratio: price ÷ revenue MA<span data-rx="w"></span>`, meta: 'mean ± 1σ and ± 2σ over the fitted range · the Valuation Model\'s Ratio Bear / Base / Bull are (mean − σ, mean, mean + σ) × ADR',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Ratio'))}</div><div class="rx-chart-note" data-rx="legRatio"></div>` })}
-      ${rxPanel({ cls: 'rx-col-half', title: `Revenue MA<span data-rx="w"></span> → price`, meta: 'each session, shaded by date',
+      ${rxPanel({ cls: 'rx-col-half', title: `Regression fit: revenue MA<span data-rx="w"></span> → price`, meta: 'each session, shaded by date',
         body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas(id('Scatter'))}</div><div class="rx-chart-note" data-rx="legScatter"></div>` })}
     </div>
     ${rxPanel({ title: `Price and revenue MA<span data-rx="w"></span>, indexed`, meta: 'start of range = 100 · one axis, so the two lines compare like for like', attrs: 'data-rx-chartblock',
@@ -583,6 +602,17 @@ function buildShareAnalysis(ex) {
 
   const q = k => el.querySelector(`[data-rx="${k}"]`);
   const setAll = (k, html) => el.querySelectorAll(`[data-rx="${k}"]`).forEach(n => { n.innerHTML = html; });
+  // The price chart's legend shows or hides Regression, Ratio and ADR model (saved:
+  // shareLinesRead); priceNote rewrites the note under the chart for the lines shown
+  let priceLines = shareLinesRead();
+  let priceNote = () => {};
+  q('legPrice').addEventListener('click', e => rxLegendToggled(e, (k, on) => {
+    priceLines = { ...priceLines, [k]: on };
+    shareLinesSave(priceLines);
+    const c = charts.shPrice, i = { reg: 1, ratio: 2, adr: 3 }[k];
+    if (c && i != null) { c.setDatasetVisibility(i, on); c.update('none'); }
+    priceNote();
+  }));
 
   function renderText() {
     const d = model(state.dma, state.lag);
@@ -632,17 +662,17 @@ function buildShareAnalysis(ex) {
     q('span').textContent = `${rxDate(view[0].date)} – ${rxDate(view[view.length - 1].date)}`;
 
     q('legPrice').innerHTML = rxLegend([{ label: 'Close', color: RX.ink, kind: 'line' }]
-      .concat(hasFv ? [{ label: 'Regression (fair value)', color: RX.model, kind: 'dash' }] : [],
-        hasRatio ? [{ label: 'Ratio (mean × MA)', color: RX.rev, kind: 'dot' }] : [],
-        hasAdr ? [{ label: 'ADR model', color: RX.pos, kind: 'dash' }] : [],
+      .concat(hasFv ? [{ label: 'Regression (fair value)', color: RX.model, kind: 'dash', toggle: 'reg', on: priceLines.reg }] : [],
+        hasRatio ? [{ label: 'Ratio (mean × MA)', color: RX.rev, kind: 'dot', toggle: 'ratio', on: priceLines.ratio }] : [],
+        hasAdr ? [{ label: 'ADR model', color: RX.pos, kind: 'dash', toggle: 'adr', on: priceLines.adr }] : [],
         hasFv ? [{ label: 'Close above regression', color: RX.above }, { label: 'Below', color: RX.below }] : []));
     rxChart('shPrice', id('Price'), 300, {
       type: 'line',
       data: { labels, datasets: [
         { label: 'Close', data: view.map(r => r.price), borderColor: RX.ink, borderWidth: 1.75, pointRadius: 0, tension: 0 },
-        { label: 'Regression', data: view.map(r => r.price_pred), borderColor: RX.model, borderWidth: 1.75, borderDash: [5, 3], pointRadius: 0, tension: 0 },
-        { label: 'Ratio', data: meth.map(l => l.ratio), borderColor: RX.rev, borderWidth: 1.5, borderDash: [2, 3], pointRadius: 0, tension: 0, hidden: !hasRatio },
-        { label: 'ADR model', data: meth.map(l => l.adr), borderColor: RX.pos, borderWidth: 1.5, borderDash: [9, 4], pointRadius: 0, tension: 0, hidden: !hasAdr },
+        { label: 'Regression', data: view.map(r => r.price_pred), borderColor: RX.model, borderWidth: 1.75, borderDash: [5, 3], pointRadius: 0, tension: 0, hidden: !priceLines.reg },
+        { label: 'Ratio', data: meth.map(l => l.ratio), borderColor: RX.rev, borderWidth: 1.5, borderDash: [2, 3], pointRadius: 0, tension: 0, hidden: !hasRatio || !priceLines.ratio },
+        { label: 'ADR model', data: meth.map(l => l.adr), borderColor: RX.pos, borderWidth: 1.5, borderDash: [9, 4], pointRadius: 0, tension: 0, hidden: !hasAdr || !priceLines.adr },
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
@@ -660,12 +690,16 @@ function buildShareAnalysis(ex) {
 
     const residWrap = q('residWrap');
     residWrap.hidden = !hasFv;
-    const methNote = (hasRatio ? ` Ratio: the mean price ÷ MA${w} over the fit (${fmtNum(rsFit.mean, 0)}) × each session’s MA.` : '')
-      + (hasAdr ? ` ADR model: the Valuation Model’s base case (P/E ${fmtNum(vIn.pe1, 0)}, ${fmtNum(vIn.g, 1)} % a quarter) started from each session’s MA${w} in its own quarter, at today’s inputs. ${adrSteps ? `It falls about ${fmtNum(adrSteps.fall, 1)} % at each quarter start (a quarter less growth) and rises about ${fmtNum(adrSteps.rise, 0)} % each April (a new target year), so a step at a quarter start is not a change in revenue.` : 'It steps at each quarter start and each April, from the target year, not from revenue.'}` : '')
-      + (!val ? ' The ADR model line follows once the valuation inputs load.' : '');
-    q('residNote').textContent = (hasFv
-      ? 'Lower strip: close ÷ regression − 1. Long runs on one side are the Durbin-Watson warning made visible.'
-      : 'No regression line: the fair value is withheld for this window (see the checks above).') + methNote;
+    // Only the lines shown are explained; the note is rewritten when one is toggled (priceNote)
+    const methNote = () => (hasRatio && priceLines.ratio ? ` Ratio: the mean price ÷ MA${w} over the fit (${fmtNum(rsFit.mean, 0)}) × each session’s MA.` : '')
+      + (hasAdr && priceLines.adr ? ` ADR model: the Valuation Model’s base case (P/E ${fmtNum(vIn.pe1, 0)}, ${fmtNum(vIn.g, 1)} % a quarter) started from each session’s MA${w} in its own quarter, at today’s inputs. ${adrSteps ? `It falls about ${fmtNum(adrSteps.fall, 1)} % at each quarter start (a quarter less growth) and rises about ${fmtNum(adrSteps.rise, 0)} % each April (a new target year), so a step at a quarter start is not a change in revenue.` : 'It steps at each quarter start and each April, from the target year, not from revenue.'}` : '')
+      + (!val && priceLines.adr ? ' The ADR model line follows once the valuation inputs load.' : '');
+    priceNote = () => {
+      q('residNote').textContent = (hasFv
+        ? 'Lower strip: close ÷ regression − 1. Long runs on one side are the Durbin-Watson warning made visible.'
+        : 'No regression line: the fair value is withheld for this window (see the checks above).') + methNote();
+    };
+    priceNote();
     if (hasFv) {
       const gaps = view.map(r => r.price_pred ? (r.price / r.price_pred - 1) * 100 : null);
       const lim = Math.max(10, Math.ceil(Math.max(...gaps.filter(g => g != null).map(Math.abs)) / 10) * 10);

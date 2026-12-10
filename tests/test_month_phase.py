@@ -19,6 +19,12 @@ MP_JS = EXPIRY_JS + ["MONTH_PHASE_EXCHANGES", "MP_EARLY", "MP_LATE_TO", "MP_MIN_
                      "mpMonthOf", "mpAddMonths", "mpMonths", "mpPaired", "mpSample", "mpFit", "mpModel", "vixOLS"]
 
 
+def section(html, sid):
+    """The markup of one tab: from its id to the section's close (tab sections don't nest)."""
+    start = html.index(f'id="{sid}"')
+    return html[start:html.index("</section>", start)]
+
+
 def weekdays(start, end):
     d, out = dt.date.fromisoformat(start), []
     while d <= dt.date.fromisoformat(end):
@@ -160,10 +166,16 @@ class ModelWindows(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    def test_panel_sits_below_the_weekly_adr_panel_and_is_built_with_it(self):
+    def test_panel_sits_below_the_weekly_adr_panel_and_the_vix_panels_have_their_own_tab(self):
         html = (ROOT / "dashboard" / "index.html").read_text()
         self.assertLess(html.index('id="weeklyAdrPanel"'), html.index('id="monthPhasePanel"'))
-        self.assertLess(html.index('id="monthPhasePanel"'), html.index('id="vixPanel"'))
+        revenue = section(html, "tab-revenue")
+        self.assertIn('id="monthPhasePanel"', revenue)
+        self.assertNotIn('id="vixPanel"', revenue)
+        vix = section(html, "tab-vix")
+        for panel in ("vixPanel", "vixHistoryPanel", "vixLowRisingPanel", "commodityVixPanel"):
+            self.assertIn(f'id="{panel}"', vix)
+            self.assertNotIn(f'id="{panel}"', revenue)
         self.assertIn('<script src="./js/29-month-phase.js"></script>', html)
         summary = (ROOT / "dashboard" / "js" / "10-revenue-summary.js").read_text()
         self.assertRegex(summary, re.compile(r"buildWeeklyAdrPanel\(\)[^\n]*\n\s*buildMonthPhasePanel\(\)"))
