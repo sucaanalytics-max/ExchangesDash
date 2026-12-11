@@ -485,8 +485,8 @@ class ValuationTuskInputGolden(unittest.TestCase):
                     self.assertAlmostEqual(d[ex][key], want, delta=0.0001)
 
     def test_45_dma_table_grows_its_start(self):
-        # MCX's and NSE's sheets start this block from Q3's ADR to date, BSE's from its 45 DMA (D31 = D29 × …),
-        # as the dashboard does from 11 Dec 2026; the context passes Q3's ADR to date as the 45 DMA, so the
+        # On 25 Nov MCX's and NSE's sheets started this block from Q3's ADR to date, BSE's from its 45 DMA
+        # (D31 = D29 × …); from 11 Dec 2026 the workbook and the dashboard start all three from the 45 DMA; the context passes Q3's ADR to date as the 45 DMA, so the
         # growth and averaging are checked against MCX's and NSE's sheets
         for ex in ("mcx", "nse"):
             k = self.CASES[ex]
