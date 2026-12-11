@@ -471,8 +471,9 @@ class ValuationTuskInputGolden(unittest.TestCase):
                 self.close(m["adrModelEst"]["now"], k["est"])
                 self.close(m["est"]["vals"]["adr"], k["est"])
 
-    # Inputs the defaults file has changed since this workbook: BSE's method weights (9 Dec 2026)
-    SET_AFTER = {"bse": {"w0": 25, "w1": 25, "w2": 50}}
+    # Inputs the defaults file has changed since this workbook: BSE's method weights (9 Dec 2026) and every
+    # exchange's discount to today, 6 % (11 Dec 2026)
+    SET_AFTER = {"bse": {"w0": 25, "w1": 25, "w2": 50, "d2": 6}, "mcx": {"d2": 6}, "nse": {"d2": 6}}
 
     def test_defaults_file_is_this_workbook(self):
         """dashboard/data/valuation_inputs.json holds the same inputs (other income rounded to ₹0.0001 Cr)."""
@@ -569,7 +570,7 @@ class ValuationInputs(unittest.TestCase):
         self.assertEqual(parsed["fy"], 2028)
         self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 25, "w1": 25,
                                                "w2": 50, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
-                                               "d1": 18, "d2": 6.75, "band": "pct"})
+                                               "d1": 18, "d2": 6, "band": "pct"})
         # Every exchange's Regression Bear / Bull is the % (A/B) band (regression_band, 10 Dec 2026)
         self.assertEqual([parsed["ex"][ex]["band"] for ex in ("bse", "mcx", "nse")], ["pct"] * 3)
         self.assertEqual(parsed["bandBad"], [])
