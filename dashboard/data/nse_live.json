@@ -1,15 +1,15 @@
 {
-  "updated_at": "2026-12-11T03:30:30Z",
+  "updated_at": "2026-12-11T03:35:31Z",
   "market_status": {
     "marketState": [
       {
         "market": "Capital Market",
         "marketStatus": "Open",
-        "tradeDate": "11-Dec-2026 09:00",
+        "tradeDate": "11-Dec-2026 09:04",
         "index": "NIFTY 50",
-        "last": 25578.75,
-        "variation": -140.70000000000073,
-        "percentChange": -0.55,
+        "last": 25587.3,
+        "variation": -132.15000000000146,
+        "percentChange": -0.51,
         "marketStatusMessage": "Market in Pre-Open session"
       },
       {
@@ -44,24 +44,24 @@
       },
       {
         "index": "NIFTY50 USD",
-        "last": 9573.15,
-        "change": -33.95000000000073,
-        "percentChange": -0.35,
-        "timestamp": "11-Dec-2026 09:00"
+        "last": 9558.75,
+        "change": -48.350000000000364,
+        "percentChange": -0.5,
+        "timestamp": "11-Dec-2026 09:04"
       },
       {
         "market": "currencyfuture",
         "marketStatus": "Open",
         "tradeDate": "11-Dec-2026",
         "index": "",
-        "last": "93.0250",
+        "last": "93.0000",
         "variation": "",
         "percentChange": "",
         "marketStatusMessage": "Market is Open",
         "expiryDate": "29-Dec-2026",
         "underlying": "USDINR",
-        "updated_time": "11-Dec-2026 09:00",
-        "tradeDateFormatted": "11-Dec-2026 09:00",
+        "updated_time": "11-Dec-2026 09:04",
+        "tradeDateFormatted": "11-Dec-2026 09:04",
         "slickclass": "slick-item"
       }
     ],
@@ -75,24 +75,24 @@
       "underlying": "Market Cap"
     },
     "giftnifty": {
-      "CONTRACTSTRADED": 2254,
-      "DAYCHANGE": 24.5,
+      "CONTRACTSTRADED": 2420,
+      "DAYCHANGE": 37.5,
       "EXPIRYDATE": "29-Dec-2026",
       "INSTRUMENTTYPE": "FUTIDX",
-      "LASTPRICE": 25703,
+      "LASTPRICE": 25716,
       "OPTIONTYPE": "-",
-      "PERCHANGE": 0.1,
+      "PERCHANGE": 0.15,
       "STRIKEPRICE": 0,
       "SYMBOL": "NIFTY",
-      "TIMESTMP": "11-Dec-2026 08:59",
+      "TIMESTMP": "11-Dec-2026 09:03",
       "id": "0/NIFTYFUTIDX29-Dec-2026--"
     },
     "niftyusd": {
       "index": "NIFTY50 USD",
-      "last": 9573.15,
-      "change": -33.95000000000073,
-      "percentChange": -0.35,
-      "timestamp": "11-Dec-2026 09:00"
+      "last": 9558.75,
+      "change": -48.350000000000364,
+      "percentChange": -0.5,
+      "timestamp": "11-Dec-2026 09:04"
     }
   },
   "revenue": {
@@ -317,7 +317,7 @@
     "previous_close": 14.52,
     "change": 0.0,
     "pct_change": 0.48,
-    "as_of": "2026-12-11T03:30:30Z",
+    "as_of": "2026-12-11T03:35:31Z",
     "source": "nse",
     "trade_date": "2026-12-11"
   }
