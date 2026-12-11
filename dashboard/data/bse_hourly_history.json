@@ -1,44 +1,6 @@
 {
   "days": [
     {
-      "date": "2026-09-08",
-      "weekday": 1,
-      "weekday_name": "Tuesday",
-      "day_type": "normal",
-      "eod_revenue": 5.93,
-      "n_samples": 3,
-      "checkpoints": {
-        "10:00": {
-          "revenue": 0.7303,
-          "fraction": 0.1232
-        },
-        "11:00": {
-          "revenue": 1.704,
-          "fraction": 0.2874
-        },
-        "12:00": {
-          "revenue": 2.6778,
-          "fraction": 0.4516
-        },
-        "13:00": {
-          "revenue": 3.6515,
-          "fraction": 0.6158
-        },
-        "14:00": {
-          "revenue": 4.2028,
-          "fraction": 0.7087
-        },
-        "15:00": {
-          "revenue": 4.6593,
-          "fraction": 0.7857
-        },
-        "15:30": {
-          "revenue": 5.93,
-          "fraction": 1.0
-        }
-      }
-    },
-    {
       "date": "2026-09-09",
       "weekday": 2,
       "weekday_name": "Wednesday",
@@ -2681,6 +2643,90 @@
         "16:00": {
           "revenue": 30.88,
           "fraction": 1.0
+        }
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "weekday": 3,
+      "weekday_name": "Thursday",
+      "day_type": "expiry",
+      "eod_revenue": 40.84,
+      "n_samples": 88,
+      "checkpoints": {
+        "10:00": {
+          "revenue": 8.63,
+          "fraction": 0.2113,
+          "predicted_eod": 52.88,
+          "predicted_at_min": 45
+        },
+        "11:00": {
+          "revenue": 15.0,
+          "fraction": 0.3673,
+          "predicted_eod": 47.66,
+          "predicted_at_min": 105
+        },
+        "12:00": {
+          "revenue": 19.63,
+          "fraction": 0.4807,
+          "predicted_eod": 43.58,
+          "predicted_at_min": 165
+        },
+        "13:00": {
+          "revenue": 25.12,
+          "fraction": 0.6151,
+          "predicted_eod": 42.66,
+          "predicted_at_min": 225
+        },
+        "14:00": {
+          "revenue": 30.84,
+          "fraction": 0.7551,
+          "predicted_eod": 41.64,
+          "predicted_at_min": 285
+        },
+        "15:00": {
+          "revenue": 37.67,
+          "fraction": 0.9224,
+          "predicted_eod": 42.48,
+          "predicted_at_min": 345
+        },
+        "16:00": {
+          "revenue": 40.84,
+          "fraction": 1.0
+        }
+      },
+      "contracts": {
+        "eod": 493356706,
+        "n_samples": 87,
+        "checkpoints": {
+          "10:00": {
+            "value": 63775614,
+            "fraction": 0.1293
+          },
+          "11:00": {
+            "value": 116725327,
+            "fraction": 0.2366
+          },
+          "12:00": {
+            "value": 160167942,
+            "fraction": 0.3246
+          },
+          "13:00": {
+            "value": 220069340,
+            "fraction": 0.4461
+          },
+          "14:00": {
+            "value": 290871582,
+            "fraction": 0.5896
+          },
+          "15:00": {
+            "value": 398734070,
+            "fraction": 0.8082
+          },
+          "16:00": {
+            "value": 493356706,
+            "fraction": 1.0
+          }
         }
       }
     }
