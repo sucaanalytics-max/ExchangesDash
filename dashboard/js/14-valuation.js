@@ -107,13 +107,13 @@ function safeHttpUrl(u) {
 // revenue on or after it and the first point is the close after its 45th session (blank:
 // the published fit the Regression tab shows, MA over every revenue day). The date moves
 // the valuation only, not the Regression tab, the banner or the share files.
-//   ADR model: the current quarter's ADR to date grown QoQ to Q4 of the next FY,
-//     that FY's four-quarter average × sessions + other income → × PAT margin ÷
-//     shares → EPS × P/E → next-FY-end target, ÷ (1 + 18 %) to this FY's end and
-//     ÷ (1 + 9 %) to today.
+//   ADR model: the current quarter's ADR (the 45 DMA, or the ADR estimate) grown QoQ
+//     to Q4 of the next FY, that FY's four-quarter average × sessions + other income →
+//     × PAT margin ÷ shares → EPS × P/E → next-FY-end target, ÷ (1 + d1) to this FY's
+//     end and ÷ (1 + d2, editable) to today.
 // The two triangulations differ in their ADR. The 45 DMA table prices Regression and
-// Ratio at the current 45-session ADR and starts the ADR model from the quarter's ADR to
-// date; the estimate table takes the ADR estimate typed in the inputs drawer for both,
+// Ratio at the current 45-session ADR and starts the ADR model from it, as the quarter's
+// ADR; the estimate table takes the ADR estimate typed in the inputs drawer for both,
 // as the start quarter's ADR (the workbook's "Tusk Input" block). Blank = no estimate:
 // both tables are the 45 DMA one. Every ADR is at today's rates, the basis the fits are
 // built on (the whole dashboard is).
@@ -126,12 +126,13 @@ function safeHttpUrl(u) {
 const VALUATION_EXCHANGES = ['bse', 'mcx', 'nse'];
 // Row keys and labels of the 3 × 3 tables, in the order of the weights w0 / w1 / w2
 const VALUATION_METHODS = [['reg', 'Regression'], ['ratio', 'Ratio Analysis'], ['adr', 'ADR model']];
-// The inputs the drawer edits; the rest (oi, margin, days, d1, d2) are fixed.
-// from: the "Regression data from" date (ISO, null = all the share file's data).
-const VALUATION_EDITABLE = ['adr', 'g', 'pe0', 'pe1', 'pe2', 'w0', 'w1', 'w2', 'from'];
+// The inputs the drawer edits; the rest (oi, margin, days, d1) are fixed.
+// from: the "Regression data from" date (ISO, null = all the share file's data);
+// d2: the discount from the end of the FY before the target year to today, %.
+const VALUATION_EDITABLE = ['adr', 'g', 'pe0', 'pe1', 'pe2', 'w0', 'w1', 'w2', 'd2', 'from'];
 const VALUATION_INPUT_LABELS = {
   adr: 'ADR estimate', g: 'QoQ ADR growth', pe0: 'P/E bear', pe1: 'P/E base', pe2: 'P/E bull',
-  w0: 'Regression weight', w1: 'Ratio weight', w2: 'ADR model weight', from: 'Regression data from',
+  w0: 'Regression weight', w1: 'Ratio weight', w2: 'ADR model weight', d2: 'Discount to today', from: 'Regression data from',
 };
 const VALUATION_STORAGE_KEY = 'valuation_inputs_v1';
 
@@ -207,14 +208,14 @@ function writeValuationOverrides(o) {
 const valuationSameInput = (a, b) => (a === null || b === null || typeof a === 'string' || typeof b === 'string') ? a === b : Math.abs(a - b) < 1e-9;
 
 // A usable value for an editable input: a blank (null) or positive ADR estimate, a P/E above
-// zero, a weight of zero or more, QoQ growth above −100 %, a blank (null) data-from date or
+// zero, a weight or discount of zero or more, QoQ growth above −100 %, a blank (null) data-from date or
 // a real YYYY-MM-DD date not after `latest` (the latest data date, when known)
 function valuationInputOk(k, x, latest) {
   if (k === 'adr') return x === null || (valuationNum(x) && x > 0);
   if (k === 'from') return x === null || (valuationIsoDate(x) && !(latest && x > latest));
   if (!valuationNum(x)) return false;
   if (k[0] === 'p') return x > 0;
-  if (k[0] === 'w') return x >= 0;
+  if (k[0] === 'w' || k === 'd2') return x >= 0;
   return x > -100;
 }
 
@@ -251,7 +252,7 @@ function parseFYQuarter(label) {
   return m ? { q: +m[1], fy: +m[2] } : null;
 }
 
-// Quarter-by-quarter ADR from the start quarter (its ADR to date) to Q4 of the next FY,
+// Quarter-by-quarter ADR from the start quarter (startAdr, its ADR) to Q4 of the next FY,
 // compounding qoqPct a quarter, and that FY's average of its four quarters
 function valuationAdrPath(start, startAdr, qoqPct) {
   const path = [];
@@ -327,10 +328,11 @@ function valuationTriangulate(vals, w) {
 // band, absent = 'rupee'); shares in Cr.
 // As in the workbook (its "Tusk Input" block), the ADR estimate is the start quarter's ADR
 // in the estimate table: Regression and Ratio are priced at it, and the ADR model grows it
-// to the next FY (pathEst / adrModelEst). The 45 DMA table's ADR model grows the quarter's
-// ADR to date (path / adrModel). Without an estimate both tables are the same.
+// to the next FY (pathEst / adrModelEst). The 45 DMA table's ADR model takes the 45 DMA as
+// the quarter's ADR and grows it the same way (path / adrModel; from 11 Dec 2026, before
+// which it grew the quarter's ADR to date). Without an estimate both tables are the same.
 function valuationModel(c, v, shares) {
-  const path = valuationAdrPath(c.start, c.qAdr, v.g);
+  const path = valuationAdrPath(c.start, c.adr45, v.g);
   const adrModel = valuationAdrModel(v, path.adr, shares);
   const estIsDma = v.adr == null;
   const pathEst = estIsDma ? path : valuationAdrPath(c.start, v.adr, v.g);
@@ -621,13 +623,13 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
   // Workings: the ADR model block, the ADR path, the regression and ratio figures
   const fit = c.fit, ratio = c.ratio, win = c.win, winNote = valuationWindowNote(win);
   const regPct = valuationRegBand(fit, v.band) === 'pct';
-  // ADR path: from the quarter's ADR to date (45 DMA table) and, with an estimate, from it (estimate table)
+  // ADR path: from the 45 DMA as the quarter's ADR (45 DMA table) and, with an estimate, from it (estimate table)
   const two = !m.estIsDma;
-  const pathRows = m.path.path.map((p, i) => `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${i === 0 ? (two ? `to date (${c.qN} sessions) / your estimate` : `to date, ${c.qN} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`}</td></tr>`).join('');
+  const pathRows = m.path.path.map((p, i) => `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${i === 0 ? (two ? `45 DMA (${c.n45} sessions) / your estimate` : `45 DMA, ${c.n45} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`}</td></tr>`).join('');
   const excel = (a, label, aria) => `<h3 class="rx-lbl rx-val-h3">ADR model · ${fy1}E · ${label}</h3>
         <div class="rx-scroll">${valuationExcelTable(a, m.path.fy, v, cmp, aria)}</div>`;
   const excelBlocks = two
-    ? excel(m.adrModel, `45 DMA table · from ${qShort} ADR to date`, `ADR model ${fy1} from ${qShort} ADR to date, Bear / Base / Bull`)
+    ? excel(m.adrModel, `45 DMA table · from the 45 DMA as ${qShort} ADR`, `ADR model ${fy1} from the 45 DMA, Bear / Base / Bull`)
       + excel(m.adrModelEst, `estimate table · from your ADR estimate`, `ADR model ${fy1} from the ADR estimate, Bear / Base / Bull`)
     : excel(m.adrModel, 'same in both tables', `ADR model ${fy1}, Bear / Base / Bull`);
   const regAt = (label, adr) => {
@@ -644,11 +646,11 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
       <div class="rx-col-half">
         <h3 class="rx-lbl rx-val-h3">ADR path · ₹ Cr / session at today’s rates</h3>
         <div class="rx-scroll"><table class="rx-table">
-          <thead><tr><th scope="col">Quarter</th><th scope="col">${two ? 'From ADR to date' : 'ADR'}</th>${two ? '<th scope="col">From estimate</th>' : ''}<th scope="col" class="rx-l">From</th></tr></thead>
+          <thead><tr><th scope="col">Quarter</th><th scope="col">${two ? 'From 45 DMA' : 'ADR'}</th>${two ? '<th scope="col">From estimate</th>' : ''}<th scope="col" class="rx-l">From</th></tr></thead>
           <tbody>${pathRows}
             <tr class="rx-sub"><td>${fy1} average</td><td>${adrTxt(m.path.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.adr)}</td>` : ''}<td class="rx-src">mean of its four quarters</td></tr>
           </tbody></table></div>
-        <p class="rx-foot rx-val-p">${qShort} ADR to date${two ? ` (45 DMA table) and your ADR estimate ${adrTxt(v.adr)} as ${qShort}’s ADR (estimate table)` : ''}, grown ${fmtNum(v.g, 1)} % a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).</p>
+        <p class="rx-foot rx-val-p">The 45 DMA ${adrTxt(c.adr45)} as ${qShort}’s ADR${two ? ` (45 DMA table) and your ADR estimate ${adrTxt(v.adr)} (estimate table)` : ''}, grown ${fmtNum(v.g, 1)} % a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).</p>
         <h3 class="rx-lbl rx-val-h3">Regression and ratio · ${win.from ? `${win.maWindow}-session fit, data from ${rxDate(win.from)}` : `published ${win.maWindow}-session fit`}</h3>
         <div class="rx-scroll"><table class="rx-table rx-wrap-lab">
           <tbody>

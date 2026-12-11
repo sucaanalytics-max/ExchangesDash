@@ -5,7 +5,7 @@
 // VALUATION INPUTS — a side drawer on the Valuation Model tab (js/14-valuation.js)
 // ========================
 // The editable inputs of the exchange on show (ADR estimate, QoQ ADR growth, P/E,
-// method weights, the regression's data-from date), saved in this browser over the
+// method weights, the discount to today, the regression's data-from date), saved in this browser over the
 // shared defaults in dashboard/data/valuation_inputs.json; under them, folded, what
 // they feed (the ADR reference, the fixed inputs, the fit from that date). Each
 // edit re-renders the Valuation Model behind the drawer. The model is
@@ -29,10 +29,11 @@ function valuationInputsRows(qLabel, fy, band) {
     { key: 'w1', label: 'Weight · Ratio Analysis, %', step: 5 },
     { key: 'w2', label: 'Weight · ADR model, %', step: 5 },
     { out: 'wSum', label: 'Weight check', note: 'must be 100 %' },
+    { key: 'd2', label: `Discount ${y0} → today, %`, step: 0.25, note: `ADR model: the ${y1}-end target ÷ (1 + discount to ${y0} end) ÷ (1 + this)` },
     { sec: 'ADR reference · ₹ Cr / session at today’s rates' },
-    { out: 'adr45', label: 'Current 45 DMA ADR', note: 'last 45 sessions: the 45 DMA model' },
-    { out: 'qAdr', label: `${qLabel} ADR to date`, note: 'start of the 45 DMA table’s ADR path' },
-    { out: 'adrFY', label: `${y1} average ADR, from ADR to date`, note: 'ADR model, 45 DMA table' },
+    { out: 'adr45', label: 'Current 45 DMA ADR', note: `last 45 sessions: ${qLabel}’s ADR in the 45 DMA table, and the ADR model’s start` },
+    { out: 'qAdr', label: `${qLabel} ADR to date`, note: 'for reference' },
+    { out: 'adrFY', label: `${y1} average ADR, from the 45 DMA`, note: 'ADR model, 45 DMA table' },
     { out: 'adrFYEst', label: `${y1} average ADR, from the estimate`, note: 'ADR model, estimate table' },
     { out: 'vs45', label: 'ADR estimate vs 45 DMA' },
     { sec: `Fixed · valuation_inputs.json` },
@@ -41,7 +42,6 @@ function valuationInputsRows(qLabel, fy, band) {
     { out: 'days', label: `Sessions in ${y1}` },
     { out: 'shares', label: 'Shares outstanding, Cr' },
     { out: 'd1', label: `Discount ${y1} → ${y0}` },
-    { out: 'd2', label: `Discount ${y0} → today` },
     { sec: 'Regression and ratio · 45-session fit · saved in this browser' },
     { key: 'from', type: 'date', label: 'Regression data from', note: 'revenue and prices from this date, the 45 DMA built from it; blank = the published fit (its own start, MA over all revenue)' },
     { out: 'first', label: 'First point in the fit', note: 'the close after the 45th session from the date' },
@@ -74,7 +74,6 @@ function valuationInputsCell(key, d, v, m) {
     case 'days': return fmtNum(v.days, 0);
     case 'shares': return fmtNum(SHARES_OUTSTANDING_CR[d.ex].value, 2);
     case 'd1': return valuationPct(v.d1);
-    case 'd2': return valuationPct(v.d2);
   }
   if (!c) return dash;
   switch (key) {

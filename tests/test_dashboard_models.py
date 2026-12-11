@@ -239,6 +239,16 @@ class ValuationGoldenNumbers(unittest.TestCase):
         })()"""
         return js_eval(VALUATION_JS, expr, {"ex": ex, "c": self.CTX[ex], "o": overrides or {}, "file": _valuation_inputs_16nov()})
 
+    def to_date(self, ex):
+        """The sheet's ADR model, which grew Q3's ADR to date, as the dashboard's 45 DMA table did until 11 Dec
+        2026 (it now starts from the 45 DMA): the model's own arithmetic, still checked against the sheet."""
+        expr = """(() => {
+          const { v } = valuationInputsFor(valuationDefaultsFrom(DATA.file), {}, DATA.ex);
+          const path = valuationAdrPath(DATA.c.start, DATA.c.qAdr, v.g);
+          return { path, ...valuationAdrModel(v, path.adr, DATA.c.shares) };
+        })()"""
+        return js_eval(VALUATION_JS, expr, {"ex": ex, "c": self.CTX[ex], "file": _valuation_inputs_16nov()})
+
     def close(self, got, want, delta=0.01):
         for i, (g, w) in enumerate(zip(got, want)):
             with self.subTest(i=i):
@@ -247,9 +257,12 @@ class ValuationGoldenNumbers(unittest.TestCase):
     def test_bse(self):
         r = self.model("bse")
         m = r["m"]
-        self.close([p["adr"] for p in m["path"]["path"]], [24.04403842, 25.2462, 26.5086, 27.8340, 29.2257, 30.6870], 0.0001)
+        a = self.to_date("bse")
+        self.close([p["adr"] for p in a["path"]["path"]], [24.04403842, 25.2462, 26.5086, 27.8340, 29.2257, 30.6870], 0.0001)
         self.assertEqual([p["label"] for p in m["path"]["path"]], ["Q3 FY27", "Q4 FY27", "Q1 FY28", "Q2 FY28", "Q3 FY28", "Q4 FY28"])
-        a = m["adrModel"]
+        # The 45 DMA table: the 45 DMA 21.2091 as Q3's ADR, × 1.05 a quarter, FY28 = mean of its four quarters
+        self.close([p["adr"] for p in m["path"]["path"]], [21.209128133333333 * 1.05 ** k for k in range(6)], 1e-9)
+        self.assertAlmostEqual(m["adrModel"]["adrFY"], sum(21.209128133333333 * 1.05 ** k for k in range(2, 6)) / 4, places=9)
         self.assertAlmostEqual(a["adrFY"], 28.5637935609276, places=9)
         self.assertAlmostEqual(a["total"], 9418.9552, delta=0.0001)
         self.assertAlmostEqual(a["eps"], 117.7704, delta=0.0001)
@@ -267,18 +280,20 @@ class ValuationGoldenNumbers(unittest.TestCase):
         self.close(est["vals"]["adr"], [3657.5602600498405, 4114.75529255607, 4571.950325062301])
         self.close(est["vals"]["adr"], m["adrModelEst"]["now"], 1e-9)
         self.assertAlmostEqual(est["avg"][1], 4212.375946947513, delta=0.01)
-        self.close(m["dma"]["vals"]["adr"], a["now"], 1e-9)   # the 45 DMA table keeps the ADR-to-date path
+        self.close(m["dma"]["vals"]["adr"], m["adrModel"]["now"], 1e-9)
         # 45 DMA 21.2091
         dma = m["dma"]
         self.assertAlmostEqual(dma["vals"]["reg"][1], 3775.88, delta=0.01)
         self.close(dma["vals"]["ratio"], [3715.84, 4405.19, 5094.54])
-        self.assertAlmostEqual(dma["avg"][1], 3993.8485000809187, delta=0.01)   # E33
+        # The sheet's E33, 3,993.85, had the ADR model from Q3's ADR to date
+        self.assertAlmostEqual(dma["avg"][1], 3830.0941698559413, delta=0.01)
         self.assertEqual(dma["used"], ["reg", "ratio", "adr"])
         self.assertEqual((dma["dropped"], dma["wTotal"]), ([], 100))
 
     def test_mcx(self):
         m = self.model("mcx")["m"]
-        a = m["adrModel"]
+        a = self.to_date("mcx")
+        self.assertAlmostEqual(m["adrModel"]["adrFY"], 16.83858545023935, places=9)   # from the 45 DMA 13.2501
         self.assertAlmostEqual(a["adrFY"], 16.508825517190388, places=9)
         self.assertAlmostEqual(a["oi"], 291.2605 + 175.329, places=9)
         self.close(a["now"], [3373.803705375013, 3785.2431816402586, 4196.682657905504])
@@ -288,23 +303,24 @@ class ValuationGoldenNumbers(unittest.TestCase):
         self.assertAlmostEqual(m["est"]["avg"][1], 3802.9234674846202, delta=0.01)
         self.assertAlmostEqual(m["dma"]["vals"]["reg"][1], 3206.98, delta=0.01)
         self.close(m["dma"]["vals"]["ratio"], [3030.36, 3572.19, 4114.01])
-        self.assertAlmostEqual(m["dma"]["avg"][1], 3584.3671954182473, delta=0.01)   # E40
+        self.assertAlmostEqual(m["dma"]["avg"][1], 3611.625207782964, delta=0.01)   # E40 (3,584.37) from Q3's ADR to date
 
     def test_nse_is_the_adr_model_alone(self):
         r = self.model("nse")
         m, v = r["m"], r["v"]
-        a = m["adrModel"]
+        a = self.to_date("nse")
         self.assertIsNone(v["adr"])   # the sheet's "n/a": the estimate model takes the 45 DMA
         self.assertTrue(m["estIsDma"])
         self.assertEqual(m["est"]["adr"], self.CTX["nse"]["adr45"])
-        self.assertEqual((m["pathEst"], m["adrModelEst"]), (m["path"], a))   # no estimate: one ADR model
+        self.assertEqual((m["pathEst"], m["adrModelEst"]), (m["path"], m["adrModel"]))   # no estimate: one ADR model
+        self.assertAlmostEqual(m["adrModel"]["adrFY"], 70.65821117200782, places=9)   # from the 45 DMA 59.4777
         self.assertAlmostEqual(a["adrFY"], 77.42639289419103, places=9)
         self.assertAlmostEqual(a["total"], 25656.999044865184, delta=0.001)
         self.assertAlmostEqual(a["eps"], 60.125492711199215, delta=1e-6)
         self.close(a["now"], [1963.3577156510391, 2197.0907770380677, 2430.8238384250967])
         for t in (m["dma"], m["est"]):
             self.assertEqual((t["used"], t["dropped"]), (["adr"], []))   # weights 0 / 0 / 100: nothing rescaled
-            self.close(t["avg"], a["now"], 1e-9)
+            self.close(t["avg"], m["adrModel"]["now"], 1e-9)
 
     def test_regression_bear_bull_are_the_standard_error(self):
         """The file puts BSE on the % band, but these 16 Nov fits carry no A/B stats, so the row falls back to the
@@ -360,11 +376,12 @@ class ValuationRegressionPercentBand(unittest.TestCase):
 
     def test_mcx_before_and_after(self):
         before, after = self.model(None), self.model("pct")
-        # 45 DMA table (ADR 14.18): only Regression's Bear / Bull and the weighted Bear / Bull move
+        # 45 DMA table (ADR 14.18, also the ADR model's start from 11 Dec 2026): only Regression's Bear / Bull
+        # and the weighted Bear / Bull move
         self.assertEqual(self.rounded(before["dma"]), {"reg": [3095, 3444, 3793], "ratio": [3250, 3823, 4396],
-                                                       "adr": [3771, 4231, 4690], "avg": [3427, 3910, 4393]})
+                                                       "adr": [3730, 4185, 4640], "avg": [3411, 3892, 4373]})
         self.assertEqual(self.rounded(after["dma"]), {"reg": [2945, 3444, 3916], "ratio": [3250, 3823, 4396],
-                                                      "adr": [3771, 4231, 4690], "avg": [3397, 3910, 4418]})
+                                                      "adr": [3730, 4185, 4640], "avg": [3381, 3892, 4398]})
         # Estimate table (ADR 13.8)
         self.assertEqual(self.rounded(before["est"])["reg"], [3012, 3361, 3710])
         self.assertEqual(self.rounded(before["est"])["avg"], [3322, 3793, 4263])
@@ -466,9 +483,10 @@ class ValuationTuskInputGolden(unittest.TestCase):
                 with self.subTest(ex=ex, key=key):
                     self.assertAlmostEqual(d[ex][key], want, delta=0.0001)
 
-    def test_45_dma_table_grows_the_quarter_to_date(self):
-        # BSE's sheet starts this block from its 45 DMA (D31 = D29 × …), unlike MCX and NSE, which
-        # start from Q3's ADR to date as the dashboard does; so only MCX and NSE are checked here
+    def test_45_dma_table_grows_its_start(self):
+        # MCX's and NSE's sheets start this block from Q3's ADR to date, BSE's from its 45 DMA (D31 = D29 × …),
+        # as the dashboard does from 11 Dec 2026; the context passes Q3's ADR to date as the 45 DMA, so the
+        # growth and averaging are checked against MCX's and NSE's sheets
         for ex in ("mcx", "nse"):
             k = self.CASES[ex]
             with self.subTest(ex=ex):
@@ -517,6 +535,29 @@ class ValuationWeights(unittest.TestCase):
         self.assertEqual(got["edited"], ["w2"])
         self.assertEqual(got["v"]["w2"], 60)
         self.assertEqual((got["v"]["adr"], got["v"]["g"], got["v"]["pe0"], got["v"]["w0"]), (24, 5, 40, 45))
+
+    def test_discount_to_today_is_editable(self):
+        # The discount to today (d2) is an input per exchange: zero or more, a negative or
+        # non-number entry ignored; the ADR model's target today moves with it, its FY-end target not
+        expr = """(() => {
+          const d = valuationDefaultsFrom(DATA);
+          const o = setValuationOverride({}, d, 'bse', 'd2', 12);
+          const bse = valuationInputsFor(d, o, 'bse'), mcx = valuationInputsFor(d, o, 'mcx');
+          const zero = valuationInputsFor(d, { bse: { d2: 0 } }, 'bse');
+          const bad = [valuationInputsFor(d, { bse: { d2: -1 } }, 'bse'), valuationInputsFor(d, { bse: { d2: '9' } }, 'bse')];
+          const back = setValuationOverride(o, d, 'bse', 'd2', d.ex.bse.d2);
+          const a = valuationAdrModel(d.ex.bse, 30, 41), b = valuationAdrModel(bse.v, 30, 41);
+          return { def: d.ex.bse.d2, bse, mcx, zero, bad, back, aNow: a.now[1], bNow: b.now[1], aMid: a.mid[1], bMid: b.mid[1] };
+        })()"""
+        got = js_eval(VALUATION_JS, expr, _valuation_inputs_file())
+        self.assertIn("d2", got["bse"]["edited"])
+        self.assertEqual(got["bse"]["v"]["d2"], 12)
+        self.assertEqual((got["mcx"]["edited"], got["mcx"]["v"]["d2"]), ([], got["def"]))
+        self.assertEqual(got["zero"]["v"]["d2"], 0)
+        self.assertEqual([b["v"]["d2"] for b in got["bad"]], [got["def"]] * 2)
+        self.assertEqual(got["back"], {})
+        self.assertAlmostEqual(got["aMid"], got["bMid"], places=9)
+        self.assertAlmostEqual(got["bNow"], got["aNow"] * (1 + got["def"] / 100) / 1.12, places=6)
 
 
 @unittest.skipUnless(NODE, "node not installed")
