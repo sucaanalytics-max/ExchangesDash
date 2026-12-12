@@ -778,6 +778,14 @@ def main(session_factory=make_session, fetch=fetch_nse, mcx_fetch=fetch_mcx_rows
             sent = push_supabase(supabase_rows(store, days))
             print(f"Supabase {SUPABASE_TABLE}: {sent} row(s) upserted for {len(set(days) & set(store))} day(s)")
         except Exception as e:  # never fail the job over the mirror
+            body = ""
+            if hasattr(e, "read"):
+                try:
+                    body = e.read().decode("utf-8", "replace")[:300]
+                except Exception:  # noqa: BLE001
+                    body = ""
+            # A plain line as well: the log can drop a workflow command's text
+            print(f"Supabase {SUPABASE_TABLE}: NOT written ({type(e).__name__}: {e}){' ' + body if body else ''}")
             print(f"::warning::NSE commodity: Supabase {SUPABASE_TABLE} not written ({type(e).__name__}: {e})")
     else:
         var = os.environ.get("NSE_COM_SUPABASE_VAR")
