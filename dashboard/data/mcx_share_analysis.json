@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-12T07:35:12Z",
+  "updated_at": "2026-12-12T07:38:53Z",
   "ticker": "MCX.NS",
   "ma_window": 45,
   "regression_start": "2025-01-01",
@@ -832,7 +832,7 @@
       "date": "2022-07-25",
       "revenue_cr": 2.016,
       "rev_ma": 2.2925,
-      "price": 271.67,
+      "price": 271.68,
       "price_pred": 850.06,
       "modelled": true
     },
