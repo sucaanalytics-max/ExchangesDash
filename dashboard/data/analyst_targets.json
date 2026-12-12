@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-02",
+  "updated_at": "2026-12-12",
   "notes": "Hand-edited sell-side 12-month targets per exchange, shown on each exchange's Valuation Model tab (js/14-valuation.js); display only, not in the triangulation. source_url null where the note is for the broker's clients only.",
   "exchanges": {
     "bse": [
@@ -11,7 +11,13 @@
       { "broker": "HDFC/HSIE", "date": "2026-05-08", "rating": "ADD", "target_price": 4300, "methodology": "40x core FY28E PAT + CDSL + net cash ex-SGF", "source_url": null }
     ],
     "mcx": [
-      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 4715, "methodology": "46x Mar-29E (FY29) EPS ₹102.5; prev PT ₹4,300 (Capital Market Monitor, Nov'26)", "source_url": null }
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 4715, "methodology": "46x Mar-29E (FY29) EPS ₹102.5; prev PT ₹4,300 (Capital Market Monitor, Nov'26)", "source_url": null },
+      { "broker": "UBS", "date": "2026-05-29", "rating": "Neutral", "target_price": 3600, "methodology": "50x FY28E EPS ₹72.3 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
+      { "broker": "Haitong", "date": "2026-05-12", "rating": "Outperform", "target_price": 3500, "methodology": "40x FY28E EPS ₹91.9 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
+      { "broker": "IIFL Capital", "date": "2026-05-12", "rating": "Buy", "target_price": 3500, "methodology": "45x FY28E EPS ₹82.0 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
+      { "broker": "ICICI Securities", "date": "2026-05-12", "rating": "Hold", "target_price": 3150, "methodology": "40x FY28E EPS ₹79.8 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
+      { "broker": "Motilal Oswal", "date": "2026-05-11", "rating": "Neutral", "target_price": 2850, "methodology": "40x FY28E EPS ₹71.3 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
+      { "broker": "HDFC Securities", "date": "2026-03-24", "rating": "Buy", "target_price": 2950, "methodology": "43x FY28E EPS ₹72.0 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null }
     ],
     "nse": [
       { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 2600, "methodology": "41x Mar-29E (FY29) EPS ₹63.94, a 25 % premium to BSE; prev PT ₹2,125 (Capital Market Monitor, Nov'26)", "source_url": null }

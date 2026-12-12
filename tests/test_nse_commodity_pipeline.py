@@ -383,3 +383,60 @@ class MainRun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SupabaseMirror(unittest.TestCase):
+    """The MCX project's nse_commodity_daily rows and their upsert (mcx-vercel's Competition page)."""
+
+    STORE = {
+        "2026-12-10": {"nse": {"crude": {"f": [277, 19.95], "o": [15434, 1162.99, 37.65]},
+                               "silver": {"o": [29, 14.48, None]}},
+                       "xo": ["crude", "gold"], "parser": 2},
+        "2026-12-11": {"nse": {"brent": {"f": [598, 52.92]}}, "xo": [], "parser": 2},
+    }
+
+    def test_rows(self):
+        rows = com.supabase_rows(self.STORE, ["2026-12-10", "2026-12-11", "2026-12-12"])
+        key = {(r["trading_date"], r["underlying"], r["segment"]): r for r in rows}
+        self.assertEqual(sorted(key), [("2026-12-10", "crude", "fut"), ("2026-12-10", "crude", "opt"),
+                                       ("2026-12-10", "gold", "opt"), ("2026-12-10", "silver", "opt"),
+                                       ("2026-12-11", "brent", "fut")])
+        crude = key[("2026-12-10", "crude", "opt")]
+        self.assertEqual((crude["contracts"], crude["notional_cr"], crude["premium_cr"], crude["options_expiry"]),
+                         (15434, 1162.99, 37.65, True))
+        self.assertIsNone(key[("2026-12-10", "crude", "fut")]["premium_cr"])
+        self.assertFalse(key[("2026-12-10", "crude", "fut")]["options_expiry"])
+        # an untraded expiry keeps xo whole: a zero options row
+        gold = key[("2026-12-10", "gold", "opt")]
+        self.assertEqual((gold["contracts"], gold["notional_cr"], gold["premium_cr"], gold["options_expiry"]), (0, 0.0, 0.0, True))
+        self.assertIsNone(key[("2026-12-10", "silver", "opt")]["premium_cr"])   # unknown premium stays null
+        self.assertEqual({r["parser"] for r in rows}, {2})
+
+    def test_push_batches_and_merges(self):
+        sent = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b""
+
+        def opener(req, timeout=None):
+            sent.append((req.full_url, req.get_method(), dict(req.header_items()), json.loads(req.data)))
+            return Resp()
+
+        rows = [{"trading_date": "2026-12-10", "underlying": f"u{i}", "segment": "fut"} for i in range(com.SUPABASE_BATCH + 3)]
+        n = com.push_supabase(rows, key="k", url="https://x.supabase.co/", opener=opener)
+        self.assertEqual(n, len(rows))
+        self.assertEqual([len(b) for *_, b in sent], [com.SUPABASE_BATCH, 3])
+        url, method, headers, _ = sent[0]
+        self.assertEqual(url, "https://x.supabase.co/rest/v1/nse_commodity_daily?on_conflict=trading_date,underlying,segment")
+        self.assertEqual(method, "POST")
+        self.assertIn("resolution=merge-duplicates", headers["Prefer"])
+
+    def test_off_without_the_key(self):
+        self.assertEqual(com.NSE_COM_SUPABASE_KEY, os.environ.get("NSE_COM_SUPABASE_KEY", "").strip())
