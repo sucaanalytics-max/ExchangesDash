@@ -779,6 +779,13 @@ def main(session_factory=make_session, fetch=fetch_nse, mcx_fetch=fetch_mcx_rows
             print(f"Supabase {SUPABASE_TABLE}: {sent} row(s) upserted for {len(set(days) & set(store))} day(s)")
         except Exception as e:  # never fail the job over the mirror
             print(f"::warning::NSE commodity: Supabase {SUPABASE_TABLE} not written ({type(e).__name__}: {e})")
+    else:
+        var = os.environ.get("NSE_COM_SUPABASE_VAR")
+        secret_set = os.environ.get("NSE_COM_SUPABASE_SECRET_SET")
+        seen = "" if var is None and secret_set is None else (
+            f"; variable ENABLE_NSE_COMMODITY_SUPABASE = {var!r}, secret MCX_SUPABASE_WRITE_KEY set: {secret_set}")
+        print(f"Supabase {SUPABASE_TABLE}: off (needs repository variable ENABLE_NSE_COMMODITY_SUPABASE = "
+              f"'true' and repository secret MCX_SUPABASE_WRITE_KEY{seen})")
     for e in errors[:10]:
         print(f"::warning::NSE commodity {e}")
     if failed or (errors and not changed and len(errors) >= RECENT_DAYS):
