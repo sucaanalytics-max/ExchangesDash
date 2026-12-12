@@ -55,6 +55,15 @@ re-reads the last RECENT_DAYS dates and backfills up to BACKFILL_PER_RUN older
 ones (MANUAL_BACKFILL on a manual run, which also retries days marked
 unavailable). Environment: MCX_SUPABASE_KEY (required), EVENT / SLOT (as in
 mtf_pipeline.py), NSE_COM_BACKFILL (overrides the budget).
+
+Supabase (optional): with NSE_COM_SUPABASE_KEY set (a write key for the MCX
+project; the workflow passes it only when the repository variable
+ENABLE_NSE_COMMODITY_SUPABASE is 'true') the NSE side is also upserted into
+that project's nse_commodity_daily, one row per date, underlying and segment
+(fut / opt), for mcx-vercel's Revenue > Competition page. Its DDL is in
+mcx-vercel (scripts/sql/create_nse_commodity_daily.sql). Each run upserts the
+days it changed and the last SUPABASE_RECENT stored days; a manual run upserts
+every stored day (the first fill). A failed write warns and never fails the job.
 """
 
 import csv
@@ -126,6 +135,14 @@ NOTES = [
     {"date": "2025-07-14", "label": "NSE electricity futures launch (fee-free to 31 Dec 2025)"},
     {"date": "2026-01-01", "label": "NSE electricity futures fee waiver ends"},
 ]
+
+
+# The MCX project's nse_commodity_daily (see the module docstring)
+NSE_COM_SUPABASE_KEY = os.environ.get("NSE_COM_SUPABASE_KEY", "").strip()
+SUPABASE_TABLE = "nse_commodity_daily"
+SUPABASE_RECENT = 45        # stored days upserted every run, besides the changed ones
+SUPABASE_BATCH = 500
+PIPELINE_SOURCE = os.environ.get("PIPELINE_SOURCE", "").strip()
 
 
 class FetchError(Exception):
@@ -624,6 +641,62 @@ def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
     }
 
 
+# ═══════════════════════════════════════════════════════════════
+# SUPABASE: the MCX project's nse_commodity_daily
+# ═══════════════════════════════════════════════════════════════
+
+def supabase_rows(store, dates):
+    """Rows for nse_commodity_daily from the stored NSE days in `dates`: one per
+    date, underlying and segment ('fut' / 'opt') that traded, as stored (contracts =
+    lots, notional and premium in ₹ Cr; premium null where unknown), plus an 'opt'
+    row of zeros for an underlying whose options expired that day untraded, so the
+    expiry list (xo) is whole. options_expiry is true on an underlying's options
+    expiry day."""
+    rows = []
+    for key in sorted(set(dates)):
+        rec = store.get(key)
+        if not rec:
+            continue
+        nse, xo = rec.get("nse") or {}, set(rec.get("xo") or [])
+        base = {"trading_date": key, "parser": rec.get("parser", 1)}
+        if PIPELINE_SOURCE:
+            base["pipeline_source"] = PIPELINE_SOURCE
+        for und in sorted(set(nse) | xo):
+            cells = nse.get(und, {})
+            if "f" in cells:
+                c, n = cells["f"][:2]
+                rows.append({**base, "underlying": und, "segment": "fut", "contracts": c,
+                             "notional_cr": n, "premium_cr": None, "options_expiry": False})
+            if "o" in cells or und in xo:
+                c, n, p = (cells.get("o") or [0, 0.0, 0.0])[:3]
+                rows.append({**base, "underlying": und, "segment": "opt", "contracts": c,
+                             "notional_cr": n, "premium_cr": p, "options_expiry": und in xo})
+    return rows
+
+
+def push_supabase(rows, key=None, url=None, opener=None):
+    """Upsert `rows` into the MCX project's nse_commodity_daily (merge on date,
+    underlying and segment), SUPABASE_BATCH at a time. Returns the rows sent;
+    raises on an HTTP error."""
+    import urllib.request
+    import mcx_pipeline
+    key = key if key is not None else NSE_COM_SUPABASE_KEY
+    url = (url or mcx_pipeline.MCX_SUPABASE_URL).rstrip("/")
+    opener = opener or urllib.request.urlopen
+    sent = 0
+    for i in range(0, len(rows), SUPABASE_BATCH):
+        batch = rows[i:i + SUPABASE_BATCH]
+        req = urllib.request.Request(
+            f"{url}/rest/v1/{SUPABASE_TABLE}?on_conflict=trading_date,underlying,segment",
+            data=json.dumps(batch).encode(), method="POST",
+            headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                     "Prefer": "resolution=merge-duplicates,return=minimal"})
+        with opener(req, timeout=60) as r:
+            r.read()
+        sent += len(batch)
+    return sent
+
+
 def dumps(obj, level=0):
     """JSON with each element of a list of objects on its own line (one-line diffs)."""
     pad, inner = " " * level, " " * (level + 1)
@@ -699,6 +772,28 @@ def main(session_factory=make_session, fetch=fetch_nse, mcx_fetch=fetch_mcx_rows
               + (f"; MCX options premium ₹{m['opt_premium_cr']:,.2f} Cr" if m else "; MCX not in yet"))
     print(f"{len(changed)} new or revised day(s); {len(store)} stored; "
           f"nse_commodity_daily.json {'written' if wrote else 'unchanged'}")
+    if NSE_COM_SUPABASE_KEY:
+        days = list(store) if manual else set(changed) | set(sorted(store)[-SUPABASE_RECENT:])
+        try:
+            sent = push_supabase(supabase_rows(store, days))
+            print(f"Supabase {SUPABASE_TABLE}: {sent} row(s) upserted for {len(set(days) & set(store))} day(s)")
+        except Exception as e:  # never fail the job over the mirror
+            body = ""
+            if hasattr(e, "read"):
+                try:
+                    body = e.read().decode("utf-8", "replace")[:300]
+                except Exception:  # noqa: BLE001
+                    body = ""
+            # A plain line as well: the log can drop a workflow command's text
+            print(f"Supabase {SUPABASE_TABLE}: NOT written ({type(e).__name__}: {e}){' ' + body if body else ''}")
+            print(f"::warning::NSE commodity: Supabase {SUPABASE_TABLE} not written ({type(e).__name__}: {e})")
+    else:
+        var = os.environ.get("NSE_COM_SUPABASE_VAR")
+        secret_set = os.environ.get("NSE_COM_SUPABASE_SECRET_SET")
+        seen = "" if var is None and secret_set is None else (
+            f"; variable ENABLE_NSE_COMMODITY_SUPABASE = {var!r}, secret MCX_SUPABASE_WRITE_KEY set: {secret_set}")
+        print(f"Supabase {SUPABASE_TABLE}: off (needs repository variable ENABLE_NSE_COMMODITY_SUPABASE = "
+              f"'true' and repository secret MCX_SUPABASE_WRITE_KEY{seen})")
     for e in errors[:10]:
         print(f"::warning::NSE commodity {e}")
     if failed or (errors and not changed and len(errors) >= RECENT_DAYS):

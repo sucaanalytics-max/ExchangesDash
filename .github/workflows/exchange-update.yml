@@ -253,6 +253,13 @@ jobs:
         continue-on-error: true
         env:
           MCX_SUPABASE_KEY: ${{ secrets.MCX_SUPABASE_KEY }}
+          # The MCX project's nse_commodity_daily (mcx-vercel's Competition page): written only
+          # when the repository variable ENABLE_NSE_COMMODITY_SUPABASE is 'true', with a write
+          # key for that project (secret MCX_SUPABASE_WRITE_KEY). Off: the JSON only, as before.
+          NSE_COM_SUPABASE_KEY: ${{ vars.ENABLE_NSE_COMMODITY_SUPABASE == 'true' && secrets.MCX_SUPABASE_WRITE_KEY || '' }}
+          NSE_COM_SUPABASE_VAR: ${{ vars.ENABLE_NSE_COMMODITY_SUPABASE }}
+          NSE_COM_SUPABASE_SECRET_SET: ${{ secrets.MCX_SUPABASE_WRITE_KEY != '' }}
+          PIPELINE_SOURCE: ${{ vars.PIPELINE_SOURCE }}
           EVENT: ${{ github.event_name }}
           SLOT: ${{ github.event.schedule || inputs.cron }}
         run: python scripts/nse_commodity_pipeline.py
