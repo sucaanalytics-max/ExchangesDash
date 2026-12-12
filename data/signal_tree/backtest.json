@@ -32,8 +32,8 @@
    "fit_from": "2025-01-01",
    "first_signal": "2025-03-05",
    "first_tradable": "2025-06-05",
-   "last": "2026-11-25",
-   "option_days": 492,
+   "last": "2026-12-10",
+   "option_days": 504,
    "inputs": {
     "g": 5,
     "pe": [
@@ -45,35 +45,35 @@
     "oi": 2363.6982,
     "margin": 51,
     "d1": 18,
-    "d2": 6.75,
+    "d2": 6,
     "from": "2025-01-01"
    },
    "shares_cr": 40.79,
    "elasticity": {
-    "log_log_slope": 0.672,
-    "n": 424,
-    "linear_implied_at_latest_ma": 0.732
+    "log_log_slope": 0.675,
+    "n": 435,
+    "linear_implied_at_latest_ma": 0.745
    },
    "today": {
-    "date": "2026-11-25",
-    "price": 3775.2,
-    "adr45": 21.41,
-    "short_10d": 20.8,
-    "short_2w": 22.04,
+    "date": "2026-12-10",
+    "price": 4039.0,
+    "adr45": 22.78,
+    "short_10d": 22.88,
+    "short_2w": 25.91,
     "ratio": [
-     3749,
-     4440,
-     5131
+     3971,
+     4706,
+     5440
     ],
     "reg": [
-     3476,
-     3806,
-     4135
+     3662,
+     3987,
+     4313
     ],
     "adr_model": [
-     3433,
-     3862,
-     4291
+     3618,
+     4070,
+     4522
     ],
     "ladder": "bear-base",
     "configs": {
@@ -91,13 +91,13 @@
      },
      "10d-T10-and-rising": {
       "gate1": false,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T10-and-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
@@ -127,13 +127,13 @@
      },
      "10d-T20-and-rising": {
       "gate1": false,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T20-and-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
@@ -150,7 +150,7 @@
       "override": false
      },
      "2w-T10-ratio-rising": {
-      "gate1": false,
+      "gate1": true,
       "gate2": true,
       "gate3": true,
       "override": false
@@ -162,19 +162,19 @@
       "override": false
      },
      "2w-T10-and-rising": {
-      "gate1": false,
-      "gate2": true,
+      "gate1": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T10-and-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T10-or-rising": {
-      "gate1": false,
+      "gate1": true,
       "gate2": true,
       "gate3": true,
       "override": false
@@ -199,13 +199,13 @@
      },
      "2w-T20-and-rising": {
       "gate1": false,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T20-and-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
@@ -226,14 +226,14 @@
    "configs": {
     "10d-T10-ratio-rising": {
      "all": {
-      "n": 5,
-      "win_pct": 80.0,
-      "mean_ret_pct": 16.95,
-      "sum_ret_pct": 84.75,
+      "n": 6,
+      "win_pct": 83.3,
+      "mean_ret_pct": 14.47,
+      "sum_ret_pct": 86.85,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 62.79
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 4,
       "win_pct": 75.0,
@@ -243,11 +243,11 @@
       "best_ret_pct": 62.79
      },
      "test": {
-      "n": 1,
+      "n": 2,
       "win_pct": 100.0,
-      "mean_ret_pct": 3.91,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 3.91,
+      "mean_ret_pct": 3.0,
+      "sum_ret_pct": 6.0,
+      "worst_ret_pct": 2.09,
       "best_ret_pct": 3.91
      },
      "by_leg": {
@@ -260,11 +260,11 @@
        "best_ret_pct": 1.96
       },
       "futures long": {
-       "n": 1,
+       "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 62.79,
-       "sum_ret_pct": 62.79,
-       "worst_ret_pct": 62.79,
+       "mean_ret_pct": 32.44,
+       "sum_ret_pct": 64.89,
+       "worst_ret_pct": 2.09,
        "best_ret_pct": 62.79
       },
       "futures short": {
@@ -289,10 +289,10 @@
     "10d-T10-ratio-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 57.1,
-      "mean_ret_pct": 15.03,
-      "sum_ret_pct": 105.22,
-      "worst_ret_pct": -4.13,
+      "win_pct": 71.4,
+      "mean_ret_pct": 15.35,
+      "sum_ret_pct": 107.46,
+      "worst_ret_pct": -5.42,
       "best_ret_pct": 84.52
      },
      "episodes": 7,
@@ -306,11 +306,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 33.3,
-      "mean_ret_pct": 0.88,
-      "sum_ret_pct": 2.65,
-      "worst_ret_pct": -1.26,
-      "best_ret_pct": 3.91
+      "win_pct": 66.7,
+      "mean_ret_pct": 1.63,
+      "sum_ret_pct": 4.89,
+      "worst_ret_pct": -5.42,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -323,10 +323,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 42.26,
-       "sum_ret_pct": 84.52,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 45.46,
+       "sum_ret_pct": 90.92,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -340,9 +340,9 @@
       "put sold": {
        "n": 3,
        "win_pct": 33.3,
-       "mean_ret_pct": -0.49,
-       "sum_ret_pct": -1.48,
-       "worst_ret_pct": -4.13,
+       "mean_ret_pct": -1.88,
+       "sum_ret_pct": -5.64,
+       "worst_ret_pct": -5.42,
        "best_ret_pct": 3.91
       }
      },
@@ -352,8 +352,8 @@
      "all": {
       "n": 5,
       "win_pct": 80.0,
-      "mean_ret_pct": 18.95,
-      "sum_ret_pct": 94.76,
+      "mean_ret_pct": 20.66,
+      "sum_ret_pct": 103.28,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 62.79
      },
@@ -369,10 +369,10 @@
      "test": {
       "n": 1,
       "win_pct": 100.0,
-      "mean_ret_pct": 13.91,
-      "sum_ret_pct": 13.91,
-      "worst_ret_pct": 13.91,
-      "best_ret_pct": 13.91
+      "mean_ret_pct": 22.44,
+      "sum_ret_pct": 22.44,
+      "worst_ret_pct": 22.44,
+      "best_ret_pct": 22.44
      },
      "by_leg": {
       "covered call sold": {
@@ -386,9 +386,9 @@
       "futures long": {
        "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 38.35,
-       "sum_ret_pct": 76.7,
-       "worst_ret_pct": 13.91,
+       "mean_ret_pct": 42.61,
+       "sum_ret_pct": 85.23,
+       "worst_ret_pct": 22.44,
        "best_ret_pct": 62.79
       },
       "futures short": {
@@ -414,8 +414,8 @@
      "all": {
       "n": 5,
       "win_pct": 80.0,
-      "mean_ret_pct": 23.3,
-      "sum_ret_pct": 116.49,
+      "mean_ret_pct": 25.0,
+      "sum_ret_pct": 125.01,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 84.52
      },
@@ -431,10 +431,10 @@
      "test": {
       "n": 1,
       "win_pct": 100.0,
-      "mean_ret_pct": 13.91,
-      "sum_ret_pct": 13.91,
-      "worst_ret_pct": 13.91,
-      "best_ret_pct": 13.91
+      "mean_ret_pct": 22.44,
+      "sum_ret_pct": 22.44,
+      "worst_ret_pct": 22.44,
+      "best_ret_pct": 22.44
      },
      "by_leg": {
       "covered call sold": {
@@ -448,9 +448,9 @@
       "futures long": {
        "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 49.22,
-       "sum_ret_pct": 98.44,
-       "worst_ret_pct": 13.91,
+       "mean_ret_pct": 53.48,
+       "sum_ret_pct": 106.96,
+       "worst_ret_pct": 22.44,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -474,14 +474,14 @@
     },
     "10d-T10-or-rising": {
      "all": {
-      "n": 5,
-      "win_pct": 80.0,
-      "mean_ret_pct": 16.95,
-      "sum_ret_pct": 84.75,
+      "n": 6,
+      "win_pct": 83.3,
+      "mean_ret_pct": 14.47,
+      "sum_ret_pct": 86.85,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 62.79
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 4,
       "win_pct": 75.0,
@@ -491,11 +491,11 @@
       "best_ret_pct": 62.79
      },
      "test": {
-      "n": 1,
+      "n": 2,
       "win_pct": 100.0,
-      "mean_ret_pct": 3.91,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 3.91,
+      "mean_ret_pct": 3.0,
+      "sum_ret_pct": 6.0,
+      "worst_ret_pct": 2.09,
       "best_ret_pct": 3.91
      },
      "by_leg": {
@@ -508,11 +508,11 @@
        "best_ret_pct": 1.96
       },
       "futures long": {
-       "n": 1,
+       "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 62.79,
-       "sum_ret_pct": 62.79,
-       "worst_ret_pct": 62.79,
+       "mean_ret_pct": 32.44,
+       "sum_ret_pct": 64.89,
+       "worst_ret_pct": 2.09,
        "best_ret_pct": 62.79
       },
       "futures short": {
@@ -537,10 +537,10 @@
     "10d-T10-or-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 57.1,
-      "mean_ret_pct": 15.03,
-      "sum_ret_pct": 105.22,
-      "worst_ret_pct": -4.13,
+      "win_pct": 71.4,
+      "mean_ret_pct": 15.35,
+      "sum_ret_pct": 107.46,
+      "worst_ret_pct": -5.42,
       "best_ret_pct": 84.52
      },
      "episodes": 7,
@@ -554,11 +554,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 33.3,
-      "mean_ret_pct": 0.88,
-      "sum_ret_pct": 2.65,
-      "worst_ret_pct": -1.26,
-      "best_ret_pct": 3.91
+      "win_pct": 66.7,
+      "mean_ret_pct": 1.63,
+      "sum_ret_pct": 4.89,
+      "worst_ret_pct": -5.42,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -571,10 +571,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 42.26,
-       "sum_ret_pct": 84.52,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 45.46,
+       "sum_ret_pct": 90.92,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -588,9 +588,9 @@
       "put sold": {
        "n": 3,
        "win_pct": 33.3,
-       "mean_ret_pct": -0.49,
-       "sum_ret_pct": -1.48,
-       "worst_ret_pct": -4.13,
+       "mean_ret_pct": -1.88,
+       "sum_ret_pct": -5.64,
+       "worst_ret_pct": -5.42,
        "best_ret_pct": 3.91
       }
      },
@@ -661,9 +661,9 @@
     "10d-T20-ratio-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 71.4,
-      "mean_ret_pct": 10.72,
-      "sum_ret_pct": 75.03,
+      "win_pct": 85.7,
+      "mean_ret_pct": 11.63,
+      "sum_ret_pct": 81.43,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -678,11 +678,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 1.95,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 3.91
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.15,
+      "sum_ret_pct": 10.31,
+      "worst_ret_pct": 3.91,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -695,10 +695,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 26.11,
-       "sum_ret_pct": 52.21,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 29.31,
+       "sum_ret_pct": 58.61,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -724,10 +724,10 @@
      "all": {
       "n": 6,
       "win_pct": 83.3,
-      "mean_ret_pct": 8.86,
-      "sum_ret_pct": 53.18,
+      "mean_ret_pct": 10.28,
+      "sum_ret_pct": 61.71,
       "worst_ret_pct": -5.5,
-      "best_ret_pct": 20.22
+      "best_ret_pct": 22.44
      },
      "episodes": 6,
      "train": {
@@ -741,10 +741,10 @@
      "test": {
       "n": 1,
       "win_pct": 100.0,
-      "mean_ret_pct": 13.91,
-      "sum_ret_pct": 13.91,
-      "worst_ret_pct": 13.91,
-      "best_ret_pct": 13.91
+      "mean_ret_pct": 22.44,
+      "sum_ret_pct": 22.44,
+      "worst_ret_pct": 22.44,
+      "best_ret_pct": 22.44
      },
      "by_leg": {
       "covered call sold": {
@@ -758,10 +758,10 @@
       "futures long": {
        "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 16.25,
-       "sum_ret_pct": 32.5,
-       "worst_ret_pct": 13.91,
-       "best_ret_pct": 18.59
+       "mean_ret_pct": 20.51,
+       "sum_ret_pct": 41.03,
+       "worst_ret_pct": 18.59,
+       "best_ret_pct": 22.44
       },
       "futures short": {
        "n": 1,
@@ -786,8 +786,8 @@
      "all": {
       "n": 6,
       "win_pct": 83.3,
-      "mean_ret_pct": 14.17,
-      "sum_ret_pct": 85.04,
+      "mean_ret_pct": 15.59,
+      "sum_ret_pct": 93.56,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -803,10 +803,10 @@
      "test": {
       "n": 1,
       "win_pct": 100.0,
-      "mean_ret_pct": 13.91,
-      "sum_ret_pct": 13.91,
-      "worst_ret_pct": 13.91,
-      "best_ret_pct": 13.91
+      "mean_ret_pct": 22.44,
+      "sum_ret_pct": 22.44,
+      "worst_ret_pct": 22.44,
+      "best_ret_pct": 22.44
      },
      "by_leg": {
       "covered call sold": {
@@ -820,9 +820,9 @@
       "futures long": {
        "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 33.06,
-       "sum_ret_pct": 66.13,
-       "worst_ret_pct": 13.91,
+       "mean_ret_pct": 37.33,
+       "sum_ret_pct": 74.65,
+       "worst_ret_pct": 22.44,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -909,9 +909,9 @@
     "10d-T20-or-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 71.4,
-      "mean_ret_pct": 10.72,
-      "sum_ret_pct": 75.03,
+      "win_pct": 85.7,
+      "mean_ret_pct": 11.63,
+      "sum_ret_pct": 81.43,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -926,11 +926,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 1.95,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 3.91
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.15,
+      "sum_ret_pct": 10.31,
+      "worst_ret_pct": 3.91,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -943,10 +943,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 26.11,
-       "sum_ret_pct": 52.21,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 29.31,
+       "sum_ret_pct": 58.61,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -970,14 +970,14 @@
     },
     "2w-T10-ratio-rising": {
      "all": {
-      "n": 6,
-      "win_pct": 83.3,
-      "mean_ret_pct": 10.88,
-      "sum_ret_pct": 65.26,
+      "n": 7,
+      "win_pct": 71.4,
+      "mean_ret_pct": 9.23,
+      "sum_ret_pct": 64.6,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 46.3
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 5,
       "win_pct": 80.0,
@@ -987,11 +987,11 @@
       "best_ret_pct": 46.3
      },
      "test": {
-      "n": 1,
-      "win_pct": 100.0,
-      "mean_ret_pct": 3.91,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 3.91,
+      "n": 2,
+      "win_pct": 50.0,
+      "mean_ret_pct": 1.63,
+      "sum_ret_pct": 3.25,
+      "worst_ret_pct": -0.66,
       "best_ret_pct": 3.91
      },
      "by_leg": {
@@ -1012,10 +1012,10 @@
        "best_ret_pct": 15.03
       },
       "put sold": {
-       "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 0.98,
-       "sum_ret_pct": 3.92,
+       "n": 5,
+       "win_pct": 60.0,
+       "mean_ret_pct": 0.65,
+       "sum_ret_pct": 3.27,
        "worst_ret_pct": -4.13,
        "best_ret_pct": 4.06
       }
@@ -1025,10 +1025,10 @@
     "2w-T10-ratio-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 57.1,
-      "mean_ret_pct": 14.07,
-      "sum_ret_pct": 98.46,
-      "worst_ret_pct": -4.13,
+      "win_pct": 71.4,
+      "mean_ret_pct": 14.59,
+      "sum_ret_pct": 102.16,
+      "worst_ret_pct": -5.53,
       "best_ret_pct": 84.52
      },
      "episodes": 7,
@@ -1042,11 +1042,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 33.3,
-      "mean_ret_pct": 0.36,
-      "sum_ret_pct": 1.07,
-      "worst_ret_pct": -2.84,
-      "best_ret_pct": 3.91
+      "win_pct": 66.7,
+      "mean_ret_pct": 1.59,
+      "sum_ret_pct": 4.77,
+      "worst_ret_pct": -5.53,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1059,10 +1059,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 42.26,
-       "sum_ret_pct": 84.52,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 45.46,
+       "sum_ret_pct": 90.92,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -1076,9 +1076,9 @@
       "put sold": {
        "n": 3,
        "win_pct": 33.3,
-       "mean_ret_pct": -1.02,
-       "sum_ret_pct": -3.05,
-       "worst_ret_pct": -4.13,
+       "mean_ret_pct": -1.92,
+       "sum_ret_pct": -5.75,
+       "worst_ret_pct": -5.53,
        "best_ret_pct": 3.91
       }
      },
@@ -1141,9 +1141,9 @@
     "2w-T10-and-not_falling": {
      "all": {
       "n": 6,
-      "win_pct": 66.7,
-      "mean_ret_pct": 17.01,
-      "sum_ret_pct": 102.05,
+      "win_pct": 83.3,
+      "mean_ret_pct": 18.07,
+      "sum_ret_pct": 108.44,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 84.52
      },
@@ -1158,11 +1158,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 2.33,
-      "sum_ret_pct": 4.66,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 4.66
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.53,
+      "sum_ret_pct": 11.06,
+      "worst_ret_pct": 4.66,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1175,10 +1175,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 42.26,
-       "sum_ret_pct": 84.52,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 45.46,
+       "sum_ret_pct": 90.92,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -1202,14 +1202,14 @@
     },
     "2w-T10-or-rising": {
      "all": {
-      "n": 6,
-      "win_pct": 83.3,
-      "mean_ret_pct": 10.88,
-      "sum_ret_pct": 65.26,
+      "n": 7,
+      "win_pct": 71.4,
+      "mean_ret_pct": 9.23,
+      "sum_ret_pct": 64.6,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 46.3
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 5,
       "win_pct": 80.0,
@@ -1219,11 +1219,11 @@
       "best_ret_pct": 46.3
      },
      "test": {
-      "n": 1,
-      "win_pct": 100.0,
-      "mean_ret_pct": 3.91,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 3.91,
+      "n": 2,
+      "win_pct": 50.0,
+      "mean_ret_pct": 1.63,
+      "sum_ret_pct": 3.25,
+      "worst_ret_pct": -0.66,
       "best_ret_pct": 3.91
      },
      "by_leg": {
@@ -1244,10 +1244,10 @@
        "best_ret_pct": 15.03
       },
       "put sold": {
-       "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 0.98,
-       "sum_ret_pct": 3.92,
+       "n": 5,
+       "win_pct": 60.0,
+       "mean_ret_pct": 0.65,
+       "sum_ret_pct": 3.27,
        "worst_ret_pct": -4.13,
        "best_ret_pct": 4.06
       }
@@ -1257,10 +1257,10 @@
     "2w-T10-or-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 57.1,
-      "mean_ret_pct": 14.07,
-      "sum_ret_pct": 98.46,
-      "worst_ret_pct": -4.13,
+      "win_pct": 71.4,
+      "mean_ret_pct": 14.59,
+      "sum_ret_pct": 102.16,
+      "worst_ret_pct": -5.53,
       "best_ret_pct": 84.52
      },
      "episodes": 7,
@@ -1274,11 +1274,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 33.3,
-      "mean_ret_pct": 0.36,
-      "sum_ret_pct": 1.07,
-      "worst_ret_pct": -2.84,
-      "best_ret_pct": 3.91
+      "win_pct": 66.7,
+      "mean_ret_pct": 1.59,
+      "sum_ret_pct": 4.77,
+      "worst_ret_pct": -5.53,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1291,10 +1291,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 42.26,
-       "sum_ret_pct": 84.52,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 45.46,
+       "sum_ret_pct": 90.92,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 84.52
       },
       "futures short": {
@@ -1308,9 +1308,9 @@
       "put sold": {
        "n": 3,
        "win_pct": 33.3,
-       "mean_ret_pct": -1.02,
-       "sum_ret_pct": -3.05,
-       "worst_ret_pct": -4.13,
+       "mean_ret_pct": -1.92,
+       "sum_ret_pct": -5.75,
+       "worst_ret_pct": -5.53,
        "best_ret_pct": 3.91
       }
      },
@@ -1381,9 +1381,9 @@
     "2w-T20-ratio-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 71.4,
-      "mean_ret_pct": 9.98,
-      "sum_ret_pct": 69.84,
+      "win_pct": 85.7,
+      "mean_ret_pct": 10.89,
+      "sum_ret_pct": 76.24,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -1398,11 +1398,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 1.95,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 3.91
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.15,
+      "sum_ret_pct": 10.31,
+      "worst_ret_pct": 3.91,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1415,10 +1415,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 26.11,
-       "sum_ret_pct": 52.21,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 29.31,
+       "sum_ret_pct": 58.61,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -1505,9 +1505,9 @@
     "2w-T20-and-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 71.4,
-      "mean_ret_pct": 10.08,
-      "sum_ret_pct": 70.59,
+      "win_pct": 85.7,
+      "mean_ret_pct": 11.0,
+      "sum_ret_pct": 76.99,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -1522,11 +1522,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 2.33,
-      "sum_ret_pct": 4.66,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 4.66
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.53,
+      "sum_ret_pct": 11.06,
+      "worst_ret_pct": 4.66,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1539,10 +1539,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 26.11,
-       "sum_ret_pct": 52.21,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 29.31,
+       "sum_ret_pct": 58.61,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -1629,9 +1629,9 @@
     "2w-T20-or-not_falling": {
      "all": {
       "n": 7,
-      "win_pct": 71.4,
-      "mean_ret_pct": 9.98,
-      "sum_ret_pct": 69.84,
+      "win_pct": 85.7,
+      "mean_ret_pct": 10.89,
+      "sum_ret_pct": 76.24,
       "worst_ret_pct": -4.13,
       "best_ret_pct": 52.21
      },
@@ -1646,11 +1646,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 1.95,
-      "sum_ret_pct": 3.91,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 3.91
+      "win_pct": 100.0,
+      "mean_ret_pct": 5.15,
+      "sum_ret_pct": 10.31,
+      "worst_ret_pct": 3.91,
+      "best_ret_pct": 6.4
      },
      "by_leg": {
       "covered call sold": {
@@ -1663,10 +1663,10 @@
       },
       "futures long": {
        "n": 2,
-       "win_pct": 50.0,
-       "mean_ret_pct": 26.11,
-       "sum_ret_pct": 52.21,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 29.31,
+       "sum_ret_pct": 58.61,
+       "worst_ret_pct": 6.4,
        "best_ret_pct": 52.21
       },
       "futures short": {
@@ -1694,8 +1694,8 @@
    "fit_from": "2024-11-01",
    "first_signal": "2025-01-07",
    "first_tradable": "2025-04-03",
-   "last": "2026-11-25",
-   "option_days": 657,
+   "last": "2026-12-10",
+   "option_days": 669,
    "inputs": {
     "g": 7,
     "pe": [
@@ -1707,52 +1707,52 @@
     "oi": 466.5895,
     "margin": 57,
     "d1": 18,
-    "d2": 6.75,
+    "d2": 6,
     "from": "2024-11-01"
    },
-   "shares_cr": 25.45,
+   "shares_cr": 25.4992,
    "elasticity": {
-    "log_log_slope": 0.833,
-    "n": 466,
-    "linear_implied_at_latest_ma": 0.882
+    "log_log_slope": 0.845,
+    "n": 477,
+    "linear_implied_at_latest_ma": 0.902
    },
    "today": {
-    "date": "2026-11-25",
-    "price": 3565.0,
-    "adr45": 13.76,
-    "short_10d": 16.74,
-    "short_2w": 15.51,
+    "date": "2026-12-10",
+    "price": 4100.0,
+    "adr45": 14.4,
+    "short_10d": 14.34,
+    "short_2w": 17.11,
     "ratio": [
-     3148,
-     3706,
-     4265
+     3304,
+     3882,
+     4461
     ],
     "reg": [
-     2984,
-     3331,
-     3678
+     3168,
+     3521,
+     3874
     ],
     "adr_model": [
-     3628,
-     4070,
-     4513
+     3800,
+     4264,
+     4727
     ],
-    "ladder": "bear-base",
+    "ladder": "base",
     "configs": {
      "10d-T10-ratio-rising": {
-      "gate1": true,
-      "gate2": true,
+      "gate1": false,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T10-ratio-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T10-and-rising": {
-      "gate1": true,
+      "gate1": false,
       "gate2": false,
       "gate3": true,
       "override": false
@@ -1764,31 +1764,31 @@
       "override": false
      },
      "10d-T10-or-rising": {
-      "gate1": true,
-      "gate2": true,
+      "gate1": false,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T10-or-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T20-ratio-rising": {
-      "gate1": true,
-      "gate2": true,
+      "gate1": false,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T20-ratio-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T20-and-rising": {
-      "gate1": true,
+      "gate1": false,
       "gate2": false,
       "gate3": true,
       "override": false
@@ -1800,26 +1800,26 @@
       "override": false
      },
      "10d-T20-or-rising": {
-      "gate1": true,
-      "gate2": true,
+      "gate1": false,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "10d-T20-or-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T10-ratio-rising": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T10-ratio-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
@@ -1837,25 +1837,25 @@
      },
      "2w-T10-or-rising": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T10-or-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T20-ratio-rising": {
       "gate1": false,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T20-ratio-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
@@ -1873,13 +1873,13 @@
      },
      "2w-T20-or-rising": {
       "gate1": false,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      },
      "2w-T20-or-not_falling": {
       "gate1": true,
-      "gate2": true,
+      "gate2": false,
       "gate3": true,
       "override": false
      }
@@ -1889,10 +1889,10 @@
     "10d-T10-ratio-rising": {
      "all": {
       "n": 9,
-      "win_pct": 88.9,
-      "mean_ret_pct": 13.81,
-      "sum_ret_pct": 124.26,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 13.98,
+      "sum_ret_pct": 125.82,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -1906,11 +1906,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 66.7,
-      "mean_ret_pct": 0.68,
-      "sum_ret_pct": 2.04,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 1.11
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.2,
+      "sum_ret_pct": 3.6,
+      "worst_ret_pct": 0.92,
+      "best_ret_pct": 1.56
      },
      "by_leg": {
       "covered call sold": {
@@ -1939,11 +1939,11 @@
       },
       "put sold": {
        "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 0.9,
-       "sum_ret_pct": 3.58,
-       "worst_ret_pct": 0.0,
-       "best_ret_pct": 1.54
+       "win_pct": 100.0,
+       "mean_ret_pct": 1.29,
+       "sum_ret_pct": 5.15,
+       "worst_ret_pct": 0.92,
+       "best_ret_pct": 1.56
       }
      },
      "dropped": 0
@@ -1951,10 +1951,10 @@
     "10d-T10-ratio-not_falling": {
      "all": {
       "n": 11,
-      "win_pct": 90.9,
-      "mean_ret_pct": 8.98,
-      "sum_ret_pct": 98.76,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 9.12,
+      "sum_ret_pct": 100.33,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -1968,10 +1968,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -1993,10 +1993,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -2004,14 +2004,14 @@
     },
     "10d-T10-and-rising": {
      "all": {
-      "n": 6,
+      "n": 8,
       "win_pct": 100.0,
-      "mean_ret_pct": 20.37,
-      "sum_ret_pct": 122.22,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 15.51,
+      "sum_ret_pct": 124.1,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 6,
       "win_pct": 100.0,
@@ -2021,23 +2021,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
       "covered call sold": {
-       "n": 1,
+       "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 2.91,
-       "sum_ret_pct": 2.91,
-       "worst_ret_pct": 2.91,
+       "mean_ret_pct": 1.52,
+       "sum_ret_pct": 3.04,
+       "worst_ret_pct": 0.13,
        "best_ret_pct": 2.91
       },
       "futures long": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 48.78,
-       "sum_ret_pct": 97.56,
-       "worst_ret_pct": 36.04,
+       "mean_ret_pct": 33.1,
+       "sum_ret_pct": 99.31,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -2061,14 +2066,14 @@
     },
     "10d-T10-and-not_falling": {
      "all": {
-      "n": 6,
+      "n": 8,
       "win_pct": 100.0,
-      "mean_ret_pct": 15.24,
-      "sum_ret_pct": 91.46,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 11.67,
+      "sum_ret_pct": 93.34,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 6,
       "win_pct": 100.0,
@@ -2078,15 +2083,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
-      "futures long": {
+      "covered call sold": {
        "n": 1,
        "win_pct": 100.0,
-       "mean_ret_pct": 61.52,
-       "sum_ret_pct": 61.52,
-       "worst_ret_pct": 61.52,
+       "mean_ret_pct": 0.13,
+       "sum_ret_pct": 0.13,
+       "worst_ret_pct": 0.13,
+       "best_ret_pct": 0.13
+      },
+      "futures long": {
+       "n": 2,
+       "win_pct": 100.0,
+       "mean_ret_pct": 31.64,
+       "sum_ret_pct": 63.27,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -2111,10 +2129,10 @@
     "10d-T10-or-rising": {
      "all": {
       "n": 9,
-      "win_pct": 88.9,
-      "mean_ret_pct": 13.81,
-      "sum_ret_pct": 124.26,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 13.98,
+      "sum_ret_pct": 125.82,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2128,11 +2146,11 @@
      },
      "test": {
       "n": 3,
-      "win_pct": 66.7,
-      "mean_ret_pct": 0.68,
-      "sum_ret_pct": 2.04,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 1.11
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.2,
+      "sum_ret_pct": 3.6,
+      "worst_ret_pct": 0.92,
+      "best_ret_pct": 1.56
      },
      "by_leg": {
       "covered call sold": {
@@ -2161,11 +2179,11 @@
       },
       "put sold": {
        "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 0.9,
-       "sum_ret_pct": 3.58,
-       "worst_ret_pct": 0.0,
-       "best_ret_pct": 1.54
+       "win_pct": 100.0,
+       "mean_ret_pct": 1.29,
+       "sum_ret_pct": 5.15,
+       "worst_ret_pct": 0.92,
+       "best_ret_pct": 1.56
       }
      },
      "dropped": 0
@@ -2173,10 +2191,10 @@
     "10d-T10-or-not_falling": {
      "all": {
       "n": 11,
-      "win_pct": 90.9,
-      "mean_ret_pct": 8.98,
-      "sum_ret_pct": 98.76,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 9.12,
+      "sum_ret_pct": 100.33,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2190,10 +2208,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -2215,10 +2233,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -2226,14 +2244,14 @@
     },
     "10d-T20-ratio-rising": {
      "all": {
-      "n": 9,
-      "win_pct": 77.8,
-      "mean_ret_pct": 15.02,
-      "sum_ret_pct": 135.18,
+      "n": 10,
+      "win_pct": 80.0,
+      "mean_ret_pct": 13.77,
+      "sum_ret_pct": 137.71,
       "worst_ret_pct": -1.88,
       "best_ret_pct": 70.06
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 8,
       "win_pct": 75.0,
@@ -2243,12 +2261,12 @@
       "best_ret_pct": 70.06
      },
      "test": {
-      "n": 1,
+      "n": 2,
       "win_pct": 100.0,
-      "mean_ret_pct": 0.92,
-      "sum_ret_pct": 0.92,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 3.45,
       "worst_ret_pct": 0.92,
-      "best_ret_pct": 0.92
+      "best_ret_pct": 2.53
      },
      "by_leg": {
       "covered call sold": {
@@ -2276,12 +2294,12 @@
        "best_ret_pct": 17.13
       },
       "put sold": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 1.23,
-       "sum_ret_pct": 2.47,
+       "mean_ret_pct": 1.67,
+       "sum_ret_pct": 5.0,
        "worst_ret_pct": 0.92,
-       "best_ret_pct": 1.54
+       "best_ret_pct": 2.53
       }
      },
      "dropped": 0
@@ -2289,9 +2307,9 @@
     "10d-T20-ratio-not_falling": {
      "all": {
       "n": 12,
-      "win_pct": 83.3,
-      "mean_ret_pct": 8.93,
-      "sum_ret_pct": 107.11,
+      "win_pct": 91.7,
+      "mean_ret_pct": 9.06,
+      "sum_ret_pct": 108.68,
       "worst_ret_pct": -0.19,
       "best_ret_pct": 70.06
      },
@@ -2306,10 +2324,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -2339,10 +2357,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -2350,14 +2368,14 @@
     },
     "10d-T20-and-rising": {
      "all": {
-      "n": 8,
-      "win_pct": 75.0,
-      "mean_ret_pct": 16.78,
-      "sum_ret_pct": 134.25,
+      "n": 10,
+      "win_pct": 80.0,
+      "mean_ret_pct": 13.61,
+      "sum_ret_pct": 136.14,
       "worst_ret_pct": -1.88,
       "best_ret_pct": 70.06
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 8,
       "win_pct": 75.0,
@@ -2367,23 +2385,28 @@
       "best_ret_pct": 70.06
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
       "covered call sold": {
-       "n": 3,
-       "win_pct": 33.3,
-       "mean_ret_pct": 0.28,
-       "sum_ret_pct": 0.84,
+       "n": 4,
+       "win_pct": 50.0,
+       "mean_ret_pct": 0.24,
+       "sum_ret_pct": 0.98,
        "worst_ret_pct": -1.88,
        "best_ret_pct": 2.91
       },
       "futures long": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 55.83,
-       "sum_ret_pct": 111.66,
-       "worst_ret_pct": 41.6,
+       "mean_ret_pct": 37.8,
+       "sum_ret_pct": 113.41,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 70.06
       },
       "futures short": {
@@ -2407,14 +2430,14 @@
     },
     "10d-T20-and-not_falling": {
      "all": {
-      "n": 7,
-      "win_pct": 85.7,
-      "mean_ret_pct": 14.26,
-      "sum_ret_pct": 99.81,
+      "n": 9,
+      "win_pct": 88.9,
+      "mean_ret_pct": 11.3,
+      "sum_ret_pct": 101.69,
       "worst_ret_pct": -0.19,
       "best_ret_pct": 70.06
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 7,
       "win_pct": 85.7,
@@ -2424,23 +2447,28 @@
       "best_ret_pct": 70.06
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
       "covered call sold": {
-       "n": 1,
-       "win_pct": 0.0,
-       "mean_ret_pct": -0.19,
-       "sum_ret_pct": -0.19,
+       "n": 2,
+       "win_pct": 50.0,
+       "mean_ret_pct": -0.03,
+       "sum_ret_pct": -0.05,
        "worst_ret_pct": -0.19,
-       "best_ret_pct": -0.19
+       "best_ret_pct": 0.13
       },
       "futures long": {
-       "n": 1,
+       "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 70.06,
-       "sum_ret_pct": 70.06,
-       "worst_ret_pct": 70.06,
+       "mean_ret_pct": 35.9,
+       "sum_ret_pct": 71.81,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 70.06
       },
       "futures short": {
@@ -2464,14 +2492,14 @@
     },
     "10d-T20-or-rising": {
      "all": {
-      "n": 9,
-      "win_pct": 77.8,
-      "mean_ret_pct": 15.02,
-      "sum_ret_pct": 135.18,
+      "n": 10,
+      "win_pct": 80.0,
+      "mean_ret_pct": 13.77,
+      "sum_ret_pct": 137.71,
       "worst_ret_pct": -1.88,
       "best_ret_pct": 70.06
      },
-     "episodes": 5,
+     "episodes": 6,
      "train": {
       "n": 8,
       "win_pct": 75.0,
@@ -2481,12 +2509,12 @@
       "best_ret_pct": 70.06
      },
      "test": {
-      "n": 1,
+      "n": 2,
       "win_pct": 100.0,
-      "mean_ret_pct": 0.92,
-      "sum_ret_pct": 0.92,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 3.45,
       "worst_ret_pct": 0.92,
-      "best_ret_pct": 0.92
+      "best_ret_pct": 2.53
      },
      "by_leg": {
       "covered call sold": {
@@ -2514,12 +2542,12 @@
        "best_ret_pct": 17.13
       },
       "put sold": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 1.23,
-       "sum_ret_pct": 2.47,
+       "mean_ret_pct": 1.67,
+       "sum_ret_pct": 5.0,
        "worst_ret_pct": 0.92,
-       "best_ret_pct": 1.54
+       "best_ret_pct": 2.53
       }
      },
      "dropped": 0
@@ -2527,9 +2555,9 @@
     "10d-T20-or-not_falling": {
      "all": {
       "n": 12,
-      "win_pct": 83.3,
-      "mean_ret_pct": 8.93,
-      "sum_ret_pct": 107.11,
+      "win_pct": 91.7,
+      "mean_ret_pct": 9.06,
+      "sum_ret_pct": 108.68,
       "worst_ret_pct": -0.19,
       "best_ret_pct": 70.06
      },
@@ -2544,10 +2572,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -2577,10 +2605,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -2589,10 +2617,10 @@
     "2w-T10-ratio-rising": {
      "all": {
       "n": 7,
-      "win_pct": 85.7,
-      "mean_ret_pct": 13.62,
-      "sum_ret_pct": 95.31,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 13.84,
+      "sum_ret_pct": 96.87,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2606,11 +2634,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 0.46,
-      "sum_ret_pct": 0.92,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 0.92
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.24,
+      "sum_ret_pct": 2.49,
+      "worst_ret_pct": 0.92,
+      "best_ret_pct": 1.56
      },
      "by_leg": {
       "futures long": {
@@ -2631,10 +2659,10 @@
       },
       "put sold": {
        "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 1.81,
-       "sum_ret_pct": 7.22,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.2,
+       "sum_ret_pct": 8.79,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 4.76
       }
      },
@@ -2643,10 +2671,10 @@
     "2w-T10-ratio-not_falling": {
      "all": {
       "n": 10,
-      "win_pct": 90.0,
-      "mean_ret_pct": 13.97,
-      "sum_ret_pct": 139.71,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 14.13,
+      "sum_ret_pct": 141.27,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2660,10 +2688,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -2693,10 +2721,10 @@
       },
       "put sold": {
        "n": 5,
-       "win_pct": 80.0,
-       "mean_ret_pct": 1.38,
-       "sum_ret_pct": 6.91,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 1.69,
+       "sum_ret_pct": 8.47,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 2.88
       }
      },
@@ -2704,14 +2732,14 @@
     },
     "2w-T10-and-rising": {
      "all": {
-      "n": 5,
+      "n": 7,
       "win_pct": 100.0,
-      "mean_ret_pct": 18.88,
-      "sum_ret_pct": 94.38,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 13.75,
+      "sum_ret_pct": 96.27,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 5,
       "win_pct": 100.0,
@@ -2721,15 +2749,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
-      "futures long": {
+      "covered call sold": {
        "n": 1,
        "win_pct": 100.0,
-       "mean_ret_pct": 61.52,
-       "sum_ret_pct": 61.52,
-       "worst_ret_pct": 61.52,
+       "mean_ret_pct": 0.13,
+       "sum_ret_pct": 0.13,
+       "worst_ret_pct": 0.13,
+       "best_ret_pct": 0.13
+      },
+      "futures long": {
+       "n": 2,
+       "win_pct": 100.0,
+       "mean_ret_pct": 31.64,
+       "sum_ret_pct": 63.27,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -2753,14 +2794,14 @@
     },
     "2w-T10-and-not_falling": {
      "all": {
-      "n": 6,
+      "n": 8,
       "win_pct": 100.0,
-      "mean_ret_pct": 22.39,
-      "sum_ret_pct": 134.34,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 17.03,
+      "sum_ret_pct": 136.22,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 6,
       "win_pct": 100.0,
@@ -2770,23 +2811,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
       "covered call sold": {
-       "n": 1,
+       "n": 2,
        "win_pct": 100.0,
-       "mean_ret_pct": 2.91,
-       "sum_ret_pct": 2.91,
-       "worst_ret_pct": 2.91,
+       "mean_ret_pct": 1.52,
+       "sum_ret_pct": 3.04,
+       "worst_ret_pct": 0.13,
        "best_ret_pct": 2.91
       },
       "futures long": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 51.66,
-       "sum_ret_pct": 103.33,
-       "worst_ret_pct": 41.81,
+       "mean_ret_pct": 35.03,
+       "sum_ret_pct": 105.08,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -2811,10 +2857,10 @@
     "2w-T10-or-rising": {
      "all": {
       "n": 7,
-      "win_pct": 85.7,
-      "mean_ret_pct": 13.62,
-      "sum_ret_pct": 95.31,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 13.84,
+      "sum_ret_pct": 96.87,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2828,11 +2874,11 @@
      },
      "test": {
       "n": 2,
-      "win_pct": 50.0,
-      "mean_ret_pct": 0.46,
-      "sum_ret_pct": 0.92,
-      "worst_ret_pct": 0.0,
-      "best_ret_pct": 0.92
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.24,
+      "sum_ret_pct": 2.49,
+      "worst_ret_pct": 0.92,
+      "best_ret_pct": 1.56
      },
      "by_leg": {
       "futures long": {
@@ -2853,10 +2899,10 @@
       },
       "put sold": {
        "n": 4,
-       "win_pct": 75.0,
-       "mean_ret_pct": 1.81,
-       "sum_ret_pct": 7.22,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.2,
+       "sum_ret_pct": 8.79,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 4.76
       }
      },
@@ -2865,10 +2911,10 @@
     "2w-T10-or-not_falling": {
      "all": {
       "n": 10,
-      "win_pct": 90.0,
-      "mean_ret_pct": 13.97,
-      "sum_ret_pct": 139.71,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 14.13,
+      "sum_ret_pct": 141.27,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2882,10 +2928,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -2915,10 +2961,10 @@
       },
       "put sold": {
        "n": 5,
-       "win_pct": 80.0,
-       "mean_ret_pct": 1.38,
-       "sum_ret_pct": 6.91,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 1.69,
+       "sum_ret_pct": 8.47,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 2.88
       }
      },
@@ -2926,14 +2972,14 @@
     },
     "2w-T20-ratio-rising": {
      "all": {
-      "n": 5,
+      "n": 7,
       "win_pct": 100.0,
-      "mean_ret_pct": 18.88,
-      "sum_ret_pct": 94.38,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 13.75,
+      "sum_ret_pct": 96.27,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 5,
       "win_pct": 100.0,
@@ -2943,15 +2989,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
-      "futures long": {
+      "covered call sold": {
        "n": 1,
        "win_pct": 100.0,
-       "mean_ret_pct": 61.52,
-       "sum_ret_pct": 61.52,
-       "worst_ret_pct": 61.52,
+       "mean_ret_pct": 0.13,
+       "sum_ret_pct": 0.13,
+       "worst_ret_pct": 0.13,
+       "best_ret_pct": 0.13
+      },
+      "futures long": {
+       "n": 2,
+       "win_pct": 100.0,
+       "mean_ret_pct": 31.64,
+       "sum_ret_pct": 63.27,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -2976,10 +3035,10 @@
     "2w-T20-ratio-not_falling": {
      "all": {
       "n": 11,
-      "win_pct": 90.9,
-      "mean_ret_pct": 9.56,
-      "sum_ret_pct": 105.11,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 9.7,
+      "sum_ret_pct": 106.68,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -2993,10 +3052,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -3018,10 +3077,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -3029,14 +3088,14 @@
     },
     "2w-T20-and-rising": {
      "all": {
-      "n": 5,
+      "n": 7,
       "win_pct": 100.0,
-      "mean_ret_pct": 18.88,
-      "sum_ret_pct": 94.38,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 13.75,
+      "sum_ret_pct": 96.27,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 5,
       "win_pct": 100.0,
@@ -3046,15 +3105,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
-      "futures long": {
+      "covered call sold": {
        "n": 1,
        "win_pct": 100.0,
-       "mean_ret_pct": 61.52,
-       "sum_ret_pct": 61.52,
-       "worst_ret_pct": 61.52,
+       "mean_ret_pct": 0.13,
+       "sum_ret_pct": 0.13,
+       "worst_ret_pct": 0.13,
+       "best_ret_pct": 0.13
+      },
+      "futures long": {
+       "n": 2,
+       "win_pct": 100.0,
+       "mean_ret_pct": 31.64,
+       "sum_ret_pct": 63.27,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -3078,14 +3150,14 @@
     },
     "2w-T20-and-not_falling": {
      "all": {
-      "n": 7,
-      "win_pct": 85.7,
-      "mean_ret_pct": 16.11,
-      "sum_ret_pct": 112.74,
+      "n": 9,
+      "win_pct": 88.9,
+      "mean_ret_pct": 12.74,
+      "sum_ret_pct": 114.63,
       "worst_ret_pct": -1.88,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 7,
       "win_pct": 85.7,
@@ -3095,23 +3167,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
       "covered call sold": {
-       "n": 1,
-       "win_pct": 0.0,
-       "mean_ret_pct": -1.88,
-       "sum_ret_pct": -1.88,
+       "n": 2,
+       "win_pct": 50.0,
+       "mean_ret_pct": -0.87,
+       "sum_ret_pct": -1.74,
        "worst_ret_pct": -1.88,
-       "best_ret_pct": -1.88
+       "best_ret_pct": 0.13
       },
       "futures long": {
-       "n": 2,
+       "n": 3,
        "win_pct": 100.0,
-       "mean_ret_pct": 41.47,
-       "sum_ret_pct": 82.93,
-       "worst_ret_pct": 21.41,
+       "mean_ret_pct": 28.23,
+       "sum_ret_pct": 84.68,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -3135,14 +3212,14 @@
     },
     "2w-T20-or-rising": {
      "all": {
-      "n": 5,
+      "n": 7,
       "win_pct": 100.0,
-      "mean_ret_pct": 18.88,
-      "sum_ret_pct": 94.38,
-      "worst_ret_pct": 1.54,
+      "mean_ret_pct": 13.75,
+      "sum_ret_pct": 96.27,
+      "worst_ret_pct": 0.13,
       "best_ret_pct": 61.52
      },
-     "episodes": 4,
+     "episodes": 5,
      "train": {
       "n": 5,
       "win_pct": 100.0,
@@ -3152,15 +3229,28 @@
       "best_ret_pct": 61.52
      },
      "test": {
-      "n": 0
+      "n": 2,
+      "win_pct": 100.0,
+      "mean_ret_pct": 0.94,
+      "sum_ret_pct": 1.88,
+      "worst_ret_pct": 0.13,
+      "best_ret_pct": 1.75
      },
      "by_leg": {
-      "futures long": {
+      "covered call sold": {
        "n": 1,
        "win_pct": 100.0,
-       "mean_ret_pct": 61.52,
-       "sum_ret_pct": 61.52,
-       "worst_ret_pct": 61.52,
+       "mean_ret_pct": 0.13,
+       "sum_ret_pct": 0.13,
+       "worst_ret_pct": 0.13,
+       "best_ret_pct": 0.13
+      },
+      "futures long": {
+       "n": 2,
+       "win_pct": 100.0,
+       "mean_ret_pct": 31.64,
+       "sum_ret_pct": 63.27,
+       "worst_ret_pct": 1.75,
        "best_ret_pct": 61.52
       },
       "futures short": {
@@ -3185,10 +3275,10 @@
     "2w-T20-or-not_falling": {
      "all": {
       "n": 11,
-      "win_pct": 90.9,
-      "mean_ret_pct": 9.56,
-      "sum_ret_pct": 105.11,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 9.7,
+      "sum_ret_pct": 106.68,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 61.52
      },
      "episodes": 6,
@@ -3202,10 +3292,10 @@
      },
      "test": {
       "n": 4,
-      "win_pct": 75.0,
-      "mean_ret_pct": 1.34,
-      "sum_ret_pct": 5.37,
-      "worst_ret_pct": 0.0,
+      "win_pct": 100.0,
+      "mean_ret_pct": 1.73,
+      "sum_ret_pct": 6.93,
+      "worst_ret_pct": 0.92,
       "best_ret_pct": 2.88
      },
      "by_leg": {
@@ -3227,10 +3317,10 @@
       },
       "put sold": {
        "n": 8,
-       "win_pct": 87.5,
-       "mean_ret_pct": 2.13,
-       "sum_ret_pct": 17.03,
-       "worst_ret_pct": 0.0,
+       "win_pct": 100.0,
+       "mean_ret_pct": 2.32,
+       "sum_ret_pct": 18.6,
+       "worst_ret_pct": 0.92,
        "best_ret_pct": 3.58
       }
      },
@@ -3686,9 +3776,9 @@
       "leg": "futures long",
       "entry_date": "2026-10-22",
       "entry_px": 3265.0,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 13.913
+      "ret_pct": 22.436
      }
     ],
     "10d-T10-and-not_falling": [
@@ -3696,9 +3786,9 @@
       "leg": "futures long",
       "entry_date": "2026-10-22",
       "entry_px": 3265.0,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 13.913
+      "ret_pct": 22.436
      }
     ],
     "10d-T10-or-rising": [
@@ -3746,9 +3836,9 @@
       "leg": "futures long",
       "entry_date": "2026-10-22",
       "entry_px": 3265.0,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 13.913
+      "ret_pct": 22.436
      }
     ],
     "10d-T20-and-not_falling": [
@@ -3756,9 +3846,9 @@
       "leg": "futures long",
       "entry_date": "2026-10-22",
       "entry_px": 3265.0,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 13.913
+      "ret_pct": 22.436
      }
     ],
     "10d-T20-or-rising": [
@@ -4140,9 +4230,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "10d-T10-ratio-not_falling": [
@@ -4150,9 +4240,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "10d-T10-or-rising": [
@@ -4160,9 +4250,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "10d-T10-or-not_falling": [
@@ -4170,9 +4260,19 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
+     }
+    ],
+    "10d-T20-ratio-rising": [
+     {
+      "leg": "put sold",
+      "entry_date": "2026-11-25",
+      "entry_px": 3565.0,
+      "exit_date": "2026-12-10",
+      "why_exit": "open at end",
+      "ret_pct": 2.53
      }
     ],
     "10d-T20-ratio-not_falling": [
@@ -4180,9 +4280,19 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
+     }
+    ],
+    "10d-T20-or-rising": [
+     {
+      "leg": "put sold",
+      "entry_date": "2026-11-25",
+      "entry_px": 3565.0,
+      "exit_date": "2026-12-10",
+      "why_exit": "open at end",
+      "ret_pct": 2.53
      }
     ],
     "10d-T20-or-not_falling": [
@@ -4190,9 +4300,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T10-ratio-rising": [
@@ -4200,9 +4310,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T10-ratio-not_falling": [
@@ -4210,9 +4320,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T10-or-rising": [
@@ -4220,9 +4330,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T10-or-not_falling": [
@@ -4230,9 +4340,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T20-ratio-not_falling": [
@@ -4240,9 +4350,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ],
     "2w-T20-or-not_falling": [
@@ -4250,9 +4360,9 @@
       "leg": "put sold",
       "entry_date": "2026-11-23",
       "entry_px": 3581.6,
-      "exit_date": "2026-11-23",
+      "exit_date": "2026-12-10",
       "why_exit": "open at end",
-      "ret_pct": 0.0
+      "ret_pct": 1.565
      }
     ]
    }
@@ -4345,6 +4455,21 @@
   },
   {
    "name": "BSE",
+   "config": "10d-T10-ratio-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2026-11-27",
+   "entry_px": 3945.0,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
+   "why_exit": "open at end",
+   "ret_pct": 2.093,
+   "open": true
+  },
+  {
+   "name": "BSE",
    "config": "10d-T10-ratio-not_falling",
    "leg": "futures short",
    "why_entry": "at bull, revenue below the 45-day",
@@ -4414,17 +4539,17 @@
    "config": "10d-T10-ratio-not_falling",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-07-17",
-   "entry_px": 3581.8,
+   "entry_date": "2026-07-03",
+   "entry_px": 3806.57,
    "expiry": "2026-07-28",
-   "strike": 3600.0,
-   "premium": 97.05,
-   "premium_pct": 2.71,
-   "strike_adj": 3600.0,
+   "strike": 3800.0,
+   "premium": 135.3,
+   "premium_pct": 3.55,
+   "strike_adj": 3790.01,
    "exit_date": "2026-07-28",
    "exit_px": 3457.8,
    "why_exit": "expiry",
-   "ret_pct": -1.261,
+   "ret_pct": -5.421,
    "open": false
   },
   {
@@ -4453,11 +4578,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -4535,10 +4660,10 @@
    "entry_px": 3265.0,
    "side": 1,
    "rolls": 2,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 13.913,
+   "ret_pct": 22.436,
    "open": true
   },
   {
@@ -4616,10 +4741,10 @@
    "entry_px": 3265.0,
    "side": 1,
    "rolls": 2,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 13.913,
+   "ret_pct": 22.436,
    "open": true
   },
   {
@@ -4708,6 +4833,21 @@
   },
   {
    "name": "BSE",
+   "config": "10d-T10-or-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2026-11-27",
+   "entry_px": 3945.0,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
+   "why_exit": "open at end",
+   "ret_pct": 2.093,
+   "open": true
+  },
+  {
+   "name": "BSE",
    "config": "10d-T10-or-not_falling",
    "leg": "futures short",
    "why_entry": "at bull, revenue below the 45-day",
@@ -4777,17 +4917,17 @@
    "config": "10d-T10-or-not_falling",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-07-17",
-   "entry_px": 3581.8,
+   "entry_date": "2026-07-03",
+   "entry_px": 3806.57,
    "expiry": "2026-07-28",
-   "strike": 3600.0,
-   "premium": 97.05,
-   "premium_pct": 2.71,
-   "strike_adj": 3600.0,
+   "strike": 3800.0,
+   "premium": 135.3,
+   "premium_pct": 3.55,
+   "strike_adj": 3790.01,
    "exit_date": "2026-07-28",
    "exit_px": 3457.8,
    "why_exit": "expiry",
-   "ret_pct": -1.261,
+   "ret_pct": -5.421,
    "open": false
   },
   {
@@ -4816,11 +4956,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -5073,11 +5213,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -5192,10 +5332,10 @@
    "entry_px": 3265.0,
    "side": 1,
    "rolls": 2,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 13.913,
+   "ret_pct": 22.436,
    "open": true
   },
   {
@@ -5310,10 +5450,10 @@
    "entry_px": 3265.0,
    "side": 1,
    "rolls": 2,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 13.913,
+   "ret_pct": 22.436,
    "open": true
   },
   {
@@ -5566,11 +5706,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -5677,6 +5817,24 @@
   },
   {
    "name": "BSE",
+   "config": "2w-T10-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-12-09",
+   "entry_px": 4114.5,
+   "expiry": "2026-12-29",
+   "strike": 4100.0,
+   "premium": 128.9,
+   "premium_pct": 3.13,
+   "strike_adj": 4100.01,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
+   "why_exit": "open at end",
+   "ret_pct": -0.657,
+   "open": true
+  },
+  {
+   "name": "BSE",
    "config": "2w-T10-ratio-not_falling",
    "leg": "futures short",
    "why_entry": "at bull, revenue below the 45-day",
@@ -5746,17 +5904,17 @@
    "config": "2w-T10-ratio-not_falling",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-07-07",
-   "entry_px": 3673.72,
+   "entry_date": "2026-07-06",
+   "entry_px": 3792.71,
    "expiry": "2026-07-28",
-   "strike": 3700.0,
-   "premium": 137.75,
-   "premium_pct": 3.74,
-   "strike_adj": 3690.28,
+   "strike": 3800.0,
+   "premium": 131.75,
+   "premium_pct": 3.46,
+   "strike_adj": 3790.02,
    "exit_date": "2026-07-28",
    "exit_px": 3457.8,
    "why_exit": "expiry",
-   "ret_pct": -2.836,
+   "ret_pct": -5.534,
    "open": false
   },
   {
@@ -5785,11 +5943,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -5986,11 +6144,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -6097,6 +6255,24 @@
   },
   {
    "name": "BSE",
+   "config": "2w-T10-or-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-12-09",
+   "entry_px": 4114.5,
+   "expiry": "2026-12-29",
+   "strike": 4100.0,
+   "premium": 128.9,
+   "premium_pct": 3.13,
+   "strike_adj": 4100.01,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
+   "why_exit": "open at end",
+   "ret_pct": -0.657,
+   "open": true
+  },
+  {
+   "name": "BSE",
    "config": "2w-T10-or-not_falling",
    "leg": "futures short",
    "why_entry": "at bull, revenue below the 45-day",
@@ -6166,17 +6342,17 @@
    "config": "2w-T10-or-not_falling",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-07-07",
-   "entry_px": 3673.72,
+   "entry_date": "2026-07-06",
+   "entry_px": 3792.71,
    "expiry": "2026-07-28",
-   "strike": 3700.0,
-   "premium": 137.75,
-   "premium_pct": 3.74,
-   "strike_adj": 3690.28,
+   "strike": 3800.0,
+   "premium": 131.75,
+   "premium_pct": 3.46,
+   "strike_adj": 3790.02,
    "exit_date": "2026-07-28",
    "exit_px": 3457.8,
    "why_exit": "expiry",
-   "ret_pct": -2.836,
+   "ret_pct": -5.534,
    "open": false
   },
   {
@@ -6205,11 +6381,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -6480,11 +6656,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -6755,11 +6931,11 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
-   "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 6.399,
    "open": true
   },
   {
@@ -7030,447 +7206,480 @@
    "entry_date": "2026-11-23",
    "entry_px": 3757.0,
    "side": 1,
+   "rolls": 1,
+   "exit_date": "2026-12-10",
+   "exit_px": 4039.0,
+   "why_exit": "open at end",
+   "ret_pct": 6.399,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2025-04-23",
+   "entry_px": 1219.94,
+   "expiry": "2025-05-29",
+   "strike": 6600.0,
+   "premium": 178.35,
+   "premium_pct": 2.91,
+   "strike_adj": 1311.76,
+   "exit_date": "2025-05-29",
+   "exit_px": 1306.3,
+   "why_exit": "expiry",
+   "ret_pct": 2.906,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2025-04-08",
+   "entry_px": 1033.39,
+   "side": 1,
+   "rolls": 2,
+   "exit_date": "2025-06-05",
+   "exit_px": 1410.94,
+   "why_exit": "revenue turning down at base",
+   "ret_pct": 36.04,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2025-06-09",
+   "entry_px": 1581.17,
+   "side": -1,
+   "rolls": 4,
+   "exit_date": "2025-09-30",
+   "exit_px": 1555.39,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 3.078,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-09-30",
+   "entry_px": 1555.39,
+   "expiry": "2025-10-28",
+   "strike": 7400.0,
+   "premium": 120.2,
+   "premium_pct": 1.54,
+   "strike_adj": 1476.38,
+   "exit_date": "2025-10-28",
+   "exit_px": 1818.84,
+   "why_exit": "expiry",
+   "ret_pct": 1.542,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2025-10-28",
+   "entry_px": 1818.84,
+   "side": 1,
+   "rolls": 7,
+   "exit_date": "2026-05-07",
+   "exit_px": 3035.16,
+   "why_exit": "revenue turning down at base",
+   "ret_pct": 61.521,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2026-05-26",
+   "entry_px": 3299.22,
+   "side": -1,
+   "rolls": 3,
+   "exit_date": "2026-08-03",
+   "exit_px": 2635.64,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 17.133,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-09-29",
+   "entry_px": 3232.0,
+   "expiry": "2026-10-27",
+   "strike": 3000.0,
+   "premium": 29.85,
+   "premium_pct": 0.92,
+   "strike_adj": 2999.94,
+   "exit_date": "2026-10-27",
+   "exit_px": 3186.8,
+   "why_exit": "expiry",
+   "ret_pct": 0.924,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-11-05",
+   "entry_px": 3366.0,
+   "expiry": "2026-11-23",
+   "strike": 3200.0,
+   "premium": 37.5,
+   "premium_pct": 1.11,
+   "strike_adj": 3200.01,
+   "exit_date": "2026-11-23",
+   "exit_px": 3581.6,
+   "why_exit": "expiry",
+   "ret_pct": 1.114,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-11-23",
+   "entry_px": 3581.6,
+   "expiry": "2026-12-29",
+   "strike": 3350.0,
+   "premium": 60.95,
+   "premium_pct": 1.7,
+   "strike_adj": 3350.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.565,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-04-04",
+   "entry_px": 999.09,
+   "expiry": "2025-04-24",
+   "strike": 5000.0,
+   "premium": 180.15,
+   "premium_pct": 3.58,
+   "strike_adj": 993.75,
+   "exit_date": "2025-04-24",
+   "exit_px": 1237.33,
+   "why_exit": "expiry",
+   "ret_pct": 3.584,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-04-24",
+   "entry_px": 1237.33,
+   "expiry": "2025-05-29",
+   "strike": 6000.0,
+   "premium": 210.8,
+   "premium_pct": 3.39,
+   "strike_adj": 1192.51,
+   "exit_date": "2025-05-29",
+   "exit_px": 1306.3,
+   "why_exit": "expiry",
+   "ret_pct": 3.386,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-05-29",
+   "entry_px": 1306.3,
+   "expiry": "2025-06-26",
+   "strike": 6500.0,
+   "premium": 207.2,
+   "premium_pct": 3.15,
+   "strike_adj": 1291.89,
+   "exit_date": "2025-06-26",
+   "exit_px": 1756.77,
+   "why_exit": "expiry",
+   "ret_pct": 3.153,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2025-06-09",
+   "entry_px": 1581.17,
+   "side": -1,
+   "rolls": 4,
+   "exit_date": "2025-09-30",
+   "exit_px": 1555.39,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 3.078,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-09-30",
+   "entry_px": 1555.39,
+   "expiry": "2025-10-28",
+   "strike": 7400.0,
+   "premium": 120.2,
+   "premium_pct": 1.54,
+   "strike_adj": 1476.38,
+   "exit_date": "2025-10-28",
+   "exit_px": 1818.84,
+   "why_exit": "expiry",
+   "ret_pct": 1.542,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2025-10-28",
+   "entry_px": 1818.84,
+   "side": 1,
+   "rolls": 7,
+   "exit_date": "2026-05-07",
+   "exit_px": 3035.16,
+   "why_exit": "revenue turning down at base",
+   "ret_pct": 61.521,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2026-05-26",
+   "entry_px": 3299.22,
+   "side": -1,
+   "rolls": 3,
+   "exit_date": "2026-08-03",
+   "exit_px": 2635.64,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 17.133,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-08-03",
+   "entry_px": 2635.64,
+   "expiry": "2026-08-25",
+   "strike": 2450.0,
+   "premium": 41.15,
+   "premium_pct": 1.56,
+   "strike_adj": 2444.29,
+   "exit_date": "2026-08-25",
+   "exit_px": 3271.98,
+   "why_exit": "expiry",
+   "ret_pct": 1.558,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-09-29",
+   "entry_px": 3232.0,
+   "expiry": "2026-10-27",
+   "strike": 3000.0,
+   "premium": 29.85,
+   "premium_pct": 0.92,
+   "strike_adj": 2999.94,
+   "exit_date": "2026-10-27",
+   "exit_px": 3186.8,
+   "why_exit": "expiry",
+   "ret_pct": 0.924,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-10-27",
+   "entry_px": 3186.8,
+   "expiry": "2026-11-23",
+   "strike": 3100.0,
+   "premium": 91.9,
+   "premium_pct": 2.88,
+   "strike_adj": 3099.96,
+   "exit_date": "2026-11-23",
+   "exit_px": 3581.6,
+   "why_exit": "expiry",
+   "ret_pct": 2.884,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-ratio-not_falling",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-11-23",
+   "entry_px": 3581.6,
+   "expiry": "2026-12-29",
+   "strike": 3350.0,
+   "premium": 60.95,
+   "premium_pct": 1.7,
+   "strike_adj": 3350.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.565,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2025-04-23",
+   "entry_px": 1219.94,
+   "expiry": "2025-05-29",
+   "strike": 6600.0,
+   "premium": 178.35,
+   "premium_pct": 2.91,
+   "strike_adj": 1311.76,
+   "exit_date": "2025-05-29",
+   "exit_px": 1306.3,
+   "why_exit": "expiry",
+   "ret_pct": 2.906,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2025-04-08",
+   "entry_px": 1033.39,
+   "side": 1,
+   "rolls": 2,
+   "exit_date": "2025-06-05",
+   "exit_px": 1410.94,
+   "why_exit": "revenue turning down at base",
+   "ret_pct": 36.04,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2025-06-09",
+   "entry_px": 1581.17,
+   "side": -1,
+   "rolls": 4,
+   "exit_date": "2025-09-30",
+   "exit_px": 1555.39,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 3.078,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2025-09-30",
+   "entry_px": 1555.39,
+   "expiry": "2025-10-28",
+   "strike": 7400.0,
+   "premium": 120.2,
+   "premium_pct": 1.54,
+   "strike_adj": 1476.38,
+   "exit_date": "2025-10-28",
+   "exit_px": 1818.84,
+   "why_exit": "expiry",
+   "ret_pct": 1.542,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "futures long",
+   "why_entry": "gates 1\u20133 at bear",
+   "entry_date": "2025-10-28",
+   "entry_px": 1818.84,
+   "side": 1,
+   "rolls": 7,
+   "exit_date": "2026-05-07",
+   "exit_px": 3035.16,
+   "why_exit": "revenue turning down at base",
+   "ret_pct": 61.521,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "futures short",
+   "why_entry": "at bull, revenue below the 45-day",
+   "entry_date": "2026-05-26",
+   "entry_px": 3299.22,
+   "side": -1,
+   "rolls": 3,
+   "exit_date": "2026-08-03",
+   "exit_px": 2635.64,
+   "why_exit": "back to base: cover short",
+   "ret_pct": 17.133,
+   "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
    "rolls": 0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3757.0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.75,
    "open": true
   },
   {
    "name": "MCX",
-   "config": "10d-T10-ratio-rising",
+   "config": "10d-T10-and-rising",
    "leg": "covered call sold",
    "why_entry": "long futures at base",
-   "entry_date": "2025-04-23",
-   "entry_px": 1219.94,
-   "expiry": "2025-05-29",
-   "strike": 6600.0,
-   "premium": 178.35,
-   "premium_pct": 2.91,
-   "strike_adj": 1311.76,
-   "exit_date": "2025-05-29",
-   "exit_px": 1306.3,
-   "why_exit": "expiry",
-   "ret_pct": 2.906,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "futures long",
-   "why_entry": "gates 1\u20133 at bear",
-   "entry_date": "2025-04-08",
-   "entry_px": 1033.39,
-   "side": 1,
-   "rolls": 2,
-   "exit_date": "2025-06-05",
-   "exit_px": 1410.94,
-   "why_exit": "revenue turning down at base",
-   "ret_pct": 36.04,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2025-06-09",
-   "entry_px": 1581.17,
-   "side": -1,
-   "rolls": 4,
-   "exit_date": "2025-09-30",
-   "exit_px": 1555.39,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 3.078,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-09-30",
-   "entry_px": 1555.39,
-   "expiry": "2025-10-28",
-   "strike": 7400.0,
-   "premium": 120.2,
-   "premium_pct": 1.54,
-   "strike_adj": 1476.38,
-   "exit_date": "2025-10-28",
-   "exit_px": 1818.84,
-   "why_exit": "expiry",
-   "ret_pct": 1.542,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "futures long",
-   "why_entry": "gates 1\u20133 at bear",
-   "entry_date": "2025-10-28",
-   "entry_px": 1818.84,
-   "side": 1,
-   "rolls": 7,
-   "exit_date": "2026-05-07",
-   "exit_px": 3035.16,
-   "why_exit": "revenue turning down at base",
-   "ret_pct": 61.521,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2026-05-26",
-   "entry_px": 3299.22,
-   "side": -1,
-   "rolls": 3,
-   "exit_date": "2026-08-03",
-   "exit_px": 2635.64,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 17.133,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-09-29",
-   "entry_px": 3232.0,
-   "expiry": "2026-10-27",
-   "strike": 3000.0,
-   "premium": 29.85,
-   "premium_pct": 0.92,
-   "strike_adj": 2999.94,
-   "exit_date": "2026-10-27",
-   "exit_px": 3186.8,
-   "why_exit": "expiry",
-   "ret_pct": 0.924,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-11-05",
-   "entry_px": 3366.0,
-   "expiry": "2026-11-23",
-   "strike": 3200.0,
-   "premium": 37.5,
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
    "premium_pct": 1.11,
-   "strike_adj": 3200.01,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
-   "why_exit": "expiry",
-   "ret_pct": 1.114,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-rising",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-11-23",
-   "entry_px": 3581.6,
-   "expiry": "2026-12-29",
-   "strike": 3350.0,
-   "premium": 60.95,
-   "premium_pct": 1.7,
-   "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 0.133,
    "open": true
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-04-04",
-   "entry_px": 999.09,
-   "expiry": "2025-04-24",
-   "strike": 5000.0,
-   "premium": 180.15,
-   "premium_pct": 3.58,
-   "strike_adj": 993.75,
-   "exit_date": "2025-04-24",
-   "exit_px": 1237.33,
-   "why_exit": "expiry",
-   "ret_pct": 3.584,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-04-24",
-   "entry_px": 1237.33,
-   "expiry": "2025-05-29",
-   "strike": 6000.0,
-   "premium": 210.8,
-   "premium_pct": 3.39,
-   "strike_adj": 1192.51,
-   "exit_date": "2025-05-29",
-   "exit_px": 1306.3,
-   "why_exit": "expiry",
-   "ret_pct": 3.386,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-05-29",
-   "entry_px": 1306.3,
-   "expiry": "2025-06-26",
-   "strike": 6500.0,
-   "premium": 207.2,
-   "premium_pct": 3.15,
-   "strike_adj": 1291.89,
-   "exit_date": "2025-06-26",
-   "exit_px": 1756.77,
-   "why_exit": "expiry",
-   "ret_pct": 3.153,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2025-06-09",
-   "entry_px": 1581.17,
-   "side": -1,
-   "rolls": 4,
-   "exit_date": "2025-09-30",
-   "exit_px": 1555.39,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 3.078,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-09-30",
-   "entry_px": 1555.39,
-   "expiry": "2025-10-28",
-   "strike": 7400.0,
-   "premium": 120.2,
-   "premium_pct": 1.54,
-   "strike_adj": 1476.38,
-   "exit_date": "2025-10-28",
-   "exit_px": 1818.84,
-   "why_exit": "expiry",
-   "ret_pct": 1.542,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "futures long",
-   "why_entry": "gates 1\u20133 at bear",
-   "entry_date": "2025-10-28",
-   "entry_px": 1818.84,
-   "side": 1,
-   "rolls": 7,
-   "exit_date": "2026-05-07",
-   "exit_px": 3035.16,
-   "why_exit": "revenue turning down at base",
-   "ret_pct": 61.521,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2026-05-26",
-   "entry_px": 3299.22,
-   "side": -1,
-   "rolls": 3,
-   "exit_date": "2026-08-03",
-   "exit_px": 2635.64,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 17.133,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-08-03",
-   "entry_px": 2635.64,
-   "expiry": "2026-08-25",
-   "strike": 2450.0,
-   "premium": 41.15,
-   "premium_pct": 1.56,
-   "strike_adj": 2444.29,
-   "exit_date": "2026-08-25",
-   "exit_px": 3271.98,
-   "why_exit": "expiry",
-   "ret_pct": 1.558,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-09-29",
-   "entry_px": 3232.0,
-   "expiry": "2026-10-27",
-   "strike": 3000.0,
-   "premium": 29.85,
-   "premium_pct": 0.92,
-   "strike_adj": 2999.94,
-   "exit_date": "2026-10-27",
-   "exit_px": 3186.8,
-   "why_exit": "expiry",
-   "ret_pct": 0.924,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-10-27",
-   "entry_px": 3186.8,
-   "expiry": "2026-11-23",
-   "strike": 3100.0,
-   "premium": 91.9,
-   "premium_pct": 2.88,
-   "strike_adj": 3099.96,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
-   "why_exit": "expiry",
-   "ret_pct": 2.884,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-ratio-not_falling",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2026-11-23",
-   "entry_px": 3581.6,
-   "expiry": "2026-12-29",
-   "strike": 3350.0,
-   "premium": 60.95,
-   "premium_pct": 1.7,
-   "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
-   "why_exit": "open at end",
-   "ret_pct": 0.0,
-   "open": true
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "covered call sold",
-   "why_entry": "long futures at base",
-   "entry_date": "2025-04-23",
-   "entry_px": 1219.94,
-   "expiry": "2025-05-29",
-   "strike": 6600.0,
-   "premium": 178.35,
-   "premium_pct": 2.91,
-   "strike_adj": 1311.76,
-   "exit_date": "2025-05-29",
-   "exit_px": 1306.3,
-   "why_exit": "expiry",
-   "ret_pct": 2.906,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "futures long",
-   "why_entry": "gates 1\u20133 at bear",
-   "entry_date": "2025-04-08",
-   "entry_px": 1033.39,
-   "side": 1,
-   "rolls": 2,
-   "exit_date": "2025-06-05",
-   "exit_px": 1410.94,
-   "why_exit": "revenue turning down at base",
-   "ret_pct": 36.04,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2025-06-09",
-   "entry_px": 1581.17,
-   "side": -1,
-   "rolls": 4,
-   "exit_date": "2025-09-30",
-   "exit_px": 1555.39,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 3.078,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "put sold",
-   "why_entry": "gates 1\u20133 bear\u2013base",
-   "entry_date": "2025-09-30",
-   "entry_px": 1555.39,
-   "expiry": "2025-10-28",
-   "strike": 7400.0,
-   "premium": 120.2,
-   "premium_pct": 1.54,
-   "strike_adj": 1476.38,
-   "exit_date": "2025-10-28",
-   "exit_px": 1818.84,
-   "why_exit": "expiry",
-   "ret_pct": 1.542,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "futures long",
-   "why_entry": "gates 1\u20133 at bear",
-   "entry_date": "2025-10-28",
-   "entry_px": 1818.84,
-   "side": 1,
-   "rolls": 7,
-   "exit_date": "2026-05-07",
-   "exit_px": 3035.16,
-   "why_exit": "revenue turning down at base",
-   "ret_pct": 61.521,
-   "open": false
-  },
-  {
-   "name": "MCX",
-   "config": "10d-T10-and-rising",
-   "leg": "futures short",
-   "why_entry": "at bull, revenue below the 45-day",
-   "entry_date": "2026-05-26",
-   "entry_px": 3299.22,
-   "side": -1,
-   "rolls": 3,
-   "exit_date": "2026-08-03",
-   "exit_px": 2635.64,
-   "why_exit": "back to base: cover short",
-   "ret_pct": 17.133,
-   "open": false
   },
   {
    "name": "MCX",
@@ -7570,6 +7779,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 17.133,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-not_falling",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T10-and-not_falling",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -7715,10 +7957,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -7904,10 +8146,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -8059,6 +8301,24 @@
    "why_exit": "expiry",
    "ret_pct": 0.924,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T20-ratio-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-11-25",
+   "entry_px": 3565.0,
+   "expiry": "2026-12-29",
+   "strike": 3450.0,
+   "premium": 99.2,
+   "premium_pct": 2.78,
+   "strike_adj": 3450.06,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 2.53,
+   "open": true
   },
   {
    "name": "MCX",
@@ -8261,10 +8521,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -8398,6 +8658,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 17.133,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T20-and-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T20-and-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -8518,6 +8811,39 @@
   },
   {
    "name": "MCX",
+   "config": "10d-T20-and-not_falling",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "10d-T20-and-not_falling",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
+  },
+  {
+   "name": "MCX",
    "config": "10d-T20-or-rising",
    "leg": "covered call sold",
    "why_entry": "long futures at base",
@@ -8668,6 +8994,24 @@
   },
   {
    "name": "MCX",
+   "config": "10d-T20-or-rising",
+   "leg": "put sold",
+   "why_entry": "gates 1\u20133 bear\u2013base",
+   "entry_date": "2026-11-25",
+   "entry_px": 3565.0,
+   "expiry": "2026-12-29",
+   "strike": 3450.0,
+   "premium": 99.2,
+   "premium_pct": 2.78,
+   "strike_adj": 3450.06,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 2.53,
+   "open": true
+  },
+  {
+   "name": "MCX",
    "config": "10d-T20-or-not_falling",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
@@ -8867,10 +9211,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -8984,10 +9328,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -9152,10 +9496,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -9238,6 +9582,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 23.485,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T10-and-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T10-and-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -9334,6 +9711,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 23.485,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T10-and-not_falling",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T10-and-not_falling",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -9446,10 +9856,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -9614,10 +10024,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -9700,6 +10110,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 23.485,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-ratio-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-ratio-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -9884,10 +10327,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   },
   {
@@ -9970,6 +10413,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 23.485,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-and-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-and-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -10087,6 +10563,39 @@
   },
   {
    "name": "MCX",
+   "config": "2w-T20-and-not_falling",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-and-not_falling",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
+  },
+  {
+   "name": "MCX",
    "config": "2w-T20-or-rising",
    "leg": "put sold",
    "why_entry": "gates 1\u20133 bear\u2013base",
@@ -10165,6 +10674,39 @@
    "why_exit": "back to base: cover short",
    "ret_pct": 23.485,
    "open": false
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-or-rising",
+   "leg": "futures long",
+   "why_entry": "override: short window \u2265 45d + 30 %",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "side": 1,
+   "rolls": 0,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 1.75,
+   "open": true
+  },
+  {
+   "name": "MCX",
+   "config": "2w-T20-or-rising",
+   "leg": "covered call sold",
+   "why_entry": "long futures at base",
+   "entry_date": "2026-11-30",
+   "entry_px": 4100.7,
+   "expiry": "2026-12-29",
+   "strike": 4400.0,
+   "premium": 45.3,
+   "premium_pct": 1.11,
+   "strike_adj": 4401.31,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
+   "why_exit": "open at end",
+   "ret_pct": 0.133,
+   "open": true
   },
   {
    "name": "MCX",
@@ -10349,10 +10891,10 @@
    "premium": 60.95,
    "premium_pct": 1.7,
    "strike_adj": 3350.0,
-   "exit_date": "2026-11-23",
-   "exit_px": 3581.6,
+   "exit_date": "2026-12-10",
+   "exit_px": 4100.0,
    "why_exit": "open at end",
-   "ret_pct": 0.0,
+   "ret_pct": 1.565,
    "open": true
   }
  ]
