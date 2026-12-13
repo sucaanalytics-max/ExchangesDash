@@ -16,7 +16,8 @@ EXPIRY_JS = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "expiryRuleFor", "isScheduledEx
              "expiryCanTrade", "computeMonthExpiryDates", "computeWeekExpiryDates", "EXPIRY_DATES_CACHE", "expiryDateSet",
              "PRE_EXPIRY_DATES_CACHE", "preExpiryDateSet"]
 MP_JS = EXPIRY_JS + ["MONTH_PHASE_EXCHANGES", "MP_EARLY", "MP_LATE_TO", "MP_MIN_LATE", "MP_FIRST_DAY_MAX", "MP_MA", "MP_MIN_FIT",
-                     "mpMonthOf", "mpAddMonths", "mpMonths", "mpPaired", "mpSample", "mpFit", "mpModel", "vixOLS"]
+                     "mpMonthOf", "mpAddMonths", "mpMonths", "mpPaired", "mpSample", "mpFit", "mpModel", "vixOLS",
+                     "mpOutReason", "mpCsv"]
 
 
 def section(html, sid):
@@ -55,6 +56,8 @@ class SessionNumbering(unittest.TestCase):
         jan = months_of(rows)[0]
         self.assertEqual((jan["early"], jan["late"]), (8.0, 12.0))
         self.assertAlmostEqual(jan["ratio"], 8 / 12 - 1)
+        self.assertEqual(jan["nAll"], 23)
+        self.assertAlmostEqual(jan["whole"], (10 * 8 + 13 * 12) / 23)
 
     def test_modelled_rows_are_dropped_before_numbering(self):
         days = weekdays("2024-08-01", "2024-09-30")
@@ -74,6 +77,27 @@ class SessionNumbering(unittest.TestCase):
     def test_a_month_short_of_late_sessions_is_not_counted(self):
         days = weekdays("2025-01-01", "2025-01-31")[:14]        # 10 early, 4 late
         self.assertFalse(months_of([{"date": d, "total_rev": 5.0} for d in days])[0]["counted"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class MonthCsv(unittest.TestCase):
+    def test_one_line_a_month_oldest_first_with_the_reason_a_month_is_out(self):
+        days = weekdays("2025-01-13", "2025-03-05")
+        rows = [{"date": d, "total_rev": 8.0 if int(d[8:]) <= 14 else 12.0} for d in days]
+        csv = js_eval(MP_JS, "mpCsv({ months: mpMonths(DATA, '2025-03') })", rows).splitlines()
+        self.assertEqual(csv[0], "month,early_adr_cr,early_sessions,late_adr_cr,late_sessions,month_adr_cr,month_sessions,"
+                                 "early_vs_late,counted,note")
+        self.assertEqual([line.split(",")[0] for line in csv[1:]], ["2025-01", "2025-02", "2025-03"])
+        feb = csv[2].split(",")
+        # Feb 2025: 20 weekdays, the 1st–14th are 10 of them at 8, the 15th on 10 at 12
+        self.assertEqual(feb[1:8], ["8", "10", "12", "10", "10", "20", str(round(8 / 12 - 1, 4))])
+        self.assertEqual(feb[8:], ["yes", ""])
+        self.assertEqual(csv[1].split(",")[8:], ["no", "data start partway"])
+        mar = csv[3].split(",")
+        self.assertEqual((mar[3], mar[4], mar[8], mar[9]), ("", "0", "no", "running month"))
+
+    def test_no_months(self):
+        self.assertEqual(js_eval(MP_JS, "mpCsv(null)").count("\n"), 1)
 
 
 @unittest.skipUnless(NODE, "node not installed")

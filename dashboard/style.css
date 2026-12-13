@@ -3916,6 +3916,10 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 #monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
 #monthPhasePanel .mp-detail-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
 #monthPhasePanel tr.mp-out td { color: var(--rx-muted); }
+#monthPhasePanel .mp-months { max-height: 420px; overflow-y: auto; margin-top: 10px; }
+#monthPhasePanel .mp-months thead th { position: sticky; top: 0; z-index: 2; background: var(--rx-surface); }
+#monthPhasePanel .mp-month-table td:first-child { white-space: nowrap; }
+#monthPhasePanel .mp-months + .rx-foot { margin: 4px 0 12px; }
 #monthPhasePanel .rx-chip { text-transform: none; }
 .rx-table.wadr td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; }
 .rx-table.wadr td.wadr-wk { min-width: 230px; }

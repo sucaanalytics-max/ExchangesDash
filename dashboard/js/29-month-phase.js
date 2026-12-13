@@ -46,8 +46,9 @@ function mpAddMonths(month, k) {
   return d.toISOString().slice(0, 7);
 }
 
-// One exchange's months, oldest first: { month, sessions: [{ date, rev, n }], early, late
-// (mean revenue per session, null without one), nEarly, nLate, ratio (early ÷ late − 1),
+// One exchange's months, oldest first: { month, sessions: [{ date, rev, n }], early, late,
+// whole (mean revenue per session over sessions 1–10, 11–25 and the whole month; null
+// without one), nEarly, nLate, nAll, ratio (early ÷ late − 1),
 // provisional (the running month or later), partial (the data's first month, starting
 // after MP_FIRST_DAY_MAX, so its numbering is off), counted (paired in the stats) }.
 // rows: daily_all; modelled rows and rows without revenue are dropped.
@@ -65,10 +66,10 @@ function mpMonths(rows, curMonth = mpMonthOf()) {
   const out = [];
   [...byMonth.entries()].forEach(([month, sessions], i) => {
     const e = sessions.filter(s => s.n <= MP_EARLY), l = sessions.filter(s => s.n > MP_EARLY && s.n <= MP_LATE_TO);
-    const early = avg(e), late = avg(l);
+    const early = avg(e), late = avg(l), whole = avg(sessions);
     const provisional = month >= curMonth;
     const partial = i === 0 && +sessions[0].date.slice(8, 10) > MP_FIRST_DAY_MAX;
-    out.push({ month, sessions, early, late, nEarly: e.length, nLate: l.length,
+    out.push({ month, sessions, early, late, whole, nEarly: e.length, nLate: l.length, nAll: sessions.length,
       ratio: early != null && late > 0 ? early / late - 1 : null, provisional, partial,
       counted: !provisional && !partial && e.length === MP_EARLY && l.length >= MP_MIN_LATE });
   });
@@ -205,20 +206,44 @@ function mpSummaryRows(model) {
   }).join('');
 }
 
+// Why a month is shown but not counted ('' when counted)
+function mpOutReason(x) {
+  if (x.counted) return '';
+  if (x.provisional) return 'running month';
+  if (x.partial) return 'data start partway';
+  return x.nEarly < MP_EARLY ? `${x.nEarly} early sessions` : `${x.nLate} late sessions`;
+}
+
+// Every month, newest first, in numbers: the early, late and whole-month ADR with their
+// session counts and early ÷ late − 1; months not counted are greyed with the reason.
+function mpMonthTableHTML(m) {
+  const v = (x, n) => (x == null ? '—' : `${fmtNum(x, 2)} <span class="rx-foot">(${n})</span>`);
+  const rows = m.months.slice().reverse().map(x => {
+    const why = mpOutReason(x);
+    return `<tr${x.counted ? '' : ' class="mp-out"'}><td class="rx-l">${escHtml(mpMonthLabel(x.month))}</td>
+      <td>${v(x.early, x.nEarly)}</td><td>${v(x.late, x.nLate)}</td><td>${v(x.whole, x.nAll)}</td>
+      <td>${rxSignedPct(x.ratio)}</td><td class="rx-l">${why ? rxChip(why, 'warn') : ''}</td></tr>`;
+  }).join('');
+  return `<div class="rx-scroll mp-months"><table class="rx-table mp-month-table">
+    <thead><tr><th scope="col" class="rx-l">Month</th><th scope="col">Sessions 1–${MP_EARLY}</th><th scope="col">Sessions ${MP_EARLY + 1}–${MP_LATE_TO}</th><th scope="col">Whole month</th><th scope="col">Early ÷ late − 1</th><th scope="col" class="rx-l"></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <p class="rx-foot">₹ Cr per session (average daily revenue); sessions in brackets. Newest first.</p>`;
+}
+
+// The month table as CSV, oldest first. Blank = none.
+function mpCsv(m) {
+  const f = x => (x == null || !isFinite(x) ? '' : String(Math.round(x * 10000) / 10000));
+  const head = ['month', 'early_adr_cr', 'early_sessions', 'late_adr_cr', 'late_sessions', 'month_adr_cr', 'month_sessions',
+    'early_vs_late', 'counted', 'note'];
+  const lines = (m?.months || []).map(x => [x.month, f(x.early), x.nEarly, f(x.late), x.nLate, f(x.whole), x.nAll,
+    f(x.ratio), x.counted ? 'yes' : 'no', mpOutReason(x)].join(','));
+  return [head.join(',')].concat(lines).join('\n') + '\n';
+}
+
 function mpDetailHTML(m, ex) {
   if (!m) return rxAlert(`No ${SHARE_EXCHANGE_NAMES[ex]} data loaded.`, 'info');
-  const rows = m.months.slice().reverse().map(x => {
-    const why = x.provisional ? rxChip('running month', 'warn') : x.partial ? rxChip('data start partway', 'warn')
-      : !x.counted ? rxChip(x.nEarly < MP_EARLY ? `${x.nEarly} early sessions` : `${x.nLate} late sessions`, 'warn') : '';
-    return `<tr${x.counted ? '' : ' class="mp-out"'}><td class="rx-l">${escHtml(mpMonthLabel(x.month))}</td>
-      <td>${x.early == null ? '—' : fmtNum(x.early, 2)} <span class="rx-foot">(${x.nEarly})</span></td>
-      <td>${x.late == null ? '—' : fmtNum(x.late, 2)} <span class="rx-foot">(${x.nLate})</span></td>
-      <td>${rxSignedPct(x.ratio)}</td><td class="rx-l">${why}</td></tr>`;
-  }).join('');
-  return `<div class="rx-pb">${rxCanvas('monthPhaseChart')}<div data-mp-leg></div></div>
-    <details class="rx-how"><summary>Every month</summary><div class="rx-scroll"><table class="rx-table">
-      <thead><tr><th scope="col" class="rx-l">Month</th><th scope="col">Early, ₹ Cr/day (sessions)</th><th scope="col">Late, ₹ Cr/day (sessions)</th><th scope="col">Early ÷ late − 1</th><th scope="col" class="rx-l"></th></tr></thead>
-      <tbody>${rows}</tbody></table></div></details>`;
+  return `${mpMonthTableHTML(m)}
+    <div class="rx-pb">${rxCanvas('monthPhaseChart')}<div data-mp-leg></div></div>`;
 }
 
 function mpHowHTML() {
@@ -240,7 +265,7 @@ function renderMonthPhasePanel(el) {
     body: `<div class="rx-scroll"><table class="rx-table mp-table">
       <thead><tr><th scope="col" class="rx-l">Exchange</th><th scope="col" class="rx-l">Window</th><th scope="col">Months</th><th scope="col">Early below late</th><th scope="col">Early ÷ late − 1</th><th scope="col">Paired t</th><th scope="col">After expiry and weekday</th><th scope="col">t</th><th scope="col">Sessions</th></tr></thead>
       <tbody>${mpSummaryRows(model)}</tbody></table></div>
-      <div class="rx-ph mp-detail-h"><h3>Month by month</h3><div class="rx-ph-right">${rxSeg('mpEx', MONTH_PHASE_EXCHANGES.map(x => [x, SHARE_EXCHANGE_NAMES[x]]), ex, 'Exchange for month by month')}</div></div>
+      <div class="rx-ph mp-detail-h"><h3>Month by month</h3><div class="rx-ph-right">${rxSeg('mpEx', MONTH_PHASE_EXCHANGES.map(x => [x, SHARE_EXCHANGE_NAMES[x]]), ex, 'Exchange for month by month')}${model[ex] ? ' <button type="button" class="rx-btn" data-mp-csv>Download CSV</button>' : ''}</div></div>
       ${mpDetailHTML(model[ex], ex)}`,
     foot: 'Negative = the first ten sessions ran below the rest of the month. The running month is shown, not counted.',
     how: mpHowHTML(),
@@ -284,6 +309,17 @@ function monthPhaseWire(el) {
   if (el.dataset.mpWired) return;
   el.dataset.mpWired = '1';
   el.addEventListener('click', e => {
+    if (e.target.closest('[data-mp-csv]')) {
+      const m = MONTH_PHASE?.model[monthPhaseEx];
+      if (!m) return;
+      const url = URL.createObjectURL(new Blob([mpCsv(m)], { type: 'text/csv' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `early-vs-late-${monthPhaseEx}-${m.last}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
     const b = e.target.closest('[data-rx-seg="mpEx"] button[data-value]');
     if (!b || !MONTH_PHASE || b.getAttribute('aria-pressed') === 'true') return;
     monthPhaseEx = b.dataset.value;
