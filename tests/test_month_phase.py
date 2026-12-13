@@ -17,7 +17,7 @@ EXPIRY_JS = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "expiryRuleFor", "isScheduledEx
              "PRE_EXPIRY_DATES_CACHE", "preExpiryDateSet"]
 MP_JS = EXPIRY_JS + ["MONTH_PHASE_EXCHANGES", "MP_EARLY", "MP_LATE_TO", "MP_MIN_LATE", "MP_FIRST_DAY_MAX", "MP_MA", "MP_MIN_FIT",
                      "mpMonthOf", "mpAddMonths", "mpMonths", "mpPaired", "mpSample", "mpFit", "mpModel", "vixOLS",
-                     "mpOutReason", "mpQuarterOf", "mpQuarters", "mpWithChanges", "MP_PERIODS", "MP_MEASURES", "mpCsv"]
+                     "mpOutReason", "mpQuarterOf", "mpFYOf", "mpRollup", "mpQuarters", "mpYears", "mpWithChanges", "mpLedgerKeys", "mpLedgerRows", "mpFyMonthLabel", "MP_PERIODS", "MP_MEASURES", "mpCsv"]
 
 
 def section(html, sid):
@@ -121,6 +121,45 @@ class QuartersAndChanges(unittest.TestCase):
         self.assertAlmostEqual(got[1]["qoq"]["early"], 0.2)
         self.assertAlmostEqual(got[2]["yoy"]["late"], 0.2)
         self.assertIsNone(got[2]["qoq"]["early"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class PeriodLedger(unittest.TestCase):
+    def test_indian_fy_of_a_month(self):
+        got = js_eval(MP_JS, "['2026-03', '2026-04', '2026-12', '2027-03'].map(mpFYOf)")
+        self.assertEqual([(y["key"], y["label"]) for y in got],
+                         [("2025-04", "FY 2026"), ("2026-04", "FY 2027"), ("2026-04", "FY 2027"), ("2026-04", "FY 2027")])
+
+    def test_years_pool_their_months_and_a_short_first_year_is_partial(self):
+        rows = [{"date": d, "total_rev": 5.0} for d in weekdays("2024-09-02", "2026-02-10")]
+        got = js_eval(MP_JS, "mpYears(mpMonths(DATA, '2026-02'))", rows)
+        self.assertEqual([(y["label"], len(y["months"]), y["partial"], y["provisional"], y["counted"], y["reason"]) for y in got],
+                         [("FY 2025", 7, True, False, False, "data start partway"), ("FY 2026", 11, False, True, False, "running year")])
+        self.assertEqual(got[0]["nEarly"], 70)
+
+    def test_months_are_named_as_in_revenue_summary(self):
+        self.assertEqual(js_eval(MP_JS, "['2026-12', '2027-01', '2026-04'].map(mpFyMonthLabel)"),
+                         ["FY 2027 December", "FY 2027 January", "FY 2027 April"])
+
+    def test_default_rows_are_the_latest_and_the_steps_back(self):
+        months = [{"month": f"{y}-{m:02d}"} for y in (2025, 2026) for m in range(1, 13)][:23]   # to 2026-11
+        got = js_eval(MP_JS, "mpLedgerKeys(DATA, [0, 1, 2, 12])", months)
+        self.assertEqual(got, ["2026-11", "2026-10", "2026-09", "2025-11"])
+
+    def test_picked_rows_stay_where_the_data_have_them_and_short_data_fall_back_to_the_oldest(self):
+        months = [{"month": m} for m in ("2026-06", "2026-07", "2026-08", "2026-09")]
+        got = js_eval(MP_JS, "mpLedgerKeys(DATA, [0, 1, 2, 12], [null, '2026-06', '2019-01'])", months)
+        self.assertEqual(got, ["2026-09", "2026-06", "2026-07", "2026-06"])
+        self.assertEqual(js_eval(MP_JS, "mpLedgerKeys([], [0, 1])"), [])
+
+    def test_pct_chg_is_the_top_row_against_each_row(self):
+        quarters = [{"key": "2025-10", "early": 50, "late": 40, "whole": 45}, {"key": "2026-07", "early": 40, "late": 50, "whole": 45},
+                    {"key": "2026-10", "early": 60, "late": None, "whole": 60}]
+        got = js_eval(MP_JS, "mpLedgerRows(DATA, ['2026-10', '2026-07', '2025-10'])", quarters)
+        self.assertEqual(got[0]["chg"], {"early": None, "late": None, "whole": None})
+        self.assertAlmostEqual(got[1]["chg"]["early"], 0.5)                  # 60 against 40: QoQ +50 %
+        self.assertAlmostEqual(got[2]["chg"]["whole"], 60 / 45 - 1)          # YoY
+        self.assertIsNone(got[1]["chg"]["late"])                              # the running quarter has no late sessions yet
 
 
 @unittest.skipUnless(NODE, "node not installed")

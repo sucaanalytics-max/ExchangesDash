@@ -3914,7 +3914,13 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 #monthPhasePanel { margin-top: var(--space-4); }
 #monthPhasePanel:empty { display: none; }
 #monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
-#monthPhasePanel .mp-detail-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+#monthPhasePanel .mp-detail-h h3, #monthPhasePanel .mp-sub-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+#monthPhasePanel .mp-sub-h { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rx-rule); }
+/* The period ledger: Revenue Summary's .xl-period-table, full width with eight columns */
+#monthPhasePanel .mp-ledger-wrap { margin-top: 10px; }
+#monthPhasePanel .xl-period-table.mp-ledger { width: 100%; flex: none; border-right: 0; min-width: 640px; }
+#monthPhasePanel .mp-ledger .mp-l-per { width: 18%; }
+#monthPhasePanel .mp-ledger td { text-overflow: clip; }
 #monthPhasePanel tr.mp-out td { color: var(--rx-muted); }
 #monthPhasePanel .mp-months { max-height: 420px; overflow-y: auto; margin-top: 10px; }
 #monthPhasePanel .mp-months thead { position: sticky; top: 0; z-index: 2; }
