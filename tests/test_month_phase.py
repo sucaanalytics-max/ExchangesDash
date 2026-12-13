@@ -17,7 +17,7 @@ EXPIRY_JS = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "expiryRuleFor", "isScheduledEx
              "PRE_EXPIRY_DATES_CACHE", "preExpiryDateSet"]
 MP_JS = EXPIRY_JS + ["MONTH_PHASE_EXCHANGES", "MP_EARLY", "MP_LATE_TO", "MP_MIN_LATE", "MP_FIRST_DAY_MAX", "MP_MA", "MP_MIN_FIT",
                      "mpMonthOf", "mpAddMonths", "mpMonths", "mpPaired", "mpSample", "mpFit", "mpModel", "vixOLS",
-                     "mpOutReason", "mpCsv"]
+                     "mpOutReason", "mpQuarterOf", "mpQuarters", "mpWithChanges", "MP_PERIODS", "MP_MEASURES", "mpCsv"]
 
 
 def section(html, sid):
@@ -80,21 +80,73 @@ class SessionNumbering(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node not installed")
+class QuartersAndChanges(unittest.TestCase):
+    def test_indian_fy_quarter_of_a_month(self):
+        got = js_eval(MP_JS, "['2026-04', '2026-06', '2026-12', '2027-01', '2027-03'].map(mpQuarterOf)")
+        self.assertEqual([(q["key"], q["label"]) for q in got],
+                         [("2026-04", "Q1 FY 2027"), ("2026-04", "Q1 FY 2027"), ("2026-10", "Q3 FY 2027"),
+                          ("2027-01", "Q4 FY 2027"), ("2027-01", "Q4 FY 2027")])
+
+    def test_quarters_pool_their_months_sessions(self):
+        level = {"04": 10.0, "05": 20.0, "06": 30.0}
+        rows = [{"date": d, "total_rev": level.get(d[5:7], 5.0)} for d in weekdays("2025-01-13", "2025-07-08")]
+        got = js_eval(MP_JS, "mpQuarters(mpMonths(DATA, '2025-07'))", rows)
+        self.assertEqual([(q["label"], q["counted"], q["provisional"], q["partial"], q["reason"]) for q in got],
+                         [("Q4 FY 2025", False, False, True, "data start partway"), ("Q1 FY 2026", True, False, False, ""),
+                          ("Q2 FY 2026", False, True, False, "running quarter")])
+        q1 = got[1]
+        n = {m: len(weekdays(f"2025-{m}-01", f"2025-{m}-{30 if m != '05' else 31}")) for m in level}   # 22, 22, 21
+        self.assertEqual((q1["nEarly"], q1["nAll"]), (30, sum(n.values())))
+        self.assertAlmostEqual(q1["early"], 20.0)
+        self.assertAlmostEqual(q1["whole"], sum(level[m] * n[m] for m in level) / sum(n.values()))
+        self.assertAlmostEqual(q1["late"], sum(level[m] * (n[m] - 10) for m in level) / (sum(n.values()) - 30))
+
+    def test_changes_against_the_period_steps_back(self):
+        periods = [{"month": "2025-01", "early": 10, "late": 20, "whole": 15}, {"month": "2025-02", "early": 11, "late": 18, "whole": 15},
+                   {"month": "2026-01", "early": 12, "late": None, "whole": 18}, {"month": "2026-02", "early": 9, "late": 9, "whole": 9, "partial": True}]
+        got = js_eval(MP_JS, "mpWithChanges(DATA, { mom: 1, yoy: 12 }).map(p => p.chg)", periods)
+        self.assertEqual(got[0], {"mom": {"early": None, "late": None, "whole": None}, "yoy": {"early": None, "late": None, "whole": None}})
+        self.assertAlmostEqual(got[1]["mom"]["early"], 0.1)
+        self.assertAlmostEqual(got[1]["mom"]["late"], -0.1)
+        self.assertEqual(got[1]["mom"]["whole"], 0)
+        self.assertAlmostEqual(got[2]["yoy"]["early"], 0.2)
+        self.assertIsNone(got[2]["yoy"]["late"])                 # no late sessions yet
+        self.assertIsNone(got[2]["mom"]["early"])                # no Dec 2025
+        self.assertEqual(got[3]["mom"], {"early": None, "late": None, "whole": None})   # partial: numbering off
+
+    def test_quarters_compare_with_the_quarter_before_and_a_year_earlier(self):
+        quarters = [{"key": "2025-04", "early": 10, "late": 10, "whole": 10}, {"key": "2025-07", "early": 12, "late": 9, "whole": 11},
+                    {"key": "2026-04", "early": 15, "late": 12, "whole": 13}]
+        got = js_eval(MP_JS, "mpWithChanges(DATA, { qoq: 3, yoy: 12 }).map(p => p.chg)", quarters)
+        self.assertAlmostEqual(got[1]["qoq"]["early"], 0.2)
+        self.assertAlmostEqual(got[2]["yoy"]["late"], 0.2)
+        self.assertIsNone(got[2]["qoq"]["early"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
 class MonthCsv(unittest.TestCase):
-    def test_one_line_a_month_oldest_first_with_the_reason_a_month_is_out(self):
-        days = weekdays("2025-01-13", "2025-03-05")
-        rows = [{"date": d, "total_rev": 8.0 if int(d[8:]) <= 14 else 12.0} for d in days]
-        csv = js_eval(MP_JS, "mpCsv({ months: mpMonths(DATA, '2025-03') })", rows).splitlines()
-        self.assertEqual(csv[0], "month,early_adr_cr,early_sessions,late_adr_cr,late_sessions,month_adr_cr,month_sessions,"
-                                 "early_vs_late,counted,note")
+    def rows(self):
+        return [{"date": d, "total_rev": 8.0 if int(d[8:]) <= 14 else 12.0} for d in weekdays("2025-01-13", "2025-03-05")]
+
+    def test_one_line_a_month_oldest_first_with_changes_and_the_reason_a_month_is_out(self):
+        csv = js_eval(MP_JS, "mpCsv({ months: mpWithChanges(mpMonths(DATA, '2025-03'), { mom: 1, yoy: 12 }) })", self.rows()).splitlines()
+        self.assertEqual(csv[0], "month,early_adr_cr,early_sessions,early_mom,early_yoy,late_adr_cr,late_sessions,late_mom,late_yoy,"
+                                 "whole_adr_cr,whole_sessions,whole_mom,whole_yoy,early_vs_late,counted,note")
         self.assertEqual([line.split(",")[0] for line in csv[1:]], ["2025-01", "2025-02", "2025-03"])
         feb = csv[2].split(",")
-        # Feb 2025: 20 weekdays, the 1st–14th are 10 of them at 8, the 15th on 10 at 12
-        self.assertEqual(feb[1:8], ["8", "10", "12", "10", "10", "20", str(round(8 / 12 - 1, 4))])
-        self.assertEqual(feb[8:], ["yes", ""])
-        self.assertEqual(csv[1].split(",")[8:], ["no", "data start partway"])
+        # Feb 2025: 20 weekdays, the 1st–14th are 10 of them at 8, the 15th on 10 at 12; Jan is partial, so no MoM
+        self.assertEqual(feb[1:13], ["8", "10", "", "", "12", "10", "", "", "10", "20", "", ""])
+        self.assertEqual(feb[13:], [str(round(8 / 12 - 1, 4)), "yes", ""])
+        self.assertEqual(csv[1].split(",")[14:], ["no", "data start partway"])
         mar = csv[3].split(",")
-        self.assertEqual((mar[3], mar[4], mar[8], mar[9]), ("", "0", "no", "running month"))
+        self.assertEqual((mar[1], mar[3], mar[5], mar[6], mar[14], mar[15]), ("8", "0", "", "0", "no", "running month"))
+
+    def test_by_quarter(self):
+        csv = js_eval(MP_JS, "mpCsv({ quarters: mpWithChanges(mpQuarters(mpMonths(DATA, '2025-03')), { qoq: 3, yoy: 12 }) }, 'quarter')",
+                      self.rows()).splitlines()
+        self.assertTrue(csv[0].startswith("quarter,early_adr_cr,early_sessions,early_qoq,early_yoy,late_adr_cr"))
+        self.assertEqual(csv[1].split(",")[0], "Q4 FY 2025")
+        self.assertEqual(csv[1].split(",")[-2:], ["no", "running quarter"])
 
     def test_no_months(self):
         self.assertEqual(js_eval(MP_JS, "mpCsv(null)").count("\n"), 1)

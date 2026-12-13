@@ -164,8 +164,60 @@ function mpFit(sample) {
     bExp: coef('exp'), bPre: coef('pre'), bMexp: coef('mexp') };
 }
 
-// Everything the panel draws: per exchange { months, all: { paired, fit }, last12: { paired,
-// fit }, first, last } (null without rows). last12 = the 12 complete months before curMonth.
+// Indian FY quarter of a 'YYYY-MM' month: { key (its first month, 'YYYY-MM': Apr / Jul /
+// Oct / Jan), label ('Q3 FY 2027') }
+function mpQuarterOf(month) {
+  const y = +month.slice(0, 4), m = +month.slice(5, 7);
+  const q0 = [1, 4, 7, 10].filter(x => x <= m).pop();
+  return { key: `${y}-${String(q0).padStart(2, '0')}`, label: `Q${[4, 1, 2, 3][(q0 - 1) / 3]} FY ${m >= 4 ? y + 1 : y}` };
+}
+
+// mpMonths' months rolled up into Indian FY quarters, oldest first: { key, label, months,
+// early, late, whole (mean revenue per session over the quarter's sessions 1–10, 11–25 and
+// all of them, each month's numbering), nEarly, nLate, nAll, ratio, provisional (holds the
+// running month), partial (the data start partway through it: a partial first month, or
+// fewer than its 3 months), counted (all 3 months counted), reason ('' when counted) }.
+function mpQuarters(months) {
+  const by = new Map();
+  (months || []).forEach(x => {
+    const q = mpQuarterOf(x.month);
+    if (!by.has(q.key)) by.set(q.key, { ...q, months: [] });
+    by.get(q.key).months.push(x);
+  });
+  return [...by.values()].map(q => {
+    const ss = q.months.flatMap(x => x.sessions);
+    const e = ss.filter(s => s.n <= MP_EARLY), l = ss.filter(s => s.n > MP_EARLY && s.n <= MP_LATE_TO);
+    const avg = xs => (xs.length ? xs.reduce((a, s) => a + s.rev, 0) / xs.length : null);
+    const early = avg(e), late = avg(l), whole = avg(ss);
+    const provisional = q.months.some(x => x.provisional);
+    const partial = !provisional && (q.months.length < 3 || q.months.some(x => x.partial));
+    const counted = q.months.length === 3 && q.months.every(x => x.counted);
+    return { ...q, early, late, whole, nEarly: e.length, nLate: l.length, nAll: ss.length,
+      ratio: early != null && late > 0 ? early / late - 1 : null, provisional, partial, counted,
+      reason: counted ? '' : provisional ? 'running quarter' : partial ? 'data start partway' : 'a month not counted' };
+  });
+}
+
+// Adds chg[name] = { early, late, whole } to each period: the change against the period
+// `steps[name]` months back (keyed 'YYYY-MM' by key, or month for months), e.g. { mom: 1,
+// yoy: 12 }. null where either side has no value or is partial (its numbering is off).
+function mpWithChanges(periods, steps) {
+  const keyOf = p => p.key || p.month;
+  const by = new Map((periods || []).map(p => [keyOf(p), p]));
+  (periods || []).forEach(p => {
+    p.chg = {};
+    Object.entries(steps).forEach(([name, k]) => {
+      const b = by.get(mpAddMonths(keyOf(p), -k));
+      const c = f => (b && !p.partial && !b.partial && p[f] != null && b[f] > 0 ? p[f] / b[f] - 1 : null);
+      p.chg[name] = { early: c('early'), late: c('late'), whole: c('whole') };
+    });
+  });
+  return periods;
+}
+
+// Everything the panel draws: per exchange { months (with MoM / YoY), quarters (with QoQ /
+// YoY), all: { paired, fit }, last12: { paired, fit }, first, last } (null without rows).
+// last12 = the 12 complete months before curMonth.
 function mpModel(rowsByEx, curMonth = mpMonthOf()) {
   const from12 = mpAddMonths(curMonth, -12);
   const out = {};
@@ -176,7 +228,8 @@ function mpModel(rowsByEx, curMonth = mpMonthOf()) {
     if (!months.length) { out[ex] = null; return; }
     const window = fromMonth => ({ paired: mpPaired(months, fromMonth),
       fit: mpFit(mpSample(rows, ex, months, fromMonth ? fromMonth + '-01' : '')) });
-    out[ex] = { months, all: window(null), last12: window(from12), from12,
+    mpWithChanges(months, { mom: 1, yoy: 12 });
+    out[ex] = { months, quarters: mpWithChanges(mpQuarters(months), { qoq: 3, yoy: 12 }), all: window(null), last12: window(from12), from12,
       first: months[0].sessions[0].date, last: months[months.length - 1].sessions.slice(-1)[0].date };
   });
   return out;
@@ -188,6 +241,16 @@ function mpModel(rowsByEx, curMonth = mpMonthOf()) {
 let monthPhaseBuildSeq = 0;
 let MONTH_PHASE = null;
 let monthPhaseEx = null;
+// The month-by-month table and chart: 'month' or 'quarter'
+let monthPhasePeriod = 'month';
+// Each grain's changes, in table order, and its row label
+const MP_PERIODS = {
+  month: { label: 'Month', chg: [['mom', 'MoM'], ['yoy', 'YoY']] },
+  quarter: { label: 'Quarter', chg: [['qoq', 'QoQ'], ['yoy', 'YoY']] },
+};
+// [field, its session count, heading (by grain), CSV column prefix]
+const MP_MEASURES = [['early', 'nEarly', () => `Sessions 1–${MP_EARLY}`, 'early'], ['late', 'nLate', () => `Sessions ${MP_EARLY + 1}–${MP_LATE_TO}`, 'late'],
+  ['whole', 'nAll', per => (per === 'quarter' ? 'Whole quarter' : 'Whole month'), 'whole']];
 
 const mpMonthLabel = month => rxDate(month + '-01').replace(/^1 /, '');
 const mpT = t => (t == null ? '—' : `${t >= 0 ? '+' : '−'}${Math.abs(t).toFixed(1)}`);
@@ -206,43 +269,55 @@ function mpSummaryRows(model) {
   }).join('');
 }
 
-// Why a month is shown but not counted ('' when counted)
+// Why a month or quarter is shown but not counted ('' when counted)
 function mpOutReason(x) {
+  if (x.reason != null) return x.reason;
   if (x.counted) return '';
   if (x.provisional) return 'running month';
   if (x.partial) return 'data start partway';
   return x.nEarly < MP_EARLY ? `${x.nEarly} early sessions` : `${x.nLate} late sessions`;
 }
 
-// Every month, newest first, in numbers: the early, late and whole-month ADR with their
-// session counts and early ÷ late − 1; months not counted are greyed with the reason.
-function mpMonthTableHTML(m) {
+const mpPeriodLabel = x => x.label || mpMonthLabel(x.month);
+
+// Every month (or quarter), newest first, in numbers: for sessions 1–10, 11–25 and the
+// whole month, the ADR with its session count and its change (MoM and YoY, or QoQ and YoY),
+// then early ÷ late − 1; periods not counted are greyed with the reason.
+function mpPeriodTableHTML(m, per) {
+  const P = MP_PERIODS[per] || MP_PERIODS.month;
+  const list = per === 'quarter' ? m.quarters : m.months;
   const v = (x, n) => (x == null ? '—' : `${fmtNum(x, 2)} <span class="rx-foot">(${n})</span>`);
-  const rows = m.months.slice().reverse().map(x => {
+  const rows = list.slice().reverse().map(x => {
     const why = mpOutReason(x);
-    return `<tr${x.counted ? '' : ' class="mp-out"'}><td class="rx-l">${escHtml(mpMonthLabel(x.month))}</td>
-      <td>${v(x.early, x.nEarly)}</td><td>${v(x.late, x.nLate)}</td><td>${v(x.whole, x.nAll)}</td>
-      <td>${rxSignedPct(x.ratio)}</td><td class="rx-l">${why ? rxChip(why, 'warn') : ''}</td></tr>`;
+    const cells = MP_MEASURES.map(([f, nf]) => `<td class="mp-g">${v(x[f], x[nf])}</td>`
+      + P.chg.map(([c]) => `<td>${rxChangeHTML(x.chg?.[c]?.[f])}</td>`).join('')).join('');
+    return `<tr${x.counted ? '' : ' class="mp-out"'}><td class="rx-l">${escHtml(mpPeriodLabel(x))}</td>${cells}
+      <td class="mp-g">${rxSignedPct(x.ratio)}</td><td class="rx-l">${why ? rxChip(why, 'warn') : ''}</td></tr>`;
   }).join('');
+  const span = 1 + P.chg.length;
   return `<div class="rx-scroll mp-months"><table class="rx-table mp-month-table">
-    <thead><tr><th scope="col" class="rx-l">Month</th><th scope="col">Sessions 1–${MP_EARLY}</th><th scope="col">Sessions ${MP_EARLY + 1}–${MP_LATE_TO}</th><th scope="col">Whole month</th><th scope="col">Early ÷ late − 1</th><th scope="col" class="rx-l"></th></tr></thead>
+    <thead><tr><th scope="col" rowspan="2" class="rx-l">${P.label}</th>${MP_MEASURES.map(([, , h]) => `<th scope="colgroup" colspan="${span}" class="mp-g">${h(per)}</th>`).join('')}<th scope="col" rowspan="2" class="mp-g">Early ÷ late − 1</th><th scope="col" rowspan="2" class="rx-l"></th></tr>
+    <tr>${MP_MEASURES.map(() => `<th scope="col" class="mp-g">₹ Cr/day</th>${P.chg.map(([, h]) => `<th scope="col">${h}</th>`).join('')}`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="rx-foot">₹ Cr per session (average daily revenue); sessions in brackets. Newest first.</p>`;
+    <p class="rx-foot">₹ Cr per session (average daily revenue), sessions in brackets; ${P.chg.map(([, h]) => h).join(' and ')} compare the same sessions${per === 'quarter' ? ' (1–10 of each month, and so on)' : ''} with the ${per === 'quarter' ? 'previous quarter' : 'previous month'} and the same ${per} a year earlier. The running ${per} is to date. Newest first.</p>`;
 }
 
-// The month table as CSV, oldest first. Blank = none.
-function mpCsv(m) {
+// The month (or quarter) table as CSV, oldest first. Blank = none.
+function mpCsv(m, per = 'month') {
+  const P = MP_PERIODS[per] || MP_PERIODS.month;
+  const list = (per === 'quarter' ? m?.quarters : m?.months) || [];
   const f = x => (x == null || !isFinite(x) ? '' : String(Math.round(x * 10000) / 10000));
-  const head = ['month', 'early_adr_cr', 'early_sessions', 'late_adr_cr', 'late_sessions', 'month_adr_cr', 'month_sessions',
-    'early_vs_late', 'counted', 'note'];
-  const lines = (m?.months || []).map(x => [x.month, f(x.early), x.nEarly, f(x.late), x.nLate, f(x.whole), x.nAll,
-    f(x.ratio), x.counted ? 'yes' : 'no', mpOutReason(x)].join(','));
+  const head = [per].concat(MP_MEASURES.flatMap(([, , , col]) => [`${col}_adr_cr`, `${col}_sessions`].concat(P.chg.map(([c]) => `${col}_${c}`))),
+    ['early_vs_late', 'counted', 'note']);
+  const lines = list.map(x => [per === 'quarter' ? x.label : x.month]
+    .concat(MP_MEASURES.flatMap(([fld, nf]) => [f(x[fld]), x[nf]].concat(P.chg.map(([c]) => f(x.chg?.[c]?.[fld])))),
+      [f(x.ratio), x.counted ? 'yes' : 'no', mpOutReason(x)]).join(','));
   return [head.join(',')].concat(lines).join('\n') + '\n';
 }
 
 function mpDetailHTML(m, ex) {
   if (!m) return rxAlert(`No ${SHARE_EXCHANGE_NAMES[ex]} data loaded.`, 'info');
-  return `${mpMonthTableHTML(m)}
+  return `${mpPeriodTableHTML(m, monthPhasePeriod)}
     <div class="rx-pb">${rxCanvas('monthPhaseChart')}<div data-mp-leg></div></div>`;
 }
 
@@ -265,7 +340,7 @@ function renderMonthPhasePanel(el) {
     body: `<div class="rx-scroll"><table class="rx-table mp-table">
       <thead><tr><th scope="col" class="rx-l">Exchange</th><th scope="col" class="rx-l">Window</th><th scope="col">Months</th><th scope="col">Early below late</th><th scope="col">Early ÷ late − 1</th><th scope="col">Paired t</th><th scope="col">After expiry and weekday</th><th scope="col">t</th><th scope="col">Sessions</th></tr></thead>
       <tbody>${mpSummaryRows(model)}</tbody></table></div>
-      <div class="rx-ph mp-detail-h"><h3>Month by month</h3><div class="rx-ph-right">${rxSeg('mpEx', MONTH_PHASE_EXCHANGES.map(x => [x, SHARE_EXCHANGE_NAMES[x]]), ex, 'Exchange for month by month')}${model[ex] ? ' <button type="button" class="rx-btn" data-mp-csv>Download CSV</button>' : ''}</div></div>
+      <div class="rx-ph mp-detail-h"><h3>${monthPhasePeriod === 'quarter' ? 'Quarter by quarter' : 'Month by month'}</h3><div class="rx-ph-right">${rxSeg('mpPer', [['month', 'Month'], ['quarter', 'Quarter']], monthPhasePeriod, 'Months or quarters')} ${rxSeg('mpEx', MONTH_PHASE_EXCHANGES.map(x => [x, SHARE_EXCHANGE_NAMES[x]]), ex, 'Exchange for month by month')}${model[ex] ? ' <button type="button" class="rx-btn" data-mp-csv>Download CSV</button>' : ''}</div></div>
       ${mpDetailHTML(model[ex], ex)}`,
     foot: 'Negative = the first ten sessions ran below the rest of the month. The running month is shown, not counted.',
     how: mpHowHTML(),
@@ -276,8 +351,8 @@ function renderMonthPhasePanel(el) {
 
 function mpDrawChart(el, m, ex) {
   if (!m) return;
-  const months = m.months;
-  const labels = months.map(x => mpMonthLabel(x.month));
+  const months = monthPhasePeriod === 'quarter' ? m.quarters : m.months;
+  const labels = months.map(mpPeriodLabel);
   const col = (x, c) => (x.counted ? c : RX.light);
   rxChart('monthPhase', 'monthPhaseChart', 220, {
     type: 'bar',
@@ -300,8 +375,8 @@ function mpDrawChart(el, m, ex) {
   el.querySelector('[data-mp-leg]').innerHTML = rxLegend([
     { label: `Early, sessions 1–${MP_EARLY}`, color: RX.seq[1] },
     { label: `Late, sessions ${MP_EARLY + 1}–${MP_LATE_TO}`, color: RX.seq[4] },
-    { label: 'Not counted (running month, partial)', color: RX.light },
-  ]) + `<p class="rx-foot">${SHARE_EXCHANGE_NAMES[ex]}, ₹ Cr per session.</p>`;
+    { label: `Not counted (running ${monthPhasePeriod}, partial)`, color: RX.light },
+  ]) + `<p class="rx-foot">${SHARE_EXCHANGE_NAMES[ex]}, ₹ Cr per session, by ${monthPhasePeriod}.</p>`;
 }
 
 // The exchange toggle re-renders only this panel; wired once on the container
@@ -312,19 +387,21 @@ function monthPhaseWire(el) {
     if (e.target.closest('[data-mp-csv]')) {
       const m = MONTH_PHASE?.model[monthPhaseEx];
       if (!m) return;
-      const url = URL.createObjectURL(new Blob([mpCsv(m)], { type: 'text/csv' }));
+      const url = URL.createObjectURL(new Blob([mpCsv(m, monthPhasePeriod)], { type: 'text/csv' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `early-vs-late-${monthPhaseEx}-${m.last}.csv`;
+      a.download = `early-vs-late-${monthPhaseEx}-by-${monthPhasePeriod}-${m.last}.csv`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       return;
     }
-    const b = e.target.closest('[data-rx-seg="mpEx"] button[data-value]');
+    const b = e.target.closest('[data-rx-seg="mpEx"] button[data-value], [data-rx-seg="mpPer"] button[data-value]');
     if (!b || !MONTH_PHASE || b.getAttribute('aria-pressed') === 'true') return;
-    monthPhaseEx = b.dataset.value;
+    const group = b.closest('[data-rx-seg]').dataset.rxSeg;
+    if (group === 'mpPer') monthPhasePeriod = b.dataset.value;
+    else monthPhaseEx = b.dataset.value;
     renderMonthPhasePanel(el);
-    el.querySelector(`[data-rx-seg="mpEx"] button[data-value="${b.dataset.value}"]`)?.focus();
+    el.querySelector(`[data-rx-seg="${group}"] button[data-value="${b.dataset.value}"]`)?.focus();
   });
 }
 
