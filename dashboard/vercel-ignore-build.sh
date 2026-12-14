@@ -6,7 +6,7 @@
 #    pushes one after the 15:30 UTC, 19:15 UTC (MTF) and 01:45 UTC (MCX) slots
 #    and after manual runs.
 # 2. Bot data commits ("📊 NSE update: …", "📊 MTF update: …", "📊 Participants update: …", "📈 BSE share analysis: …",
-#    "📊 Futures basis update: …", "📡 Live update: …", "📈 Intraday prices: …", "📈 Options history: …",
+#    "📊 Futures basis update: …", "📊 Cash delivery update: …", "📡 Live update: …", "📈 Intraday prices: …", "📈 Options history: …",
 #    "📅 Results calendar: …") are skipped when everything
 #    changed since the last deploy is under data/: the day's data goes out with
 #    the "[deploy]" commit.
@@ -20,7 +20,7 @@ case "$MSG" in
   *"[deploy]"*)
     echo "Commit asks for a deploy — building"
     exit 1 ;;
-  "📊 "[NBM][SC][EX]" update: "* | "📊 MTF update: "* | "📊 Participants update: "* | "📊 Futures basis update: "* | \
+  "📊 "[NBM][SC][EX]" update: "* | "📊 MTF update: "* | "📊 Participants update: "* | "📊 Futures basis update: "* | "📊 Cash delivery update: "* | \
   "📈 "[NBM][SC][EX]" share analysis: "* | "📈 Intraday prices: "* | "📈 Options history: "* | \
   "📅 Results calendar: "* | \
   "📡 Live update: "* | "📡 "[BM][SC][EX]" Live update: "*)

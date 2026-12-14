@@ -72,6 +72,7 @@ class VercelIgnoreBuild(unittest.TestCase):
                     "📊 MTF update: 2026-10-19 — 2 new day(s)",
                     "📊 Participants update: 2026-11-12 — 14 new day(s)",
                     "📊 Futures basis update: 2026-12-07 — 1 new day(s)",
+                    "📊 Cash delivery update: 2026-12-14 — 2 new session file(s)",
                     "📈 NSE share analysis: 2026-10-19",
                     "📈 BSE share analysis: 2026-10-19",
                     "📈 MCX share analysis: 2026-10-19",

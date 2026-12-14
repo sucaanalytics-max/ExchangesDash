@@ -358,6 +358,23 @@ def _futures_basis_days(d):
     return out
 
 
+def _cash_delivery(d):
+    """cash_delivery: one row per (session, exchange), with delivery as a fraction of the traded
+    volume and value (each day's own; over a period, sum before dividing)."""
+    fields = d.get("fields") or []
+    out = []
+    for ex in ("nse", "bse"):
+        for r in d.get(ex) or []:
+            row = {"exchange": ex, **dict(zip(fields, r))}
+            q, v = row.get("qty"), row.get("value_cr")
+            row["deliv_share_qty"] = row["deliv_qty"] / q if q and row.get("deliv_qty") is not None else None
+            row["deliv_share_value"] = (row["deliv_value_cr"] / v
+                                        if v and row.get("deliv_value_cr") is not None else None)
+            out.append(row)
+    out.sort(key=lambda x: (x["date"], x["exchange"]))
+    return out
+
+
 def _futures_basis_trades(d):
     """futures_basis' signal tracker: one row per trade and entry (`signal` close, a day `late`)."""
     out = []
@@ -633,6 +650,14 @@ _reg("results_calendar", f"{D}results_calendar.json", _results_calendar,
      caveats=_static("Provisional dates are last year's for the same quarter + 52 weeks, not announcements.",
                      "filed_at is IST: the exchange's dissemination time, else the submission time; null until found. "
                      "Each name's next results with the rule's entry / exit closes are in .raw['names'][id]['next']."))
+_reg("cash_delivery", f"{D}cash_delivery.json", _cash_delivery,
+     "NSE and BSE cash market: shares and ₹ traded and delivered per session, one row per (date, exchange), "
+     "with delivery as a share of each", "shares / ₹ Cr", caveats=_static(
+         "NSE covers its EQ series only (cov = their share of NSE's cash value, about 0.994): NSE publishes no "
+         "delivery figure for other series. NSE's delivered value is DELIV_QTY x AVG_PRICE per security; BSE's "
+         "is its own DELIVERY VAL. deliv_share_* are fractions (0.4 = 40 %).",
+         "Over a period, sum deliv_qty and qty (or the values) before dividing; never average the daily shares. "
+         "Traded totals for the whole cash market are cash_quantity / cash_traded_value in nse_daily / bse_daily."))
 _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
      "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
      "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",

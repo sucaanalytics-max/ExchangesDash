@@ -648,6 +648,7 @@ const NAV_ICONS = {
   tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></svg>',
   target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   waterfall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><rect x="4" y="11" width="3" height="10"/><rect x="10.5" y="7" width="3" height="4"/><rect x="17" y="4" width="3" height="17"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 18v-5M10 18V8M14 18v-7M18 18V5"/></svg>',
   briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
 };
 
@@ -667,6 +668,8 @@ const NAV_ICONS = {
 // under each exchange's own view
 // VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX and All, the
 // commodity VIX; under every exchange view, after Regression where there is one
+// Traded Volume (js/23-traded-volume.js): NSE's and BSE's cash volume with delivery, and F&O
+// volume, under the NSE, BSE and NSE+BSE views (one tab; its sheet opens on the view's exchange)
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
 // under the All view only; so are Futures vs Cash (js/27-basis.js), which covers
 // the whole group's F&O names from its own file, and Signal Tracker, its signals
@@ -681,6 +684,7 @@ const EXCHANGE_TABS = {
     { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'valuation',  label: 'Valuation Model',     icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',          icon: 'tree' },
+    { id: 'volume',     label: 'Traded Volume',       icon: 'volume' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'participants', label: 'Participants',      icon: 'users' },
   ],
@@ -693,6 +697,7 @@ const EXCHANGE_TABS = {
     { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
+    { id: 'volume',     label: 'Traded Volume',       icon: 'volume' },
     { id: 'contracts',  label: 'Contracts to Premium', icon: 'ratio' },
     { id: 'participants', label: 'Participants',        icon: 'users' },
   ],
@@ -717,6 +722,7 @@ const EXCHANGE_TABS = {
     { id: 'revenue',      label: 'Revenue Summary',     icon: 'revenue' },
     { id: 'vix',        label: 'VIX',                 icon: 'vix' },
     { id: 'marketshare',  label: 'Market Share Trend',  icon: 'pie' },
+    { id: 'volume',       label: 'Traded Volume',       icon: 'volume' },
     { id: 'contracts',    label: 'Contracts to Premium', icon: 'ratio' },
   ],
 };
@@ -731,6 +737,7 @@ const TAB_TITLES = {
     vix: 'VIX — India VIX',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
+    volume: 'Traded Volume — cash, delivery and F&O',
     contracts: 'Contracts to Premium — NSE + BSE',
     participants: 'Participants — FII, DII, Pro, Client (NSE + NSDL)',
   },
@@ -743,6 +750,7 @@ const TAB_TITLES = {
     vix: 'VIX — India VIX',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
+    volume: 'Traded Volume — cash, delivery and F&O',
     contracts: 'Contracts to Premium — NSE + BSE',
     participants: 'Participants — FII, DII, Pro, Client (BSE + NSDL)',
   },
@@ -767,6 +775,7 @@ const TAB_TITLES = {
     revenue: 'NSE + BSE Revenue Summary',
     vix: 'VIX — India VIX',
     marketshare: 'NSE vs BSE Market Share Trend',
+    volume: 'Traded Volume — cash, delivery and F&O',
     contracts: 'Contracts to Premium — NSE + BSE',
   },
 };

@@ -42,6 +42,7 @@ on:
           - participants
           - nse-commodity
           - basis
+          - delivery
       cron:
         description: 'Set by Vercel Cron: the schedule slot this run stands in for. Leave empty for a manual run.'
         required: false
@@ -708,6 +709,78 @@ jobs:
           echo "::error::The futures basis run failed (see 'Run futures basis'); whatever it fetched was committed above."
           exit 1
 
+  delivery-update:
+    # Delivery in NSE's and BSE's cash markets (scripts/cash_delivery.py) →
+    # dashboard/data/cash_delivery.json, which the Traded Volume tab reads: NSE's
+    # sec_bhavdata_full and BSE's SCBSEALL file for each missing session (newest first,
+    # 30 a side a run within an 8-minute budget; a manual run with exchange 'delivery'
+    # fills every session since 2023-04-03 and asks again for days marked unavailable).
+    # Both exchanges post a day's file in the evening, so the 15:30 UTC slot carries the
+    # day's close. Needs nothing; in deploy's needs, so the [deploy] commit carries it.
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule != '45 1 * * 2-6' && github.event.schedule != '30 0 * * 0,6' && github.event.schedule != '15 19 * * 1-5') || github.event.inputs.exchange == 'all' || github.event.inputs.exchange == 'delivery' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    outputs:
+      new_days: ${{ steps.run.outputs.new_days }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run cash delivery
+        id: run
+        continue-on-error: true
+        env:
+          DELIVERY_FULL: ${{ github.event.inputs.exchange == 'delivery' }}
+        run: |
+          if [ "$DELIVERY_FULL" = "true" ]; then
+            python scripts/cash_delivery.py --backfill --retry
+          else
+            python scripts/cash_delivery.py
+          fi
+
+      - name: Commit cash delivery
+        env:
+          NEW_DAYS: ${{ steps.run.outputs.new_days || '0' }}
+        run: |
+          git config user.name "Research-Tusk"
+          git config user.email "research@tuskinvest.com"
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+          git add dashboard/data/cash_delivery.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "📊 Cash delivery update: $(TZ=Asia/Kolkata date +%F) — ${NEW_DAYS} new session file(s)"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            echo "Push rejected (concurrent job likely pushed first) — retrying with rebase, attempt $i…"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; echo "::error::Rebase conflict with origin/main"; exit 1; }
+            sleep $((RANDOM % 5 + 1))
+          done
+          echo "::error::Push still rejected after 5 attempts — data was NOT published"
+          exit 1
+
+      - name: Fail if an exchange refused
+        if: steps.run.outcome == 'failure'
+        run: |
+          echo "::error::The cash delivery run failed (see 'Run cash delivery'); whatever it fetched was committed above."
+          exit 1
+
   deploy:
     # Vercel skips the bot data commits above (dashboard/vercel-ignore-build.sh),
     # so the day's data is deployed by an empty "[deploy]" commit after the
@@ -716,7 +789,7 @@ jobs:
     # manual run. MCX closes after the 15:30 UTC slot, so its session is committed at
     # 00:30 UTC and goes live at 01:45 UTC (07:15 IST), not at the next 15:30 UTC.
     # Nothing is pushed when main's head is not a bot data commit (already deployed).
-    needs: [nse-update, bse-update, mcx-update, mtf-update, participants-update, basis-update, nse-share-analysis, bse-share-analysis, mcx-share-analysis]
+    needs: [nse-update, bse-update, mcx-update, mtf-update, participants-update, basis-update, delivery-update, nse-share-analysis, bse-share-analysis, mcx-share-analysis]
     if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.cron == '') || github.event.schedule == '30 15 * * 1-5' || inputs.cron == '30 15 * * 1-5' || github.event.schedule == '15 19 * * 1-5' || inputs.cron == '15 19 * * 1-5' || github.event.schedule == '45 1 * * 2-6' || inputs.cron == '45 1 * * 2-6') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -750,7 +823,7 @@ jobs:
           exit 1
 
   summary:
-    needs: [nse-update, bse-update, mcx-update, mtf-update, participants-update, basis-update, nse-share-analysis, bse-share-analysis, mcx-share-analysis, deploy]
+    needs: [nse-update, bse-update, mcx-update, mtf-update, participants-update, basis-update, delivery-update, nse-share-analysis, bse-share-analysis, mcx-share-analysis, deploy]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -775,5 +848,6 @@ jobs:
           echo "- **MTF:** ${{ needs.mtf-update.result }}, new or revised days ${{ needs.mtf-update.outputs.new_days || '0' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Participants:** ${{ needs.participants-update.result }}, new or revised days ${{ needs.participants-update.outputs.new_days || '0' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Futures basis:** ${{ needs.basis-update.result }}, new days ${{ needs.basis-update.outputs.new_days || '0' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cash delivery:** ${{ needs.delivery-update.result }}, new session files ${{ needs.delivery-update.outputs.new_days || '0' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Share analysis:** NSE ${{ needs.nse-share-analysis.result }}, BSE ${{ needs.bse-share-analysis.result }}, MCX ${{ needs.mcx-share-analysis.result }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Vercel deploy marker:** ${{ needs.deploy.result }}" >> $GITHUB_STEP_SUMMARY
