@@ -41,6 +41,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import time
 import zipfile
@@ -142,7 +143,8 @@ def parse_bse(body):
     rows = [r for r in csv.reader(io.StringIO(text), delimiter="|") if r]
     if not rows or not rows[0] or rows[0][0].strip().upper() != "DATE":
         return None, None
-    col = {h.strip().upper(): i for i, h in enumerate(rows[0])}
+    # Some days' headers spell DAY'S with a backtick or a curly quote (25 Apr 2024: DAY`S)
+    col = {re.sub(r"[`\u2018\u2019\u00b4]", "'", h.strip().upper()): i for i, h in enumerate(rows[0])}
     need = ("DATE", "DELIVERY QTY", "DELIVERY VAL", "DAY'S VOLUME", "DAY'S TURNOVER")
     if any(k not in col for k in need):
         return None, None

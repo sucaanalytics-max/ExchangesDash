@@ -653,7 +653,7 @@ _reg("results_calendar", f"{D}results_calendar.json", _results_calendar,
 _reg("cash_delivery", f"{D}cash_delivery.json", _cash_delivery,
      "NSE and BSE cash market: shares and ₹ traded and delivered per session, one row per (date, exchange), "
      "with delivery as a share of each", "shares / ₹ Cr", caveats=_static(
-         "NSE covers its EQ series only (cov = their share of NSE's cash value, about 0.994): NSE publishes no "
+         "NSE covers its EQ series only (cov = their share of NSE's cash value, usually about 0.99, 0.88 at the lowest on 25 Aug 2023): NSE publishes no "
          "delivery figure for other series. NSE's delivered value is DELIV_QTY x AVG_PRICE per security; BSE's "
          "is its own DELIVERY VAL. deliv_share_* are fractions (0.4 = 40 %).",
          "Over a period, sum deliv_qty and qty (or the values) before dividing; never average the daily shares. "

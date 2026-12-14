@@ -69,6 +69,13 @@ class Parse(unittest.TestCase):
         self.assertEqual(cd.parse_bse(bse_text(BSE_ROWS).encode())[0], "2026-12-11")
         self.assertEqual(cd.parse_bse(b"<html></html>"), (None, None))
 
+    def test_bse_header_with_a_backtick(self):
+        # 25 Apr 2024's file spells it DAY`S VOLUME / DAY`S TURNOVER
+        text = bse_text(BSE_ROWS).replace("DAY'S", "DAY`S")
+        day, s = cd.parse_bse(bse_zip(text))
+        self.assertEqual(day, "2026-12-11")
+        self.assertEqual((s["qty"], s["deliv_qty"]), (1100, 350))
+
     def test_a_day_without_trades_has_no_sums(self):
         self.assertEqual(cd.parse_bse(bse_text([]).encode()), (None, None))
 
