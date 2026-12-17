@@ -179,6 +179,10 @@ function regimeFinder(dailyRecent, projected) {
       let m;
       if ((m = /^Last (\d+) trading days$/i.exec(label))) return d.slice(-m[1]);
       if ((m = /^Previous (\d+) trading days$/i.exec(label))) return d.slice(-2 * m[1], -m[1]);
+      // The latest Monday … Friday, one of each (the Week table's "Latest Mon–Fri average")
+      if (/^Latest Mon.Fri average$/i.test(label)) {
+        return [1, 2, 3, 4, 5].map(k => d.filter(x => new Date(x + 'T00:00:00Z').getUTCDay() === k).pop()).filter(Boolean);
+      }
       const wd = WEEKDAYS.findIndex(w => label === w || label.endsWith(' ' + w + 's'));
       if (wd < 0) return null;
       const n = label === WEEKDAYS[wd] ? 1 : +((/last (\d+)/i.exec(label) || [])[1] || 1);

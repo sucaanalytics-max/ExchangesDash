@@ -43,7 +43,16 @@ const BRK_TABLES = {
   W:  { table: 'Week', head: 'Week>>', val: 'Val (In Cr)', comps: [['WoW', 'WoW', 'Last 5 trading days vs the 5 before'], ['vs last 45 days', 'vs 45D', 'Last 5 trading days vs the last 45']] },
   D:  { table: 'Weekday', head: 'Week>>', val: 'Val (In Cr)', comps: [['vs avg of last 3', 'Do 3D', 'vs the average of the last 3 such weekdays'], ['vs avg of last 10', 'Do 10D', 'vs the average of the last 10 such weekdays']] },
 };
-const BRK_WEEK_ORDER = [/^Last 5 /i, /^Previous 5 /i, /^Last 45 /i, /^Last 20 /i];
+// Week rows in the exchange Revenue Summary's order and wording (AB, 2 Dec 2026): Last 5, Prev 5, Last 10,
+// Last 20, Last 45, then the latest Monday … Friday averaged (the engine's 'Latest Mon–Fri average')
+const BRK_LATEST_WEEKDAYS = 'Latest Mon–Fri average';
+const BRK_WEEK_ORDER = [/^Last 5 /i, /^Previous 5 /i, /^Last 10 /i, /^Last 20 /i, /^Last 45 /i, /^Latest Mon.Fri /i];
+function brkWeekLabel(label) {
+  let m;
+  if ((m = /^Last (\d+) trading days$/i.exec(label))) return `Last ${m[1]} Days`;
+  if ((m = /^Previous (\d+) trading days$/i.exec(label))) return `Prev ${m[1]} Days`;
+  return label === BRK_LATEST_WEEKDAYS ? 'Mon–Fri Avg (Latest)' : label;
+}
 const BRK_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const BRK_FY_MONTHS = ['April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February', 'March'];
 
@@ -334,13 +343,35 @@ function brkPeriodSection(panel, type, notes) {
   return `<tbody class="xl-sec">${header}${body}</tbody>`;
 }
 
+// Hover text of the "Last 5 Days" row, from the panel's published cells: the last 5 days' average, and the latest
+// Monday … Friday (the weekday table's values) with their average (the Mon–Fri Avg (Latest) row). The exchange
+// version also lists the 5 sessions; the engine publishes no per-day panel figures, so this one doesn't.
+function brkLastFiveTitle(panel, rows) {
+  const amt = v => (v == null ? '—' : `₹${fmtNum(v, 2)} Cr`);
+  const last5 = rows.find(r => /^Last 5 /i.test(r.label)), monFri = rows.find(r => r.label === BRK_LATEST_WEEKDAYS);
+  // A lagging segment's days end earlier (brkLag): a combined panel says which, a single one ends there
+  const lag = brkLag(panel), asOf = BRK.summary.run?.as_of_date;
+  const combined = lag && BRK_COMBINED_PANELS.has(panel);
+  const end = combined || !lag ? asOf : lag.through;
+  const lagNote = combined ? ` (${BRK_SEGMENT_LABELS[lag.segment] || lag.segment} to ${l5Date(lag.through)})` : '';
+  const wd = brkRows(BRK.summary.cells.filter(c => c.panel === panel && c.period_type === 'asof' && c.table_name === BRK_TABLES.D.table), []);
+  const lines = [`Last 5 trading days${end ? ` to ${l5Date(end)}` : ''}${lagNote}: avg ${amt(last5?.value)}`];
+  const days = BRK_WEEKDAYS.map(d => wd.find(r => r.label === d)).filter(Boolean);
+  if (days.length) {
+    lines.push('One of each weekday (latest Mon–Fri):', ...days.map(r => `  ${r.label} · ${r.value == null ? '—' : fmtNum(r.value, 2)}`));
+    if (monFri) lines.push(`  → avg ${amt(monFri.value)}`);
+  }
+  return lines.join('\n');
+}
+
 function brkWeekSection(panel, notes) {
   const spec = BRK_TABLES.W;
   const cells = BRK.summary.cells.filter(c => c.panel === panel && c.period_type === 'asof' && c.table_name === spec.table);
   const rank = r => { const i = BRK_WEEK_ORDER.findIndex(re => re.test(r.label)); return i < 0 ? 99 : i; };
   const rows = brkRows(cells, notes).sort((a, b) => rank(a) - rank(b));
   const header = `<tr class="xl-col-hdr"><td>${spec.head}</td><td>${spec.val}</td>${spec.comps.map(c => `<td title="${c[2]}">${c[1]}</td>`).join('')}</tr>`;
-  const body = rows.map((r, i) => `<tr${i === 0 ? ' class="xl-r-cur"' : ''}><td>${escHtml(r.label)}</td><td>${brkValueCell(r, notes)}</td>${spec.comps.map(c => brkCompXL(r, c[0])).join('')}</tr>`).join('');
+  const label = r => (/^Last 5 /i.test(r.label) ? lastFiveLabel(brkLastFiveTitle(panel, rows), brkWeekLabel(r.label)) : escHtml(brkWeekLabel(r.label)));
+  const body = rows.map((r, i) => `<tr${i === 0 ? ' class="xl-r-cur"' : ''}><td>${label(r)}</td><td>${brkValueCell(r, notes)}</td>${spec.comps.map(c => brkCompXL(r, c[0])).join('')}</tr>`).join('');
   return `<tbody class="xl-sec">${header}${body}</tbody>`;
 }
 
