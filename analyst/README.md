@@ -152,7 +152,7 @@ pd.read_sql("""
 
 These are the rules in `CLAUDE.md` ("Business rules") that change results; the full text of each is in `docs/areas/business-rules.md`. Read that file once.
 
-1. **Rates.** Every revenue figure in `*_daily` is at **standard** rates, as on the dashboard: each day to 31 Dec 2026 at the rules of that date, each day from 1 Jan 2027 at the rules in force that day. **BSE revenue steps on 2027-01-01 by fee, not volume** (options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side, about +8 % in total): restate one side at the other's rates (`fee_register.pricing_rate`) before comparing across it. For revenue as actually charged, use `*_eff`. Slab-era periods are flat estimates there:
+1. **Rates.** Every revenue figure in `*_daily` is at **standard** rates, as on the dashboard: each day to 31 Dec 2026 at the rules in force on 31 Dec 2026 (so NSE's 2024 slab era is at today's flat rates), each day from 1 Jan 2027 at the rules in force that day. **BSE revenue steps on 2027-01-01 by fee, not volume** (options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side, about +8 % in total): restate one side at the other's rates (`fee_register.pricing_rate`) before comparing across it. For revenue as actually charged, use `*_eff`. Slab-era periods are flat estimates there:
    - NSE to 2024-09-30;
    - BSE options 2023-11-01 to 2024-09-30.
    

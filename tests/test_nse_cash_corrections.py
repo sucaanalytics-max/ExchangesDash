@@ -62,7 +62,7 @@ class ApplyCorrections(unittest.TestCase):
         self.assertEqual(len(out), 1)
         fixed = out[0]
         self.assertEqual(fixed["cash_traded_value"], 104981.80)
-        self.assertEqual(fixed["cash_rev"], nse.cash_revenue(104981.80))
+        self.assertEqual(fixed["cash_rev"], nse.cash_revenue(104981.80, nse.standard_rates("2025-06-13")["cash"]))
         self.assertEqual(fixed["total_rev"], round(fixed["fo_rev"] + fixed["cash_rev"], 4))
         self.assertEqual({k: fixed[k] for k in FO_FIELDS}, {k: before[k] for k in FO_FIELDS})
         self.assertEqual(fixed["cash_trades"], before["cash_trades"])   # entry carries no counts

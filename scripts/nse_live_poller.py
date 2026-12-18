@@ -46,8 +46,17 @@ IST = timezone(timedelta(hours=5, minutes=30))
 # ---------------------------------------------------------------------------
 # Take rates  (one-side × 2 = round-trip)
 # ---------------------------------------------------------------------------
-# Single source: scripts/take_rates.py
-from take_rates import NSE_TR_FUT as TR_FUT, NSE_TR_OPT as TR_OPT, NSE_TR_CASH as TR_CASH
+# Single source: scripts/fee_register.py, at the session's trade date (session_rates)
+import fee_register
+
+
+def session_rates(trade_date):
+    """{product: two-sided fraction} at standard rates for the session
+    `trade_date` (the live mktTimeStamp's 'YYYY-MM-DD', or the historical
+    files' 'dd-Mon-YYYY'; live_common.normalize_trade_date). A fee change
+    applies from the trade date it takes effect, so a late poll of the day
+    before keeps that day's rates. Today's IST date if the date does not parse."""
+    return fee_register.pricing_rates("NSE", normalize_trade_date(trade_date) or fee_register.ist_today())
 
 # ---------------------------------------------------------------------------
 # NSE endpoints
@@ -147,14 +156,15 @@ def fetch_live_turnover(session):
     fut_ctr = sum_counts(if_ctr, sf_ctr)
     fo_ctr  = sum_counts(opt_ctr, fut_ctr)
 
-    fut_rev   = fut_turnover * TR_FUT
-    opt_rev   = opt_premium  * TR_OPT
-    cash_rev  = cash_val     * TR_CASH
-    total_rev = fut_rev + opt_rev + cash_rev
-
-    # Use the most recent mktTimeStamp as the trade date
+    # Use the most recent mktTimeStamp as the trade date; revenue at its standard rates
     ts = (if_row.get("mktTimeStamp") or cm_row.get("mktTimeStamp") or "")
     trade_date = ts[:10] if ts else raw.get("asOnDate", "")
+    rates = session_rates(trade_date)
+
+    fut_rev   = fut_turnover * rates["fut"]
+    opt_rev   = opt_premium  * rates["opt"]
+    cash_rev  = cash_val     * rates["cash"]
+    total_rev = fut_rev + opt_rev + cash_rev
 
     has_data = bool(fut_turnover or opt_premium or cash_val)
     if has_data:
@@ -183,9 +193,9 @@ def fetch_live_turnover(session):
         "stock_options_premium":    so_prem,
         "options_premium":          round(opt_premium, 2),
         "cash_traded_value":        cash_val,
-        "take_rate_futures":        TR_FUT,
-        "take_rate_options":        TR_OPT,
-        "take_rate_cash":           TR_CASH,
+        "take_rate_futures":        rates["fut"],
+        "take_rate_options":        rates["opt"],
+        "take_rate_cash":           rates["cash"],
         "futures_revenue":          round(fut_rev,   4),
         "options_revenue":          round(opt_rev,   4),
         "cash_revenue":             round(cash_rev,  4),
@@ -260,9 +270,10 @@ def _fetch_historical_month(session):
         cv   = float(cm.get("CDT_TRADES_VALUES",      0) or 0)
         ft   = ifv + sfv
         op   = iop + sop
-        fr   = ft  * TR_FUT
-        orev = op  * TR_OPT
-        cr   = cv  * TR_CASH
+        rates = session_rates(d)
+        fr   = ft  * rates["fut"]
+        orev = op  * rates["opt"]
+        cr   = cv  * rates["cash"]
         history.append({
             "timestamp": d,
             "revenue": {

@@ -141,5 +141,36 @@ class BseSessionRates(unittest.TestCase):
         self.assertAlmostEqual(bse.session_rates("01/01/27")["cash"], 0.00006)
 
 
+class NseSessionRates(unittest.TestCase):
+    """NSE polls are priced at their trade date's standard rates (the live ISO date
+    or the historical files' dd-Mon-YYYY), so a future fee change applies from its date."""
+
+    def test_session_rates_follow_the_trade_date(self):
+        import fee_register as fr
+        from test_fee_pricing import future_nse_rule
+        self.assertAlmostEqual(nse.session_rates("2026-12-18")["opt"], fr.fraction(3553))
+        with future_nse_rule(frm="2027-07-01", rate=3600):
+            self.assertAlmostEqual(nse.session_rates("2027-06-30")["opt"], fr.fraction(3553))
+            self.assertAlmostEqual(nse.session_rates("2027-07-01")["opt"], fr.fraction(3600))
+            self.assertAlmostEqual(nse.session_rates("01-Jul-2027")["opt"], fr.fraction(3600))
+            self.assertAlmostEqual(nse.session_rates("30-Jun-2027")["opt"], fr.fraction(3553))
+            self.assertAlmostEqual(nse.session_rates("2027-07-01")["cash"], fr.fraction(307))
+
+    def test_a_poll_is_priced_at_its_trade_date(self):
+        import fee_register as fr
+        from test_fee_pricing import future_nse_rule
+
+        def dated(d):
+            rows = json.loads(json.dumps(NSE_ROWS).replace("2026-12-09", d))
+            return nse_parse(rows)
+        with future_nse_rule(frm="2027-07-01", rate=3600):
+            jun, jul = dated("2027-06-30"), dated("2027-07-01")
+        self.assertEqual((jun["trade_date"], jul["trade_date"]), ("2027-06-30", "2027-07-01"))
+        self.assertAlmostEqual(jun["take_rate_options"], fr.fraction(3553))
+        self.assertAlmostEqual(jul["take_rate_options"], fr.fraction(3600))
+        self.assertAlmostEqual(jul["options_revenue"], round(jul["options_premium"] * fr.fraction(3600), 4), places=3)
+        self.assertAlmostEqual(jul["cash_revenue"], jun["cash_revenue"])
+
+
 if __name__ == "__main__":
     unittest.main()

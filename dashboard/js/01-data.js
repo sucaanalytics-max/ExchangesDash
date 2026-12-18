@@ -144,7 +144,7 @@ function marketSig(ex) {
 // ── Fee basis: standard rates ────────────────────────────────────────────────
 // NSE and BSE revenue is shown at standard rates (CLAUDE.md, "Business rules";
 // scripts/fee_register.py pricing_rule): every day up to 31 Dec 2026 at the fee
-// rules in force on that date, every day from 1 Jan 2027 at the rules in force that
+// rules in force on 31 Dec 2026, every day from 1 Jan 2027 at the rules in force that
 // day. Up to then periods differ by volume alone; a comparison across a later fee
 // change (BSE options and cash, 1 Jan 2027) includes it. The dashboard file's
 // fee_pricing names the changes. The pipelines still write the date-effective
@@ -456,7 +456,7 @@ function buildFeeNote() {
     const changeText = changes.length
       ? ` ${changes.map(c => `${c.ex.toUpperCase()} from ${fmtLongDate(c.from)}: ${feeChangeText(c.changes)}`).join('; ')}, so a ${changes.map(c => c.ex.toUpperCase()).join(' or ')} comparison across that date includes the fee change, not volume alone.`
       : '';
-    parts.push(`<strong>${multi ? names(std) + ' fees' : 'Fees'} at standard rates:</strong> every trading day up to 31 Dec 2026 is priced at the statutory transaction fees in force on that date, and every day from 1 Jan 2027 at the fees in force that day (fee register). Up to then periods differ by volume alone.${changeText}`);
+    parts.push(`<strong>${multi ? names(std) + ' fees' : 'Fees'} at standard rates:</strong> every trading day up to 31 Dec 2026 is priced at the statutory transaction fees in force on 31 Dec 2026, and every day from 1 Jan 2027 at the fees in force that day (fee register). Up to then periods differ by volume alone.${changeText}`);
   }
   if (exs.includes('mcx')) {
     parts.push('MCX figures are source values (there is no turnover to re-price), so they are not re-priced.');
