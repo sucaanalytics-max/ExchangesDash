@@ -178,7 +178,7 @@ VALUATION_JS = ["valuationNum", "valuationIsoDate", "VALUATION_EXCHANGES", "VALU
                 "valuationDefaultsFrom", "valuationSameInput", "valuationInputOk", "readValuationOverrides",
                 "valuationInputsFor", "setValuationOverride", "valuationQuarterStart", "FEE_FWD_FIELDS", "feeForward", "valuationAdrPath", "valuationAdrModel",
                 "valuationRegBand", "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel",
-                "VALUATION_REG_BANDS"]
+                "VALUATION_REG_BANDS", "parseFYQuarter"]
 SHARE_FIT_JS = ["computeRollingMA", "SHARE_GATE", "shareOlsStats", "shareHoldout", "shareGateReasons", "shareFitFrom",
                 "shareLiveMa", "computeShareModel", "shareRatioStats", "shareResidualSE", "shareAbSeries", "shareAbStats"]
 
@@ -375,6 +375,12 @@ class ValuationFeeForward(unittest.TestCase):
         self.assertEqual(old["from"], "2027-01-01")
         self.assertEqual((new["factor"], new["from"]), (1, None))
         self.assertEqual((none["factor"], none["from"]), (1, None))
+        # an old-fee ADR estimate's ratio: forward ÷ the rates before the change, at the same mix, which stays
+        # put once every session in the 45 is at the new rates (factor 1)
+        for r in (old, new):
+            self.assertAlmostEqual(r["estFactor"], want, places=9)
+            self.assertEqual(r["changeFrom"], "2027-01-01")
+        self.assertEqual((none["estFactor"], none["changeFrom"]), (1, None))
 
     def test_adr_path_applies_the_factor_from_q4_fy27(self):
         names = ["valuationQuarterStart", "valuationAdrPath"]
@@ -386,6 +392,87 @@ class ValuationFeeForward(unittest.TestCase):
         self.assertAlmostEqual(p["adr"], 21.6)        # FY28 average, wholly at the new rates
         self.assertEqual(js_eval(names, "valuationQuarterStart(4, 2027)"), "2027-01-01")
         self.assertEqual(js_eval(names, "valuationQuarterStart(1, 2028)"), "2027-04-01")
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationEstimateFeeBasis(unittest.TestCase):
+    """The ADR estimate is priced at the fees of the quarter it was set for (adr_estimate_quarter, else the
+    start quarter): restated from 1 Jan 2027 when it is an old-fee figure, taken as entered when it is a
+    quarter from then on, so the fee change is never counted twice."""
+
+    FWD = {"factor": 1.08, "from": "2027-01-01", "changes": [], "estFactor": 1.08, "changeFrom": "2027-01-01"}
+
+    def run_model(self, start, q_label, quarter=None, overrides=None, fwd=None):
+        f = _valuation_inputs_file()
+        ed = f["exchanges"]["bse"]["editable"]
+        ed["adr_estimate_cr"] = 23
+        if quarter is None:
+            ed.pop("adr_estimate_quarter", None)
+        else:
+            ed["adr_estimate_quarter"] = quarter
+        c = {"start": start, "qLabel": q_label, "adr45": 22.0, "fit": None, "ratio": None, "fwd": fwd or self.FWD}
+        expr = """(() => {
+          const d = valuationDefaultsFrom(DATA.file);
+          const { v, edited } = valuationInputsFor(d, DATA.o, 'bse');
+          const m = valuationModel(DATA.c, v, 40.7884);
+          return { adrQ: v.adrQ, edited, est: m.pathEst.path.map(p => [p.label, p.adr, p.fee]),
+                   dma: m.path.path.map(p => [p.label, p.adr, p.fee]), estQ: m.estQ, estFee: m.estFee, estStale: m.estStale };
+        })()"""
+        return js_eval(VALUATION_JS, expr, {"file": f, "c": c, "o": overrides or {}})
+
+    def test_q3_estimate_is_restated_from_q4(self):
+        # today: the file's 23 is Q3 FY27's ADR at the old fees
+        for quarter in (None, "Q3 FY 2027"):
+            with self.subTest(quarter=quarter):
+                r = self.run_model({"q": 3, "fy": 2027}, "Q3 FY 2027", quarter)
+                self.assertEqual(r["est"][0], ["Q3 FY27", 23, False])
+                self.assertAlmostEqual(r["est"][1][1], 23 * 1.05 * 1.08, places=9)
+                self.assertTrue(r["estFee"])
+                self.assertFalse(r["estStale"])
+
+    def test_an_estimate_for_q4_is_taken_at_the_new_fees(self):
+        # January: a browser's own estimate for Q4 FY27 is already at the new fees: no factor
+        r = self.run_model({"q": 4, "fy": 2027}, "Q4 FY 2027", "Q3 FY 2027", {"bse": {"adr": 25}})
+        self.assertEqual(r["edited"], ["adr"])
+        self.assertIsNone(r["adrQ"])
+        self.assertEqual(r["est"][0], ["Q4 FY27", 25, False])
+        self.assertAlmostEqual(r["est"][1][1], 25 * 1.05, places=9)
+        self.assertEqual((r["estQ"], r["estFee"], r["estStale"]), ("Q4 FY 2027", False, False))
+        # the 45 DMA mixes Dec and Jan sessions: still re-priced at the new fees
+        self.assertEqual(r["dma"][0][2], True)
+        self.assertAlmostEqual(r["dma"][0][1], 22.0 * 1.08, places=9)
+
+    def test_a_file_estimate_left_from_q3_is_restated_and_flagged(self):
+        r = self.run_model({"q": 4, "fy": 2027}, "Q4 FY 2027", "Q3 FY 2027")
+        self.assertEqual(r["adrQ"], "Q3 FY 2027")
+        self.assertAlmostEqual(r["est"][0][1], 23 * 1.08, places=9)
+        self.assertEqual((r["estFee"], r["estStale"]), (True, True))
+        # the same file updated for Q4: as entered, not flagged
+        r = self.run_model({"q": 4, "fy": 2027}, "Q4 FY 2027", "Q4 FY 2027")
+        self.assertEqual(r["est"][0], ["Q4 FY27", 23, False])
+        self.assertEqual((r["estFee"], r["estStale"]), (False, False))
+
+    def test_a_q3_estimate_keeps_its_ratio_once_the_45_are_all_at_new_fees(self):
+        # February: the 45 sessions are all at the new fees (factor 1), but a Q3 figure still needs × old-to-new
+        fwd = {"factor": 1, "from": None, "changes": [], "estFactor": 1.08, "changeFrom": "2027-01-01"}
+        r = self.run_model({"q": 4, "fy": 2027}, "Q4 FY 2027", "Q3 FY 2027", fwd=fwd)
+        self.assertAlmostEqual(r["est"][0][1], 23 * 1.08, places=9)
+        self.assertEqual((r["estFee"], r["estStale"]), (True, True))
+        self.assertEqual(r["dma"][0][1:], [22.0, False])
+        # no change on record: nothing to restate
+        r = self.run_model({"q": 3, "fy": 2027}, "Q3 FY 2027", "Q3 FY 2027",
+                           fwd={"factor": 1, "from": None, "changes": [], "estFactor": 1, "changeFrom": None})
+        self.assertEqual(r["est"][1][1:], [23 * 1.05, False])
+        self.assertFalse(r["estFee"])
+
+    def test_a_bad_quarter_is_ignored_not_fatal(self):
+        r = self.run_model({"q": 3, "fy": 2027}, "Q3 FY 2027", "Q3 2027")
+        self.assertIsNone(r["adrQ"])
+        self.assertTrue(r["estFee"])
+
+    def test_committed_file_tags_bse_with_q3(self):
+        self.assertEqual(_valuation_inputs_file()["exchanges"]["bse"]["editable"]["adr_estimate_quarter"], "Q3 FY 2027")
+        self.assertEqual(_valuation_inputs_file()["exchanges"]["bse"]["editable"]["adr_estimate_cr"], 23)
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -606,7 +693,9 @@ class ValuationInputs(unittest.TestCase):
         self.assertEqual(parsed["fy"], 2028)
         self.assertEqual(parsed["ex"]["bse"], {"adr": 23, "g": 5, "pe0": 40, "pe1": 45, "pe2": 50, "w0": 25, "w1": 25,
                                                "w2": 50, "from": "2025-01-01", "oi": 2363.6982, "margin": 51, "days": 247,
-                                               "d1": 18, "d2": 6, "band": "pct"})
+                                               "d1": 18, "d2": 6, "adrQ": "Q3 FY 2027", "band": "pct"})
+        # BSE's estimate is tagged with the quarter it was set for (its fee basis); MCX and NSE are not
+        self.assertEqual([parsed["ex"][ex]["adrQ"] for ex in ("mcx", "nse")], [None, None])
         # Every exchange's Regression Bear / Bull is the % (A/B) band (regression_band, 10 Dec 2026)
         self.assertEqual([parsed["ex"][ex]["band"] for ex in ("bse", "mcx", "nse")], ["pct"] * 3)
         self.assertEqual(parsed["bandBad"], [])
