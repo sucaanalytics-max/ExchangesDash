@@ -12,7 +12,7 @@ Environment variables (set as GitHub Secrets):
 import json
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from collections import OrderedDict
 
@@ -831,6 +831,14 @@ def seg_summary(daily_data, rev_key):
     }
 
 
+def standard_turnover(r):
+    """{product: turnover (₹ Cr)} a row's revenue is charged on: futures on
+    notional, options on premium, cash on traded value."""
+    return {"fut": float(r.get("futures_turnover") or 0),
+            "opt": float(r.get("options_premium_turnover") or 0),
+            "cash": float(r.get("cash_traded_value") or 0)}
+
+
 def compute_enriched(daily, quarterly):
     enriched = {
         "summary_total": seg_summary(daily, "total_rev"),
@@ -843,11 +851,19 @@ def compute_enriched(daily, quarterly):
     cq = quarterly[-1] if quarterly else None
     if cq:
         days_so_far = cq["days"]
+        q_rows = [r for r in daily if r.get("fy_quarter") == cq["quarter"]]
+        last_date = max(r["date"] for r in q_rows)
         expected_days, days_basis = trading_calendar.quarter_sessions(
-            "bse", cq["quarter"], days_so_far, max(r["date"] for r in daily if r.get("fy_quarter") == cq["quarter"]))
+            "bse", cq["quarter"], days_so_far, last_date)
         daily_avg = float(cq["total_rev"]) / max(days_so_far, 1)
         other_income_ratio = 0.15  # BSE ~15% other income
-        txn_rev_extrap = daily_avg * expected_days
+        # The sessions left at the fees in force on their own dates
+        # (fee_register.projection_delta): 0 unless a fee change falls in them.
+        rest = fee_register.projection_delta(
+            "BSE", q_rows, standard_turnover,
+            (date.fromisoformat(last_date) + timedelta(days=1)).isoformat(),
+            fee_register.quarter_bounds(cq["quarter"])[1])
+        txn_rev_extrap = daily_avg * expected_days + rest["per_day"] * max(expected_days - days_so_far, 0)
         total_rev_pred = txn_rev_extrap * (1 + other_income_ratio)
         enriched["pnl_predictor"] = {
             "daily_avg_rev": round(daily_avg, 4),
@@ -857,6 +873,7 @@ def compute_enriched(daily, quarterly):
             "transaction_rev_extrapolated": round(txn_rev_extrap, 2),
             "other_income_ratio": round(other_income_ratio, 4),
             "total_revenue_predicted": round(total_rev_pred, 2),
+            **fee_register.projection_fields(rest, None, cq, days_so_far),
         }
     else:
         enriched["pnl_predictor"] = {}

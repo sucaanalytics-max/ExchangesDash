@@ -373,6 +373,82 @@ def pricing_meta(exchange):
     }
 
 
+def restatement(exchange, rows, turnover, dates):
+    """Per product, the change in revenue per session (₹ Cr) if the sessions
+    `rows` (each with a "date") traded on `dates` instead: each row's turnover
+    (`turnover(row)` -> {product: ₹ Cr}) charged at the standard rates of each
+    of `dates` rather than its own date's, averaged over the rows and the dates.
+    Projections add it to a period's revenue per session so the sessions they
+    run over are at the fees in force on their own dates (a mid-quarter fee
+    change lands on its date, never on the whole quarter). Exactly 0.0 for a
+    product whose rate is the same on every row's date and every date in
+    `dates`, so a projection with no fee change is unchanged to the bit."""
+    out = {p: 0.0 for p in PRODUCTS}
+    if not rows or not dates:
+        return out
+    turns = [turnover(r) for r in rows]
+    for p in PRODUCTS:
+        own = [pricing_rate(exchange, p, r["date"]) for r in rows]
+        at = [pricing_rate(exchange, p, d) for d in dates]
+        total = 0.0
+        for t in set(at):
+            k = at.count(t)
+            total += k * sum(tv[p] * (t - o) for tv, o in zip(turns, own))
+        out[p] = total / (len(rows) * len(dates))
+    return out
+
+
+def changes_between(exchange, first, last):
+    """pricing_meta(exchange)["changes"] that take effect from `first` to `last`
+    (ISO dates, both included)."""
+    return [c for c in pricing_meta(exchange)["changes"] if first <= c["effective_from"] <= last]
+
+
+def projection_delta(exchange, rows, turnover, first, last):
+    """How a projection of `rows`' pace (a quarter's sessions so far) over the
+    sessions from `first` to `last` (ISO, both included; the open weekdays,
+    trading_calendar.open_weekdays) changes at the fees in force on those days:
+    {"per_product": restatement per product, "per_day": their sum (₹ Cr a
+    session), "changes": the fee changes in play (changes_between the day
+    after the first row and `last`)}. per_day is exactly 0.0 when no fee
+    change touches the rows or the span."""
+    import trading_calendar
+    dates = trading_calendar.open_weekdays(exchange, first, last) if first <= last else []
+    per = restatement(exchange, rows, turnover, dates)
+    after_first = ((date.fromisoformat(min(r["date"] for r in rows)) + timedelta(days=1)).isoformat()
+                   if rows else first)
+    return {"per_product": per, "per_day": sum(per.values()),
+            "changes": changes_between(exchange, after_first, last) if after_first <= last else []}
+
+
+def projection_fields(rest, nxt, period, days_so_far):
+    """The Revenue Predictor's fee keys (pnl_predictor), from projection_delta
+    for the sessions left (`rest`) and the next quarter (`nxt`, or None);
+    `period` is the quarter so far ({product}_rev over `days_so_far` sessions):
+      rest_fee_ratio          {opt, fut, cash}: the sessions left's revenue per
+                              session at their own fees ÷ the quarter-to-date
+                              average as charged (1.0 with no change; 1.0 for a
+                              product with no revenue so far). The dashboard's
+                              Revenue Predictor scales its pace for the
+                              sessions left by it.
+      rest_fee_delta_per_day  ₹ Cr a session added for the sessions left
+      next_fee_delta_per_day  ₹ Cr a session added for the next quarter (None
+                              without `nxt`)
+      fee_changes             the fee changes behind them
+    nse_pipeline and bse_pipeline write them."""
+    ratio = {}
+    for p in PRODUCTS:
+        adr = float(period.get(f"{p}_rev") or 0) / max(days_so_far, 1)
+        ratio[p] = round(1 + rest["per_product"][p] / adr, 6) if adr else 1.0
+    changes = {(c["product"], c["effective_from"]): c for c in rest["changes"] + (nxt or {}).get("changes", [])}
+    return {
+        "rest_fee_ratio": ratio,
+        "rest_fee_delta_per_day": round(rest["per_day"], 4),
+        "next_fee_delta_per_day": round(nxt["per_day"], 4) if nxt else None,
+        "fee_changes": [changes[k] for k in sorted(changes, key=lambda k: (k[1], k[0]))],
+    }
+
+
 def combined_basis(bases):
     """fee_basis for a row priced with several rules: the least exact one."""
     return max(bases, key=_BASIS_RANK.__getitem__)

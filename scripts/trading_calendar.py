@@ -119,6 +119,21 @@ def quarter_sessions(exchange, quarter, sessions_so_far, last_date):
             f"holiday calendar; {unknown} weekday(s) after {HOLIDAYS_KNOWN_TO} estimated from a year earlier")
 
 
+def open_weekdays(exchange, first, last):
+    """ISO weekdays from `first` to `last` (both included) that are not one of the
+    exchange's HOLIDAYS. Weekdays after HOLIDAYS_KNOWN_TO are all included (their
+    holidays are not known yet): use for which days a span covers, and
+    quarter_sessions for how many sessions it holds."""
+    from datetime import date, timedelta
+    holidays = HOLIDAYS[exchange.lower()]
+    day, end, out = date.fromisoformat(first), date.fromisoformat(last), []
+    while day <= end:
+        if day.weekday() < 5 and day.isoformat() not in holidays:
+            out.append(day.isoformat())
+        day += timedelta(days=1)
+    return out
+
+
 def equity_days_pre_fy24():
     """ISO dates of the equity trading days from 1 Apr 2021 to 2 Apr 2023, oldest first."""
     from datetime import date, timedelta

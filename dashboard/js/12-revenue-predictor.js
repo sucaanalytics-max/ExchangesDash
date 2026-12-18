@@ -45,9 +45,10 @@ function nsePendingActualQuarters() {
 // The quarter's transaction revenue = revenue banked so far + daily revenue
 // for the sessions left × those sessions. Bear, Base and Bull show side by
 // side: Base runs the sessions left at the expiry-aware pace (predictorRestMix),
-// Bear / Bull scale it ∓ a spread (15 % unless edited). At the flat
-// quarter-to-date pace predictorScenario reproduces the pipeline's
-// extrapolation (pnl_predictor), and for NSE its default ratio-model forecast
+// Bear / Bull scale it ∓ a spread (15 % unless edited). The pace for the
+// sessions left is restated at the fees in force on their dates
+// (predictorFeeRestate). At the flat quarter-to-date pace so restated
+// predictorScenario reproduces the pipeline's extrapolation (pnl_predictor), and for NSE its default ratio-model forecast
 // line for line (the P&L's "Published" column). NSE carries the ratio model to PAT and
 // EPS; BSE uses the Excel "Quarterly Predictor" (other income and PAT margin);
 // MCX stops at revenue (no MCX P&L inputs in this repo).
@@ -315,6 +316,21 @@ function predictorRestMix(ex, ctx, days, dailyAll) {
   return { perSeg, mix: { e: E, p: P, o: O }, src, avg: b, rest };
 }
 
+// The sessions left at the fees in force on their own dates: each segment's pace
+// × the pipeline's pnl_predictor.rest_fee_ratio (fee_register.projection_fields:
+// 1 with no fee change ahead, and in files written before it). MCX has none.
+function predictorFeeRestate(perSeg, ratio) {
+  return Object.fromEntries(Object.entries(perSeg).map(([k, x]) => [k, x * (ratio && ratio[k] != null && isFinite(ratio[k]) ? +ratio[k] : 1)]));
+}
+
+// The fee changes the forecast restates ("" with none): from pnl_predictor.fee_changes
+function predictorFeeNote(p) {
+  const ch = (p && p.fee_changes) || [];
+  if (!ch.length) return '';
+  const from = ch.reduce((m, c) => (c.effective_from < m ? c.effective_from : m), ch[0].effective_from);
+  return `Sessions from ${fmtLongDate(from)} are at the fees in force then (${feeChangeText(ch)}): the pace for the sessions left is restated at those fees, not run at the fees the quarter so far was charged.`;
+}
+
 // "29 left: 4 expiry · 4 pre-expiry · 21 other"
 function predictorMixText(mix, rest) {
   if (!mix) return `${rest} left, each at the quarter-to-date average`;
@@ -355,7 +371,10 @@ function buildRevenuePredictor(ex) {
   // Base: the expiry-aware pace for the sessions left (flat QTD for MCX)
   const restMix = predictorRestMix(ex, ctx, ctx.days, DATA.daily_all || DATA.daily || []);
   const defaults = predictorDefaults(ex, ctx);
-  ctx.segs.forEach(k => { defaults[k] = restMix.perSeg[k]; });
+  const pred = ENRICHED_DATA.pnl_predictor || {};
+  const restPace = predictorFeeRestate(restMix.perSeg, pred.rest_fee_ratio);
+  ctx.segs.forEach(k => { defaults[k] = restPace[k]; });
+  const feeNote = predictorFeeNote(pred);
   // This browser's saved edits for this quarter, over the defaults
   const v = { ...defaults };
   const saved = readPredictorSaved(ex, cqL);
@@ -394,6 +413,7 @@ function buildRevenuePredictor(ex) {
   const baseHow = `<li>Transaction revenue = revenue banked in the ${ctx.n} sessions so far + daily revenue × the sessions left. ${restMix.mix
       ? `Base runs the sessions left at the expiry-aware pace: ${predictorMixText(restMix.mix, restMix.rest)}, each kind at its average (${PREDICTOR_BUCKETS.map(([k, l]) => `${l}: ${restMix.src[k]}`).join('; ')}). The expiries counted are ${name}’s own weekly expiries, scheduled over the weekdays left; holidays are not known in advance, so the split is scaled to the sessions left.`
       : 'Base runs the sessions left at the quarter-to-date average.'}</li>
+      ${feeNote ? `<li>${feeNote}</li>` : ''}
       <li>Bear / Bull: the Base daily revenue for the sessions left ∓ ${fmtNum(spread, 0)} % (the spread is an input).</li>`;
   // The pipeline lists the base quarters it measured the other charges on
   // (other_txn_basis); none means it could not (or the file predates them).
@@ -406,7 +426,7 @@ function buildRevenuePredictor(ex) {
       ${ctx.special ? `<li>The quarter's special sessions (Muhurat, DR tests), ${rxCr(ctx.special, 2)}, stay out of every average and session count but are revenue NSE charges, so they are added as banked. They are not carried into ${nextL}.</li>` : ''}
       <li>Other operating revenue (${fmtPct(model.other_operating_revenue_ratio)}) and other income (${fmtPct(model.non_operating_income_ratio)}) scale with transaction revenue; operating expenses (${fmtPct(model.operating_expense_ratio)}) and depreciation (${fmtPct(model.depreciation_ratio)}) scale with operating revenue; associates ${rxCr(model.share_profit_associates)}; tax at the ${shortQuarterRange(model.tax_rate_quarters)} effective rate (${fmtPct(model.tax_rate)}).</li>
       <li>Ratios come from actual ${nseQuarterRange(model.base_quarters)}${Object.keys(model.one_offs_excluded || {}).length ? `, one-offs excluded (${Object.entries(model.one_offs_excluded).map(([q, o]) => `${nseOneOffText(o)} in ${q}`).join('; ')})` : ''}. Forecasts carry no one-offs.</li>
-      <li>“Published” is the pipeline’s own default forecast (flat quarter-to-date pace). ${nextL} runs the same pace per session, the daily files’ revenue and the other transaction charges, over its own ${ENRICHED_DATA.pnl_predicted_quarters?.[nextL]?.trading_days ? `${ENRICHED_DATA.pnl_predicted_quarters[nextL].trading_days} ` : ''}expected sessions; a strong or weak quarter is not carried forward as a trend. ${NSE_EBITDA_DEF}</li>
+      <li>“Published” is the pipeline’s own default forecast (flat quarter-to-date pace, at the fees in force on each session’s date). ${nextL} runs the same pace per session at its own fees, the daily files’ revenue and the other transaction charges, over its own ${ENRICHED_DATA.pnl_predicted_quarters?.[nextL]?.trading_days ? `${ENRICHED_DATA.pnl_predicted_quarters[nextL].trading_days} ` : ''}expected sessions; a strong or weak quarter is not carried forward as a trend. ${NSE_EBITDA_DEF}</li>
     </ul>`) : '';
   const howBSE = rxHow('How this estimate works', `<ul>${baseHow}
       <li>Other income and PAT margin are the starting values of the Excel “Quarterly Predictor”; BSE’s reported P&amp;L is not in this repo, so there are no actuals to compare against.</li>

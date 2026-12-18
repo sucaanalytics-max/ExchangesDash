@@ -297,6 +297,136 @@ class NsePricing(unittest.TestCase):
             self.assertIn("NSE 2027-07-01", problems[0])
 
 
+class ForecastAtFutureFees(unittest.TestCase):
+    """The P&L forecasts run the sessions ahead at the fees in force on their own
+    dates (fee_register.projection_delta / projection_fields), so a fee change
+    mid-quarter restates only the sessions from its date."""
+
+    JAN = [d for d in __import__("trading_calendar").open_weekdays("nse", "2027-01-01", "2027-01-15")]
+
+    @staticmethod
+    def _build(rows):
+        pnl = json.loads((ROOT / "dashboard" / "data" / "nse_dashboard_data.json").read_text()).get("pnl") or []
+        with contextlib.redirect_stdout(__import__("io").StringIO()):
+            return nse.build_outputs(rows, pnl, [], {})["enriched"]
+
+    def test_no_change_is_exactly_zero(self):
+        rows = [nse_row(d) for d in self.JAN]
+        got = fr.projection_delta("NSE", rows, nse.standard_turnover, "2027-01-16", "2027-03-31")
+        self.assertEqual(got["per_product"], {"fut": 0.0, "opt": 0.0, "cash": 0.0})
+        self.assertEqual((got["per_day"], got["changes"]), (0.0, []))
+        p = self._build(rows)["pnl_predictor"]
+        self.assertEqual(p["rest_fee_ratio"], {"fut": 1.0, "opt": 1.0, "cash": 1.0})
+        self.assertEqual((p["rest_fee_delta_per_day"], p["next_fee_delta_per_day"], p["fee_changes"]), (0.0, 0.0, []))
+        self.assertEqual(p["segments_rev_extrapolated"], round(p["daily_avg_rev"] * p["expected_trading_days"], 2))
+
+    def test_bse_quarter_projected_past_1_jan_2027(self):
+        # Q3 FY 2027's pace run over Q4's sessions: options × 3,550 / 3,250, cash × 300 / 375
+        rows = [{"date": d, "futures_turnover": 1000.0, "options_premium_turnover": 60000.0,
+                 "cash_traded_value": 7000.0} for d in ("2026-12-28", "2026-12-29", "2026-12-30")]
+        got = fr.projection_delta("BSE", rows, bse.standard_turnover, "2027-01-01", "2027-03-31")["per_product"]
+        self.assertAlmostEqual(got["opt"], 60000 * (fr.fraction(3550) - fr.fraction(3250)), places=9)
+        self.assertAlmostEqual(got["cash"], 7000 * (fr.fraction(300) - fr.fraction(375)), places=9)
+        self.assertEqual(got["fut"], 0.0)
+        # inside Q3 nothing changes, so the BSE predictor is untouched before 1 Jan
+        self.assertEqual(fr.projection_delta("BSE", rows, bse.standard_turnover, "2026-12-31", "2026-12-31")["per_day"], 0.0)
+
+    def test_rows_already_at_the_new_fee_are_not_restated_again(self):
+        # half the sessions so far before a change, half after: only the old half moves
+        with future_nse_rule("2027-01-08"):
+            rows = [nse_row(d) for d in self.JAN]
+            got = fr.projection_delta("NSE", rows, nse.standard_turnover, "2027-01-18", "2027-01-29")
+            old = sum(d < "2027-01-08" for d in self.JAN)
+            prem = rows[0]["io_premium"] + rows[0]["so_premium"]
+            want = old / len(rows) * prem * (fr.fraction(3600) - fr.fraction(3553))
+            self.assertAlmostEqual(got["per_product"]["opt"], want, places=9)
+            self.assertEqual([c["effective_from"] for c in got["changes"]], ["2027-01-08"])
+
+    def test_nse_change_mid_quarter_restates_only_the_sessions_from_its_date(self):
+        with future_nse_rule("2027-02-01"):
+            rows = [nse_row(d) for d in self.JAN]            # all charged at 3,553
+            enr = self._build(rows)
+        p = enr["pnl_predictor"]
+        n, days = p["trading_days_so_far"], p["expected_trading_days"]
+        prem = rows[0]["io_premium"] + rows[0]["so_premium"]
+        step = prem * (fr.fraction(3600) - fr.fraction(3553))         # ₹ Cr a session at 3,600
+        left = __import__("trading_calendar").open_weekdays("nse", "2027-01-16", "2027-03-31")
+        share = sum(d >= "2027-02-01" for d in left) / len(left)
+        self.assertAlmostEqual(p["segments_rev_extrapolated"],
+                               p["daily_avg_rev"] * days + (days - n) * share * step, delta=0.006)
+        opt_adr = rows[0]["opt_rev"]
+        self.assertAlmostEqual(p["rest_fee_ratio"]["opt"], 1 + share * step / opt_adr, places=5)
+        self.assertEqual((p["rest_fee_ratio"]["fut"], p["rest_fee_ratio"]["cash"]), (1.0, 1.0))
+        self.assertEqual([(c["product"], c["effective_from"], c["to_rate"]) for c in p["fee_changes"]],
+                         [("opt", "2027-02-01", 3600)])
+        # Q1 FY 2028 lies wholly after the change: every session at 3,600
+        self.assertAlmostEqual(p["next_fee_delta_per_day"], step, places=4)
+        nq = enr["pnl_predicted_quarters"]["Q1 FY 2028"]
+        self.assertAlmostEqual(nq["segments_rev"], (p["daily_avg_rev"] + p["next_fee_delta_per_day"]) * nq["trading_days"],
+                               delta=0.006)
+        # the current quarter's forecast row carries the restated revenue
+        cur = enr["pnl_predicted_quarters"]["Q4 FY 2027"]
+        self.assertAlmostEqual(cur["segments_rev"], p["segments_rev_extrapolated"], delta=0.006)
+
+    def test_bse_predictor_restates_a_change_inside_its_quarter(self):
+        def bse_row(d):
+            dt = datetime.strptime(d, "%Y-%m-%d")
+            return {"date": d, "day": dt.strftime("%A"), "fy_quarter": nse.date_to_fy_quarter(dt),
+                    "fy_month": nse.date_to_fy_month(dt), "fy": nse.date_to_fy(dt),
+                    "futures_turnover": 0.0, "options_premium_turnover": 60000.0, "cash_traded_value": 7000.0,
+                    "opt_rev": round(60000 * fr.pricing_rate("BSE", "opt", d), 4),
+                    "cash_rev": round(7000 * fr.pricing_rate("BSE", "cash", d), 4), "fut_rev": 0.0}
+
+        def patch(rules):   # BSE options 3,550 → 3,700 from 1 Mar 2027
+            out = []
+            for r in rules:
+                if r["exchange"] == "BSE" and r["product"] == "opt" and r["effective_to"] is None:
+                    out += [dict(r, effective_to="2027-02-28"), dict(r, effective_from="2027-03-01", rate_per_cr_per_side=3700)]
+                else:
+                    out.append(r)
+            return out
+        with mock.patch.object(fr, "STATUTORY_RULES", patch(fr.STATUTORY_RULES)), mock.patch.object(fr, "RULES", patch(fr.RULES)):
+            rows = [bse_row(d) for d in self.JAN]
+            for r in rows:
+                r["total_rev"] = r["opt_rev"] + r["cash_rev"]
+            q = [{"quarter": "Q4 FY 2027", "days": len(rows), "total_rev": sum(r["total_rev"] for r in rows),
+                  "opt_rev": sum(r["opt_rev"] for r in rows), "fut_rev": 0.0, "cash_rev": sum(r["cash_rev"] for r in rows)}]
+            p = bse.compute_enriched(rows, q)["pnl_predictor"]
+        left = __import__("trading_calendar").open_weekdays("bse", "2027-01-16", "2027-03-31")
+        share = sum(d >= "2027-03-01" for d in left) / len(left)
+        step = 60000 * (fr.fraction(3700) - fr.fraction(3550))
+        n, days = p["trading_days_so_far"], p["expected_trading_days"]
+        self.assertAlmostEqual(p["transaction_rev_extrapolated"],
+                               q[0]["total_rev"] / n * days + (days - n) * share * step, delta=0.006)
+        self.assertIsNone(p["next_fee_delta_per_day"])
+        self.assertEqual(p["rest_fee_ratio"]["cash"], 1.0)
+
+
+@__import__("unittest").skipUnless(NODE, "node not installed")
+class PredictorFeeRestateJs(unittest.TestCase):
+    """The Revenue Predictor applies the pipeline's rest_fee_ratio to its pace for the sessions left."""
+
+    NAMES = ["FEE_PRODUCT_NAMES", "fmtNum", "MONTHS_SHORT", "fmtLongDate", "feeChangeText", "predictorFeeRestate", "predictorFeeNote"]
+
+    def test_ratio_scales_each_segment_and_absent_ratio_changes_nothing(self):
+        from helpers import js_eval
+        got = js_eval(self.NAMES, "[predictorFeeRestate({opt: 50, fut: 4, cash: 6}, {opt: 1.1, fut: 1, cash: 0.8}),"
+                                  " predictorFeeRestate({opt: 50, fut: 4}, undefined), predictorFeeRestate({opt: 50}, {opt: null})]")
+        self.assertAlmostEqual(got[0]["opt"], 55, places=9)
+        self.assertAlmostEqual(got[0]["cash"], 4.8, places=9)
+        self.assertEqual(got[0]["fut"], 4)
+        self.assertEqual(got[1], {"opt": 50, "fut": 4})
+        self.assertEqual(got[2], {"opt": 50})
+
+    def test_note_names_the_change(self):
+        from helpers import js_eval
+        ch = [{"product": "opt", "effective_from": "2027-02-01", "from_rate": 3553, "to_rate": 3600}]
+        note, none = js_eval(self.NAMES, "[predictorFeeNote({fee_changes: DATA.ch}), predictorFeeNote({})]", {"ch": ch})
+        self.assertIn("Sessions from 1 Feb 2027", note)
+        self.assertIn("₹3,553 → ₹3,600", note)
+        self.assertEqual(none, "")
+
+
 class TakeRatesCheck(unittest.TestCase):
     JS = (ROOT / "dashboard" / "api" / "revenue.js").read_text()
 

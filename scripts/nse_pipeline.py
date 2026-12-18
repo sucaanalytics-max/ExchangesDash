@@ -1125,6 +1125,14 @@ def nse_other_txn_charges(pnl_history, daily, special_sessions=None):
     }
 
 
+def standard_turnover(r):
+    """{product: turnover (₹ Cr)} a row's revenue is charged on: futures on
+    notional, options on premium, cash on traded value."""
+    return {"fut": _num(r, "if_turnover") + _num(r, "sf_turnover"),
+            "opt": _num(r, "io_premium") + _num(r, "so_premium"),
+            "cash": _num(r, "cash_traded_value")}
+
+
 def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly, special_sessions=None):
     """Build the pnl_predicted_quarters dict: the default NSE forecast (ratio
     model, see nse_ratio_model) for
@@ -1140,9 +1148,11 @@ def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly, special_se
         have no row from its end until results day (nse_pnl's hand-kept
         forecasts were deleted on 7 Dec 2026)
       - the current quarter (label "CURRENT" in the dashboard), from the
-        transaction revenue extrapolated by pnl_predictor
+        transaction revenue extrapolated by pnl_predictor (its sessions left
+        at the fees in force on their dates)
       - the next quarter, at the current quarter's pace per session (the
-        daily files' revenue and the other transaction charges,
+        daily files' revenue, restated at the next quarter's fees, see
+        fee_register.projection_fields, and the other transaction charges,
         nse_other_txn_charges) over its own expected sessions
         (trading_calendar.quarter_sessions); the current quarter's special
         sessions are not carried over. Until Dec 2026 it grew the current
@@ -1234,7 +1244,8 @@ def compute_predicted_quarters(pnl_predictor, pnl_history, quarterly, special_se
     # sessions. A Muhurat or DR test is a one-off and is not carried.
     nq_name = _next_quarter(cq_name)
     nq_days = _quarter_sessions_ahead(nq_name)
-    seg_per_day = float(pnl_predictor["daily_avg_rev"])
+    # At the next quarter's own fees (fee_register.projection_fields; 0 with no change).
+    seg_per_day = float(pnl_predictor["daily_avg_rev"]) + float(pnl_predictor.get("next_fee_delta_per_day") or 0)
     result[nq_name] = {**build_entry((seg_per_day + other_per_day) * nq_days, nq_days,
                                      other_txn_rev=other_per_day * nq_days),
                        "horizon": "next"}
@@ -1254,9 +1265,20 @@ def compute_enriched(daily, quarterly, pnl, special_sessions=None):
     cq = quarterly[-1] if quarterly else None
     if cq and pnl:
         days_so_far = cq["days"]
+        q_rows = [r for r in daily if r.get("fy_quarter") == cq["quarter"]]
+        last_date = max(r["date"] for r in q_rows)
         expected_days, days_basis = trading_calendar.quarter_sessions(
-            "nse", cq["quarter"], days_so_far, max(r["date"] for r in daily if r.get("fy_quarter") == cq["quarter"]))
+            "nse", cq["quarter"], days_so_far, last_date)
         daily_avg = float(cq["total_rev"]) / max(days_so_far, 1)
+        # The sessions left, and the next quarter's, at the fees in force on
+        # their own dates (fee_register.projection_delta): a fee change from a
+        # date ahead restates only the sessions from that date.
+        rest = fee_register.projection_delta(
+            "NSE", q_rows, standard_turnover,
+            (datetime.strptime(last_date, "%Y-%m-%d") + timedelta(days=1)).date().isoformat(),
+            fee_register.quarter_bounds(cq["quarter"])[1])
+        nxt = fee_register.projection_delta("NSE", q_rows, standard_turnover,
+                                            *fee_register.quarter_bounds(_next_quarter(cq["quarter"])))
         # All non-transaction revenue (other operating revenue + non-operating
         # income) per ₹ of transaction revenue, from the ratio model.
         other_income_ratio = 0.4714
@@ -1267,7 +1289,8 @@ def compute_enriched(daily, quarterly, pnl, special_sessions=None):
         # currency and NSEIX charges, carried here per session.
         other = nse_other_txn_charges(pnl, daily, special_sessions)
         other_per_day = other["per_day"] if other else 0.0
-        segments_extrap = round(daily_avg * expected_days, 2)
+        segments_extrap = round(daily_avg * expected_days
+                                + rest["per_day"] * max(expected_days - days_so_far, 0), 2)
         other_txn_rev = round(other_per_day * expected_days, 2)
         # This quarter's special sessions (Muhurat, DR tests) are in NSE's
         # reported charges but kept out of the session average: add them as
@@ -1290,6 +1313,7 @@ def compute_enriched(daily, quarterly, pnl, special_sessions=None):
             "transaction_rev_extrapolated": txn_rev_extrap,
             "other_income_ratio": round(other_income_ratio, 4),
             "total_revenue_predicted": round(total_rev_pred, 2),
+            **fee_register.projection_fields(rest, nxt, cq, days_so_far),
         }
     else:
         enriched["pnl_predictor"] = {}
