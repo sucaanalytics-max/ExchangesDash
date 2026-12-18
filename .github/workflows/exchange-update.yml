@@ -95,6 +95,11 @@ jobs:
           PIPELINE_SOURCE: ${{ vars.PIPELINE_SOURCE }}
         run: python scripts/nse_pipeline.py
 
+      # Every published row at its own date's standard rates (a fee change shows
+      # from its effective date only); fails the job before anything is committed
+      - name: Check NSE revenue is at each date's standard rates
+        run: python scripts/check_fee_pricing.py --exchange nse
+
       # India VIX's last 10 years of daily closes, mean and σ (Revenue Summary's
       # mean ± σ chart); rewritten only when the closes change, and never holds back NSE's data
       - name: India VIX history
@@ -174,6 +179,11 @@ jobs:
           SUPABASE_KEY: ${{ vars.ENABLE_SUPABASE_WRITES == 'true' && secrets.SUPABASE_SERVICE_KEY || '' }}
           PIPELINE_SOURCE: ${{ vars.PIPELINE_SOURCE }}
         run: python scripts/bse_pipeline.py
+
+      # Every published row at its own date's standard rates (a fee change shows
+      # from its effective date only); fails the job before anything is committed
+      - name: Check BSE revenue is at each date's standard rates
+        run: python scripts/check_fee_pricing.py --exchange bse
 
       - name: Check if new data was added
         id: check_new

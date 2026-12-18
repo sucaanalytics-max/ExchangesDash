@@ -176,7 +176,7 @@ class PredictorMirrorsPipeline(unittest.TestCase):
 
 VALUATION_JS = ["valuationNum", "valuationIsoDate", "VALUATION_EXCHANGES", "VALUATION_METHODS", "VALUATION_EDITABLE", "VALUATION_STORAGE_KEY",
                 "valuationDefaultsFrom", "valuationSameInput", "valuationInputOk", "readValuationOverrides",
-                "valuationInputsFor", "setValuationOverride", "valuationAdrPath", "valuationAdrModel",
+                "valuationInputsFor", "setValuationOverride", "valuationQuarterStart", "FEE_FWD_FIELDS", "feeForward", "valuationAdrPath", "valuationAdrModel",
                 "valuationRegBand", "valuationRegression", "valuationRatio", "valuationTriangulate", "valuationModel",
                 "VALUATION_REG_BANDS"]
 SHARE_FIT_JS = ["computeRollingMA", "SHARE_GATE", "shareOlsStats", "shareHoldout", "shareGateReasons", "shareFitFrom",
@@ -350,6 +350,42 @@ class ValuationGoldenNumbers(unittest.TestCase):
         self.assertGreater(grown["adrModel"]["adrFY"], base["adrModel"]["adrFY"])
         self.assertAlmostEqual(grown["adrModel"]["fwd"][1], grown["adrModel"]["eps"] * 50, places=6)
         self.assertEqual(grown["dma"]["vals"]["reg"], base["dma"]["vals"]["reg"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ValuationFeeForward(unittest.TestCase):
+    """FY28 lies wholly after BSE's 1 Jan 2027 fee change: the ADR model restates the
+    start ADR at the forward rates for quarters from Q4 FY27; earlier ones stay as charged."""
+    FP = {"forward": {"fut": 0, "opt": 3550, "cash": 300},
+          "changes": [{"product": "opt", "effective_from": "2027-01-01", "from_rate": 3250, "to_rate": 3550},
+                      {"product": "cash", "effective_from": "2027-01-01", "from_rate": 375, "to_rate": 300}]}
+
+    def rows(self, rate_opt, rate_cash, n=45, prem=40000.0, cash=11000.0):
+        o, c = prem * rate_opt * 2e-7, cash * rate_cash * 2e-7
+        return [{"options_premium_turnover": prem, "cash_traded_value": cash, "futures_turnover": 100.0,
+                 "opt_rev": o, "cash_rev": c, "fut_rev": 0, "total_rev": o + c} for _ in range(n)]
+
+    def test_factor_restates_old_rate_sessions_and_is_one_after(self):
+        names = ["valuationQuarterStart", "FEE_FWD_FIELDS", "feeForward"]
+        data = {"fp": self.FP, "old": self.rows(3250, 375), "new": self.rows(3550, 300)}
+        old, new, none = js_eval(names, "[feeForward(DATA.fp, DATA.old, 'bse'), feeForward(DATA.fp, DATA.new, 'bse'),"
+                                        " feeForward({ forward: DATA.fp.forward, changes: [] }, DATA.old, 'bse')]", data)
+        want = (40000 * 3550 + 11000 * 300) / (40000 * 3250 + 11000 * 375)
+        self.assertAlmostEqual(old["factor"], want, places=9)
+        self.assertEqual(old["from"], "2027-01-01")
+        self.assertEqual((new["factor"], new["from"]), (1, None))
+        self.assertEqual((none["factor"], none["from"]), (1, None))
+
+    def test_adr_path_applies_the_factor_from_q4_fy27(self):
+        names = ["valuationQuarterStart", "valuationAdrPath"]
+        p = js_eval(names, "valuationAdrPath({ q: 3, fy: 2027 }, 20, 0, { factor: 1.08, from: '2027-01-01' })")
+        got = [(x["label"], round(x["adr"], 6), x["fee"]) for x in p["path"]]
+        self.assertEqual(got[0], ("Q3 FY27", 20, False))
+        self.assertEqual(got[1], ("Q4 FY27", 21.6, True))
+        self.assertTrue(all(fee and adr == 21.6 for _, adr, fee in got[1:]))
+        self.assertAlmostEqual(p["adr"], 21.6)        # FY28 average, wholly at the new rates
+        self.assertEqual(js_eval(names, "valuationQuarterStart(4, 2027)"), "2027-01-01")
+        self.assertEqual(js_eval(names, "valuationQuarterStart(1, 2028)"), "2027-04-01")
 
 
 @unittest.skipUnless(NODE, "node not installed")

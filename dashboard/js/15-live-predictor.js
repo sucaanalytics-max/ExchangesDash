@@ -179,14 +179,14 @@ function liveModelTrack(complete, at, last = 20) {
 }
 
 // Whether the session `date` has its official close in the view's daily rows.
-// Live figures are then compared with that close at today's rates, the polls'
+// Live figures are then compared with that close at standard rates, the polls'
 // basis (todayRatesData). Until then nothing extra loads.
 function liveCloseKnown(viewRows, date) {
   return !!date && (viewRows || []).some(r => r.date === date);
 }
 
 // Everything a Revenue Summary live card shows for one exchange, from its poll
-// file, its archive and the daily rows at today's rates holding the official
+// file, its archive and the daily rows at standard rates holding the official
 // close (same figures as this tab's KPIs). `status` defaults to liveStatus().
 function liveCardModel(hourly, history, dailyAll, status) {
   if (!hourly) return { kind: 'unavailable' };
@@ -337,9 +337,9 @@ async function buildLivePredictor(ex) {
   const kept = LIVE_VIEW[ex];
   const state = { type: kept && (kept === 'all' || countOf(kept)) ? kept : liveDefaultType(complete, dayType) };
   // Benchmark for the predicted close: archived days of the same type (the
-  // poller's closes, at today's rates), else the quarter-to-date average
+  // poller's closes, at standard rates), else the quarter-to-date average
   const sameType = complete.filter(d => d.day_type === dayType && d.date !== sessDate);
-  // The official close and the QTD average are read at today's rates, the
+  // The official close and the QTD average are read at standard rates, the
   // polls' basis; that file loads only when needed
   const closeKnown = liveCloseKnown(DATA.daily_all, sessDate);
   const todayData = closeKnown || sameType.length < 3 ? await todayRatesData(ex) : null;
@@ -358,7 +358,7 @@ async function buildLivePredictor(ex) {
   const qtdAvg = cq && cq.days ? cq.total_rev / cq.days : null;
   const refAvg = sameType.length >= 3
     ? { value: sameType.reduce((a, d) => a + d.eod_revenue, 0) / sameType.length, label: `${dayType.replace('_', '-')}-day avg` }
-    : qtdAvg ? { value: qtdAvg, label: "QTD avg at today's rates" } : null;
+    : qtdAvg ? { value: qtdAvg, label: "QTD avg at standard rates" } : null;
   const name = SHARE_EXCHANGE_NAMES[ex];
 
   const statusHTML = st.kind === 'live'
@@ -412,7 +412,7 @@ async function buildLivePredictor(ex) {
     const vsRef = refAvg && pred ? `${rxChangeHTML(pred / refAvg.value - 1)} vs ${refAvg.label} ${rxCr(refAvg.value, 1)}` : '';
     const items = [rxKpi(live ? 'Revenue so far' : 'Revenue at last poll', rxCr(latest.total_revenue, 2), when)];
     if (actualClose != null) {
-      items.push(rxKpi(`Actual close · today's rates${flagTags(periodFlags(closeRow, 'total'))}`, rxCr(actualClose, 2),
+      items.push(rxKpi(`Actual close · standard rates${flagTags(periodFlags(closeRow, 'total'))}`, rxCr(actualClose, 2),
         pred ? `Last estimate ${rxCr(pred, 2)} was ${rxSignedPct(pred / actualClose - 1)} off` : fmtTradeDate(sessDate, true), { accent: true }));
     } else {
       const sub = predIsShare

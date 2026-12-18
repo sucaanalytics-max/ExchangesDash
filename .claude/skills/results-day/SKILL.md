@@ -42,6 +42,7 @@ Everything below is a hand edit to a Python register. Never edit the generated J
    print([l for l, *_ in last], round(sum(r * tv[l] for l, r, *_ in last) / sum(tv[l] for l, r, *_ in last)))"
    ```
    Run this after step 3 and edit the constant. With Q3 FY 2026 – Q2 FY 2027 pooled, it gives 581.
+   BSE's normal cash rate fell from ₹375 to ₹300 on 1 Jan 2027, so `BSE_CASH_PROVISIONAL_STEPS` takes 75 off the provisional rate from that date. While the pooled quarters are all before 2027, keep the step; once one or more are from Q4 FY 2027 on, the pooled rate already mixes the two regimes: re-derive the step (or drop it once all four are from 2027) and say which in the commit.
 5. `tests/test_fees.py` `test_bse_cash_calibrated_then_provisional` pins two reported dates (Q1 FY 2027 at 547, Q2 FY 2027 at 535) and an unreported date (2026-10-15). Once 2026-10-15 falls in a reported quarter, move the unreported date forward.
 
 ## Brokers' MTF books (`scripts/broker_mtf_register.py`)

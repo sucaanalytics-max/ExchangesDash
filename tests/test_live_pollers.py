@@ -128,5 +128,18 @@ class ContractCount(unittest.TestCase):
         self.assertIsNone(lc.sum_counts(1, None))
 
 
+class BseSessionRates(unittest.TestCase):
+    """BSE's fee change of 1 Jan 2027 applies from that trade date: a late poll of
+    31 Dec 2026 keeps that day's rates (options ₹3,250, cash ₹375 per Cr per side)."""
+
+    def test_session_rates_follow_the_trade_date(self):
+        self.assertEqual(bse.trade_date_iso("31/12/26"), "2026-12-31")
+        self.assertIsNone(bse.trade_date_iso(""))
+        self.assertAlmostEqual(bse.session_rates("31/12/26")["opt"], 0.00065)
+        self.assertAlmostEqual(bse.session_rates("31/12/26")["cash"], 0.000075)
+        self.assertAlmostEqual(bse.session_rates("01/01/27")["opt"], 0.00071)
+        self.assertAlmostEqual(bse.session_rates("01/01/27")["cash"], 0.00006)
+
+
 if __name__ == "__main__":
     unittest.main()

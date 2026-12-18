@@ -1498,7 +1498,7 @@ function fetchLiveCardFiles(ex) {
       // A failed read keeps the last good copy
       if (hourly && hourly !== c.hourly) { c.hourly = hourly; c.hourlyAt = now; }
       if (history && history !== c.history) { c.history = history; c.historyAt = now; }
-      // The session's close at today's rates (the polls' basis), once it is out
+      // The session's close at standard rates (the polls' basis), once it is out
       if (c.hourly && liveCloseKnown(rawFor(ex)?.daily_all, c.hourly.date)) {
         const today = await todayRatesData(ex);
         if (today) c.closeRows = today.daily_all;
@@ -1528,8 +1528,8 @@ function liveContractsCardFor(ex) {
 const LIVE_CARD_UNITS = {
   adr: {
     fig: v => `₹${fmtNum(v, 1)}`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', words: 'crore', soFar: 'Revenue so far',
-    title: ex => `${ex.toUpperCase()} total revenue at today's statutory fees, from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is at today's fees too, so it is compared like for like`,
-    closeFoot: 'actual close at today\'s rates',
+    title: ex => `${ex.toUpperCase()} total revenue at standard rates (the fees in force that session), from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is on the same basis, so it is compared like for like`,
+    closeFoot: 'actual close at standard rates',
   },
   contracts: {
     fig: v => fmtNum(v, 2), seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', words: 'crore contracts', soFar: 'Contracts so far',

@@ -608,11 +608,11 @@ async function buildMcxCompetition() {
         <div data-cc="toptable"></div>`,
       foot: 'Averages per session in each month (the latest month is to date), over sessions with both exchanges\' figures; each chart has its own scale, since NSE\'s volumes are a small fraction of MCX\'s. '
         + 'Pick a month, or click it on either chart, to show it in the table; the other months fade. Rank is among every underlying the exchange traded that month (top five in bold); mix is the share of the exchange\'s own total. '
-        + 'Transaction revenue is at today\'s rates: NSE\'s priced on its commodity charges (above); MCX\'s is its reported futures and options transaction revenue for each day, split across underlyings by their share of futures notional and options premium. '
+        + 'Transaction revenue is at standard rates: NSE\'s priced on its commodity charges (above); MCX\'s is its reported futures and options transaction revenue for each day, split across underlyings by their share of futures notional and options premium. '
         + 'Contracts are each exchange\'s own count (futures and options), not comparable across exchanges, as contract sizes differ, so they carry no NSE share. '
         + 'Others: MCX\'s zinc, aluminium, lead, nickel, steel, agri and indices; NSE\'s Brent crude.' })}
     ${rxPanel({ title: 'NSE commodity transaction charges (memo)',
-      meta: `FY ${ccFy(days[days.length - 1].date)} to date: ₹${fmtNum(revFy * 100, 1)} lakh at today's rates`,
+      meta: `FY ${ccFy(days[days.length - 1].date)} to date: ₹${fmtNum(revFy * 100, 1)} lakh at standard rates`,
       body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas('chartCcRev')}</div>`,
       foot: `Futures ₹10 per crore of traded value and options ₹100 per crore of premium, each side (NSE/FA/61380); electricity futures were free from 14 Jul to 31 Dec 2025 (NSE/FA/69100), so FY to date at the rules then in force is ₹${fmtNum(revFyEff * 100, 1)} lakh. `
         + 'Monthly totals; the latest month (lighter) is to date. '
@@ -880,12 +880,12 @@ async function buildMcxCompetition() {
     rxChart('ccRev', 'chartCcRev', 200, {
       type: 'bar',
       data: { labels: months.map(p => ccMonthLabel(p.month)), datasets: [
-        { label: 'At today\'s rates', data: months.map(p => p.rev[0] * 100), ...ccToDateBars(RX.rev, months.length) },
+        { label: 'At standard rates', data: months.map(p => p.rev[0] * 100), ...ccToDateBars(RX.rev, months.length) },
       ] },
       options: {
         plugins: { tooltip: { callbacks: {
           title: items => ccMonthTitle(months, items[0].dataIndex),
-          label: ctx => ` ₹${fmtNum(ctx.raw, 2)} lakh at today's rates`,
+          label: ctx => ` ₹${fmtNum(ctx.raw, 2)} lakh at standard rates`,
           footer: items => {
             const p = months[items[0].dataIndex];
             return `₹${fmtNum(p.rev[1] * 100, 2)} lakh at the rules then in force · ${p.days} sessions`;
@@ -1078,7 +1078,7 @@ async function buildNseCommodityMemo() {
   const q = rows.filter(r => ccQuarter(r.date) === qk);
   const rev = q.reduce((a, r) => a + r.rev[0], 0);
   el.textContent = `Memo, not in these totals: NSE's commodity derivatives transaction charges, ${ccQuarterLabel(qk)} to ${rxDate(last)}: `
-    + `₹${fmtNum(rev * 100, 1)} lakh over ${q.length} session${q.length === 1 ? '' : 's'} (₹${fmtNum(rev * 100 / q.length, 2)} lakh a session), at today's rates. `
+    + `₹${fmtNum(rev * 100, 1)} lakh over ${q.length} session${q.length === 1 ? '' : 's'} (₹${fmtNum(rev * 100 / q.length, 2)} lakh a session), at standard rates. `
     + 'NSE\'s share of commodity volume against MCX is on the MCX view\'s Competition tab.';
   el.hidden = false;
 }

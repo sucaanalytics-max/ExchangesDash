@@ -7,7 +7,7 @@ from helpers import NODE, js_eval
 
 JS = ["cpWeekStart", "ADRD_EXCHANGES", "adrdNum", "adrdLogMean", "rxDate",
       "ADRB_GRAINS", "ADRB_COMPARE", "ADRB_MONTHS", "adrbDay", "adrbAddMonths", "adrbAddDays", "adrbKey", "adrbEnd",
-      "adrbCompareKey", "adrbLabel", "adrbPeriods", "adrbBridge", "adrbModel", "adrbPicked"]
+      "adrbCompareKey", "adrbLabel", "adrbPeriods", "adrbOptRate", "adrbBridge", "adrbModel", "adrbPicked"]
 
 
 def weekdays(start, end):
@@ -101,6 +101,26 @@ class AdrBridge(unittest.TestCase):
         b = js_eval(JS, "adrbModel({ bse: DATA }, 'bse', 'month', 'prev').rows[0].b", rows)
         self.assertIsNone(b["p1"]["vix"])
         self.assertAlmostEqual(b["contracts"] + b["premium"] + b["fut"] + b["cash"], b["total"], places=9)
+
+    def test_fee_change_is_its_own_driver(self):
+        # BSE options rate 3,250 → 3,550 on 1 Jan 2027: Dec → Jan with the same contracts and
+        # premium puts the whole options change in the fee driver, none in premium per contract
+        def rows(d, rate, c=1e8, pr=40000.0):
+            return {"date": d, "total_contracts": c, "options_premium_turnover": pr, "opt_rev": pr * rate * 2e-7,
+                    "fut_rev": 0.0, "cash_rev": 0.8, "total_rev": pr * rate * 2e-7 + 0.8}
+        r = [rows("2026-11-02", 3250, 0.9e8, 36000.0), rows("2026-12-01", 3250), rows("2027-01-01", 3550)]
+        got = js_eval(JS, "adrbModel({ bse: DATA }, 'bse', 'month', 'prev').rows.map(x => x.b)", r)
+        jan, dec = got
+        self.assertAlmostEqual(jan["fees"], jan["opt"], places=9)
+        self.assertAlmostEqual(jan["fees"] / jan["p0"]["opt"], 3550 / 3250 - 1, places=9)   # +9.2 %
+        self.assertAlmostEqual(jan["contracts"], 0, places=9)
+        self.assertAlmostEqual(jan["premium"], 0, places=9)
+        self.assertAlmostEqual(jan["rate0"] / 2e-7, 3250, places=6)
+        self.assertAlmostEqual(jan["rate1"] / 2e-7, 3550, places=6)
+        self.assertAlmostEqual(jan["contracts"] + jan["premium"] + jan["fees"] + jan["fut"] + jan["cash"],
+                               jan["total"], places=9)
+        self.assertEqual(dec["fees"], 0)            # Nov → Dec: no fee change
+        self.assertAlmostEqual(dec["contracts"] + dec["premium"] + dec["fut"] + dec["cash"], dec["total"], places=9)
 
     def test_rows_newest_first_need_a_compared_period_and_pick_falls_back(self):
         r = nse_rows(date(2026, 7, 1), date(2026, 11, 30))

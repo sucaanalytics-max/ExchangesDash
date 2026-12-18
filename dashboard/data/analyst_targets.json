@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-18",
   "notes": "Hand-edited sell-side 12-month targets per exchange, shown on each exchange's Valuation Model tab (js/14-valuation.js); display only, not in the triangulation. source_url null where the note is for the broker's clients only.",
   "exchanges": {
     "bse": [
+      { "broker": "MOSL", "date": "2026-12-17", "rating": "BUY", "target_price": 5100, "methodology": "40x Sep'28E EPS; FY27E/FY28E EPS ₹93.4/₹117.6, raised 4 %/13 % for the 1 Jan 2027 fee revision (Company Update); previous on file Neutral, ₹3,900 (4 Aug 2026)", "source_url": null },
       { "broker": "Jefferies", "date": "2026-12-01", "rating": "Underperform", "target_price": 3500, "methodology": "32x Mar-29E (FY29) EPS ₹108.5; prev PT ₹3,100 (Capital Market Monitor, Nov'26)", "source_url": null },
-      { "broker": "MOSL", "date": "2026-08-04", "rating": "Neutral", "target_price": 3900, "methodology": "40x FY28E EPS (1QFY27 update)", "source_url": null },
       { "broker": "PL Capital", "date": "2026-06-18", "rating": "BUY", "target_price": 4850, "methodology": "Residual income; 50x FY28E P/E (initiating coverage)", "source_url": null },
       { "broker": "UBS", "date": "2026-05-18", "rating": "Neutral (downgrade from Buy)", "target_price": 4500, "methodology": "Residual income + CDSL; 46x FY28E P/E", "source_url": null },
       { "broker": "Haitong", "date": "2026-05-08", "rating": "Outperform", "target_price": 4360, "methodology": "SoTP: 40x FY28E core EPS + CDSL ₹80 + net cash ₹200", "source_url": null },

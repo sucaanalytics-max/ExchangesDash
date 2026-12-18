@@ -10,13 +10,25 @@
 
 const GITHUB_RAW = 'https://raw.githubusercontent.com/sucaanalytics-max/ExchangesDash/main/dashboard/data';
 
-// Take rates (both sides of transaction). Must match scripts/take_rates.py —
-// scripts/check_take_rates.py fails the deploy workflow if they drift.
+// Take rates (both sides of transaction), at standard rates (scripts/fee_register.py
+// pricing_rule) — scripts/check_take_rates.py fails the deploy workflow if they drift.
 const TR_FUT_NSE  = 0.00183 / 100 * 2;
 const TR_OPT_NSE  = 0.03553 / 100 * 2;
 const TR_CASH_NSE = 0.00307 / 100 * 2;
-const TR_CASH_BSE = 0.00375 / 100 * 2;
-const TR_OPT_BSE  = 0.03250 / 100 * 2;
+// BSE by trade date: a fee change applies from its effective trade date, never
+// before (BSE intimation of 17 Dec 2026: options 3,250 → 3,550, cash 375 → 300
+// ₹/Cr per side from 1 Jan 2027). One-side %; entries in date order.
+const BSE_RATES = [
+  { from: null,         opt: 0.03250, cash: 0.00375 },
+  { from: '2027-01-01', opt: 0.03550, cash: 0.00300 },
+];
+
+// Two-sided BSE rates for a trade date 'YYYY-MM-DD' (today in IST when blank)
+function bseRates(tradeDate) {
+  const d = tradeDate || new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const r = BSE_RATES.filter(x => x.from == null || x.from <= d).pop();
+  return { opt: r.opt / 100 * 2, cash: r.cash / 100 * 2 };
+}
 
 // ── NSE ──────────────────────────────────────────────────────────────────────
 
@@ -130,11 +142,6 @@ async function fetchBSEDirect() {
   // total_rev below would otherwise look like a complete (cash-only) total.
   const options_pending = isPending(deriv.PermiumTurnover) && !isPending(eq.Turnover);
 
-  const cash_rev  = eq_turnover   * TR_CASH_BSE;
-  const opt_rev   = deriv_premium * TR_OPT_BSE;
-  const total_rev = cash_rev + opt_rev;
-  const has_data  = !!(eq_turnover || deriv_premium);
-
   // BSE Ason format: "DD/MM/YY" e.g. "13/04/26"
   const ason = eq.Ason || deriv.Ason || '';
   let trade_date = '';
@@ -142,6 +149,12 @@ async function fetchBSEDirect() {
     const [dd, mm, yy] = ason.slice(0, 8).split('/');
     trade_date = `20${yy}-${mm}-${dd}`;
   }
+
+  const rates     = bseRates(trade_date);
+  const cash_rev  = eq_turnover   * rates.cash;
+  const opt_rev   = deriv_premium * rates.opt;
+  const total_rev = cash_rev + opt_rev;
+  const has_data  = !!(eq_turnover || deriv_premium);
 
   return {
     total_revenue: Math.round(total_rev * 100) / 100,
@@ -200,3 +213,4 @@ module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   return res.status(200).json({ nse, bse, fetched_at: new Date().toISOString() });
 };
+module.exports.bseRates = bseRates;  // for tests

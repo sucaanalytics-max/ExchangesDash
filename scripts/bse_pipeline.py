@@ -281,9 +281,18 @@ def date_to_fy(dt):
     return f"FY {fy_year}"
 
 
+def standard_rates(d):
+    """{product: two-sided fraction} a row dated `d` is published at
+    (fee_register.pricing_rate: the rules of 31 Dec 2026 for every day before
+    1 Jan 2027, the rule in force on the day from then on)."""
+    return fee_register.pricing_rates("BSE", d)
+
+
 def fo_revenue(fut_to, opt_prem, tr_fut=TR_FUT, tr_opt=TR_OPT):
     """F&O revenue fields (₹ Cr): futures on notional turnover, options on
-    premium. The one formula for parsed rows and date-effective re-pricing."""
+    premium. The one formula for parsed rows and date-effective re-pricing.
+    The default rates are today's: pass the row date's (standard_rates) for
+    any other day."""
     fut_rev = fut_to * tr_fut
     opt_rev = opt_prem * tr_opt
     fo_rev = fut_rev + opt_rev
@@ -295,6 +304,7 @@ def fo_revenue(fut_to, opt_prem, tr_fut=TR_FUT, tr_opt=TR_OPT):
 
 
 def cash_revenue(cash_traded_value, tr_cash=TR_CASH):
+    """Cash revenue (₹ Cr); default rate today's, as fo_revenue."""
     return round(cash_traded_value * tr_cash, 4)
 
 
@@ -323,6 +333,7 @@ def parse_fo_record(rec):
     total_to = float(rec.get("total_turnover", 0) or 0)
 
     pn_ratio = opt_prem / opt_notional if opt_notional > 0 else 0
+    rates = standard_rates(dt.strftime("%Y-%m-%d"))
 
     return {
         "date": dt.strftime("%Y-%m-%d"),
@@ -335,7 +346,7 @@ def parse_fo_record(rec):
         "futures_turnover": round(fut_to, 2),
         "options_notional_turnover": round(opt_notional, 2),
         "options_premium_turnover": round(opt_prem, 2),
-        **fo_revenue(fut_to, opt_prem),
+        **fo_revenue(fut_to, opt_prem, rates["fut"], rates["opt"]),
         "pn_ratio": round(pn_ratio, 6),
         "_dt": dt,
     }
@@ -365,7 +376,7 @@ def parse_cash_record(rec):
         "cash_securities": cash_securities,
         "cash_trades": cash_trades,
         "cash_quantity": cash_quantity,
-        "cash_rev": cash_revenue(cash_traded_value),
+        "cash_rev": cash_revenue(cash_traded_value, standard_rates(dt.strftime("%Y-%m-%d"))["cash"]),
     }
 
 
@@ -379,13 +390,13 @@ def reprice_date_effective(daily):
     statutory options/futures rates, calibrated cash rates), plus fee_basis
     (least exact basis of the row's products) and fee_basis_by_product.
     Same formulas and rounding as parsed rows; a row whose rules all equal
-    today's rates keeps its stored figures."""
-    today = (TR_FUT, TR_OPT, TR_CASH)
+    its standard rates (what it is stored at) keeps its stored figures."""
     out = []
     for d in daily:
         rates = fee_register.day_rates("BSE", d["date"])
+        std = standard_rates(d["date"])
         r = dict(d)
-        if (rates["fut"][0], rates["opt"][0], rates["cash"][0]) != today:
+        if any(rates[p][0] != std[p] for p in fee_register.PRODUCTS):
             r.update(fo_revenue(_num(d, "futures_turnover"), _num(d, "options_premium_turnover"),
                                 rates["fut"][0], rates["opt"][0]))
             r["cash_rev"] = cash_revenue(_num(d, "cash_traded_value"), rates["cash"][0])
@@ -394,6 +405,50 @@ def reprice_date_effective(daily):
         r["fee_basis_by_product"] = {p: b for p, (_, b) in rates.items()}
         out.append(r)
     return out
+
+
+REV_FIELDS = ("fut_rev", "opt_rev", "fo_rev", "cash_rev", "total_rev")
+PRICING_TOL = 0.00015   # ₹ Cr: the 4-decimal rounding of each revenue field
+
+
+def priced_at_standard(d):
+    """The revenue fields of row `d` re-computed from its turnover at the
+    standard rates of its date."""
+    rates = standard_rates(d["date"])
+    r = fo_revenue(_num(d, "futures_turnover"), _num(d, "options_premium_turnover"),
+                   rates["fut"], rates["opt"])
+    r["cash_rev"] = cash_revenue(_num(d, "cash_traded_value"), rates["cash"])
+    r["total_rev"] = total_revenue(r)
+    return r
+
+
+def mispriced(d):
+    """Revenue fields of row `d` that differ from its date's standard rates."""
+    want = priced_at_standard(d)
+    return [k for k in REV_FIELDS if abs(_num(d, k) - want[k]) > PRICING_TOL]
+
+
+def enforce_pricing(daily):
+    """(rows, repaired): `daily` with every row priced at its own date's
+    standard rates, and copies of the rows that were not (stored before a fee
+    change was recorded, or priced at another date's rate), for re-upserting.
+    A fee change therefore lands on its effective date and nowhere else."""
+    out, repaired = [], []
+    for d in daily:
+        if mispriced(d):
+            fixed = dict(d, **priced_at_standard(d))
+            out.append(fixed)
+            repaired.append(fixed)
+        else:
+            out.append(d)
+    return out, repaired
+
+
+def assert_priced(daily, what="published"):
+    """Raise if any row is not at its date's standard rates."""
+    bad = [(d["date"], mispriced(d)) for d in daily if mispriced(d)]
+    if bad:
+        raise RuntimeError(f"{len(bad)} {what} BSE row(s) not at their date's standard rates: {bad[:10]}")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -838,6 +893,7 @@ def build_outputs(all_daily):
     enriched = compute_enriched(all_daily, quarterly)
     dashboard_json = build_dashboard_json(all_daily, quarterly, monthly, weekly, summary_obj)
     dashboard_json["special_sessions"] = special
+    dashboard_json["fee_pricing"] = fee_register.pricing_meta("BSE")
     return {"quarterly": quarterly, "monthly": monthly, "weekly": weekly,
             "summary": summary_obj, "enriched": enriched, "dashboard": dashboard_json}
 
@@ -848,6 +904,7 @@ def build_date_effective_outputs(all_daily):
     fee_rules at the top of both documents."""
     eff_daily = reprice_date_effective(all_daily)
     out = build_outputs(eff_daily)
+    out["dashboard"].pop("fee_pricing", None)   # describes the standard-rates files
     fee_register.annotate_periods(out["quarterly"], "quarter", eff_daily, lambda d: d["fy_quarter"])
     fee_register.annotate_periods(out["monthly"], "month", eff_daily, lambda d: d["fy_month"])
     fee_register.annotate_periods(out["weekly"], "week", eff_daily, week_label)
@@ -1040,6 +1097,17 @@ def main():
         else:
             all_daily = sorted(new_parsed, key=lambda x: x["date"])
 
+    # Every row at its own date's standard rates: a row stored at another
+    # date's rate (e.g. before a fee change was recorded) is re-priced from its
+    # turnover here and in Supabase, so a fee change shows from its effective
+    # date only (fee_register.pricing_rule)
+    all_daily, repaired = enforce_pricing(all_daily)
+    if repaired:
+        print(f"Re-priced {len(repaired)} row(s) to their date's standard rates: "
+              f"{[r['date'] for r in repaired][:20]}")
+        if supabase:
+            upsert_daily_records(supabase, repaired)
+
     # A recent day stored before its F&O posted stays out of the published files
     # (it is corrected, or stored afresh, once both parts are in)
     all_daily = hold_back_missing_fo(all_daily, datetime.now(), what="leaving out of the published files")
@@ -1047,6 +1115,7 @@ def main():
 
     # Steps 5-6: Recompute aggregates and enriched data (at today's rates)
     out = build_outputs(all_daily)
+    assert_priced(out["dashboard"]["daily_all"] + out["dashboard"]["special_sessions"])
     quarterly, monthly, weekly = out["quarterly"], out["monthly"], out["weekly"]
     summary_obj, enriched = out["summary"], out["enriched"]
 

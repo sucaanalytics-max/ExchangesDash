@@ -1,8 +1,10 @@
 """
 Effective-dated exchange transaction-fee register — the single source for every
-rate that turns turnover into revenue. scripts/take_rates.py derives today's
-constants from it (latest statutory rule); the NSE/BSE pipelines call rate() to
-build the date-effective file variant (*_eff.json).
+rate that turns turnover into revenue. The published (at-standard-rates) files
+price each row with pricing_rate(): every day before AS_CHARGED_FROM at the
+rules in force the day before it, and every day from then on at the rule in
+force that day (scripts/take_rates.py: the same for today's date). The NSE/BSE
+pipelines call rate() to build the date-effective file variant (*_eff.json).
 
 Units: rate_per_cr_per_side is ₹ per ₹1 crore of turnover, charged to EACH side
 of a trade. Revenue = 2 × rate × single-counted turnover, applied to
@@ -30,7 +32,7 @@ basis:
                  rate); replace with the quarter's own rate once results are out.
                  Calibrated rules overlay the statutory chain on the dates they
                  cover and are used by the date-effective variant only;
-                 take_rates.py (the at-today's-rates files, live pollers,
+                 pricing_rule (the at-standard-rates files, live pollers,
                  /api/revenue) always uses the statutory rate.
 
 Each rule: exchange, product (fut | opt | cash | com_*), effective_from / effective_to
@@ -63,10 +65,19 @@ def _nse_era(frm, to, cash, fut, opt, basis, circular, note=""):
     ]
 
 
-def _bse(product, frm, to, rate, basis, notice, note=""):
+def _bse(product, frm, to, rate, basis, notice, note="", source=None):
+    """A BSE rule; `notice` is the notice number, or pass `source` (plain text)
+    when the number is not on record."""
     return {"exchange": "BSE", "product": product, "effective_from": frm, "effective_to": to,
             "rate_per_cr_per_side": rate, "basis": basis,
-            "source": f"BSE notice {notice}: " + _BSE_NOTICE.format(notice), "note": note}
+            "source": source or (f"BSE notice {notice}: " + _BSE_NOTICE.format(notice)), "note": note}
+
+
+# BSE's revision effective 1 Jan 2027. The notice number was not found on
+# record (18 Dec 2026), so the source names the intimation by date.
+_BSE_2027_SOURCE = ("BSE intimation of 17 Dec 2026, revision of transaction charges effective "
+                    "1 Jan 2027 (notice number not on record; reported by ANI / Business Standard "
+                    "17 Dec 2026 and MOFSL's company update of 17 Dec 2026, Exhibit 1)")
 
 
 def _nse_com(product, frm, to, rate, circular, note=""):
@@ -120,15 +131,23 @@ STATUTORY_RULES = [
          "Implied estimate. " + _SLAB_NOTE),
     _bse("opt", "2024-05-13", "2024-09-30", 3300, "slab_estimate", "20240430-42",
          "Implied estimate. " + _SLAB_NOTE),
-    _bse("opt", "2024-10-01", None, 3250, "flat", "20240927-37",
+    _bse("opt", "2024-10-01", "2026-12-31", 3250, "flat", "20240927-37",
          "Sensex and Bankex options. Sensex 50 and stock options pay 500, but the data has "
          "no product split, so 3250 is applied to all options premium (slight overstatement)."),
+    _bse("opt", "2027-01-01", None, 3550, "flat", None,
+         "Sensex and Bankex options, all expiries (+9.2 %, level with NSE's 3553). Sensex 50 "
+         "and stock options still pay 500; the data has no product split, so 3550 is applied "
+         "to all options premium (slight overstatement).", source=_BSE_2027_SOURCE),
 
     # ── BSE cash equity ──
     _bse("cash", None, "2022-11-30", 326, "slab_estimate", "20210210-42",
          "Understated: other scrip groups pay more. " + _SLAB_NOTE),
-    _bse("cash", "2022-12-01", None, 375, "flat", "20221109-7",
+    _bse("cash", "2022-12-01", "2026-12-31", 375, "flat", "20221109-7",
          "Statutory rate for scrip groups A/B. Understated: other scrip groups pay more."),
+    _bse("cash", "2027-01-01", None, 300, "flat", None,
+         "Normal rate for groups A, B, E, F, FC, G, GC, NS, NT, W and T (−20 %); the "
+         "₹10,000/Cr special rate is unchanged. Understated: special-rate groups pay more.",
+         source=_BSE_2027_SOURCE),
 ]
 
 
@@ -163,6 +182,13 @@ BSE_CASH_CALIBRATED_QUARTERS = [
 # ÷ (2 × sum of traded value). Recompute when a quarter is added above.
 BSE_CASH_PROVISIONAL_RATE = 581
 BSE_CASH_PROVISIONAL_SOURCE = "Trailing four reported quarters pooled (Q3 FY 2026 – Q2 FY 2027)"
+# BSE cut the normal cash rate 375 → 300 from 1 Jan 2027; the special-rate
+# premium is unchanged, so the provisional calibrated rate falls by the same 75
+# from that date (normal-rate income alone implies 354–385, i.e. nearly all of
+# the traded value pays the normal rate). Replace with reported quarters.
+BSE_CASH_PROVISIONAL_STEPS = [("2027-01-01", BSE_CASH_PROVISIONAL_RATE - 75,
+                               "Provisional rate less the 75 cut in BSE's normal cash rate "
+                               "from 1 Jan 2027 (375 → 300)")]
 
 
 def quarter_bounds(label):
@@ -187,12 +213,21 @@ def _bse_cash_calibrated():
             "note": f"Equity cash transaction charges income ({derived}) ÷ (2 × cash traded value).",
         })
     last_to = date.fromisoformat(rules[-1]["effective_to"])
-    rules.append({
-        "exchange": "BSE", "product": "cash",
-        "effective_from": (last_to + timedelta(days=1)).isoformat(), "effective_to": None,
-        "rate_per_cr_per_side": BSE_CASH_PROVISIONAL_RATE, "basis": CALIBRATED_PROVISIONAL,
-        "source": BSE_CASH_PROVISIONAL_SOURCE, "note": "Provisional: update when BSE reports.",
-    })
+    start = (last_to + timedelta(days=1)).isoformat()
+    # A step on or before the provisional start (the quarter it begins has been
+    # reported) sets the opening rate instead of starting a new rule.
+    opening = [st for st in BSE_CASH_PROVISIONAL_STEPS if st[0] <= start]
+    steps = [(start, opening[-1][1], opening[-1][2]) if opening
+             else (start, BSE_CASH_PROVISIONAL_RATE, BSE_CASH_PROVISIONAL_SOURCE)]
+    steps += [st for st in BSE_CASH_PROVISIONAL_STEPS if st[0] > start]
+    for i, (frm, rate_cr, src) in enumerate(steps):
+        to = (date.fromisoformat(steps[i + 1][0]) - timedelta(days=1)).isoformat() \
+            if i + 1 < len(steps) else None
+        rules.append({
+            "exchange": "BSE", "product": "cash", "effective_from": frm, "effective_to": to,
+            "rate_per_cr_per_side": rate_cr, "basis": CALIBRATED_PROVISIONAL,
+            "source": src, "note": "Provisional: update when BSE reports.",
+        })
     return rules
 
 
@@ -262,13 +297,80 @@ def day_rates(exchange, d):
     return {p: rate(exchange, p, s) for p in PRODUCTS}
 
 
-def current_statutory_rate(exchange, product):
-    """Two-sided fraction of the open-ended statutory rule — today's rate."""
+# ── Pricing basis of the published files ("standard rates") ──
+# Every day up to the day before AS_CHARGED_FROM is priced at the statutory
+# rules in force on that day (the dashboard's long-standing "today's rates"
+# view of history); every day from AS_CHARGED_FROM on is priced at the
+# statutory rule in force on that day, so a fee change from then on shows from
+# its own date, never before (BSE options 3250 → 3550 and cash 375 → 300 on
+# 1 Jan 2027). pricing_rule is the one rule the at-standard-rates files, the
+# live pollers and /api/revenue use; scripts/check_fee_pricing.py checks every
+# published row against it.
+AS_CHARGED_FROM = "2027-01-01"
+_PRICE_FLOOR = (date.fromisoformat(AS_CHARGED_FROM) - timedelta(days=1)).isoformat()
+
+
+def pricing_rule(exchange, product, d):
+    """The statutory rule a published row dated `d` is priced at: the rule in
+    force on max(d, the day before AS_CHARGED_FROM)."""
+    s = _iso(d)
+    return statutory_rule(exchange, product, max(s, _PRICE_FLOOR))
+
+
+def pricing_rate(exchange, product, d):
+    """Two-sided fraction of pricing_rule(exchange, product, d)."""
+    return fraction(pricing_rule(exchange, product, d)["rate_per_cr_per_side"])
+
+
+def pricing_rates(exchange, d):
+    """{product: two-sided fraction} at standard rates for a row dated `d`."""
+    return {p: pricing_rate(exchange, p, d) for p in PRODUCTS}
+
+
+def ist_today():
+    """Today's date in IST (UTC+5:30), as 'YYYY-MM-DD'."""
+    from datetime import datetime, timezone
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date().isoformat()
+
+
+def forward_rule(exchange, product):
+    """The open-ended statutory rule, which may start in the future: the rate
+    projections beyond the last data (FY+1 ADR) are priced at."""
     exchange = exchange.upper()
     for r in STATUTORY_RULES:
         if r["exchange"] == exchange and r["product"] == product and r["effective_to"] is None:
-            return fraction(r["rate_per_cr_per_side"])
+            return r
     raise KeyError(f"no open-ended fee rule for {exchange} {product}")
+
+
+def current_statutory_rate(exchange, product, on=None):
+    """Two-sided fraction at standard rates on `on` (default: today in IST)."""
+    return pricing_rate(exchange, product, on or ist_today())
+
+
+def pricing_meta(exchange):
+    """The pricing basis, for the dashboard's notes and forward projections:
+    the rates history is priced at, each change from AS_CHARGED_FROM on, and
+    the forward (open-ended) rates. Rates are ₹/Cr per side."""
+    exchange = exchange.upper()
+    before = {p: pricing_rule(exchange, p, _PRICE_FLOOR)["rate_per_cr_per_side"] for p in PRODUCTS}
+    changes = []
+    for r in STATUTORY_RULES:
+        if (r["exchange"] == exchange and r["product"] in PRODUCTS
+                and r["effective_from"] is not None and r["effective_from"] >= AS_CHARGED_FROM):
+            prev = statutory_rule(exchange, r["product"],
+                                  (date.fromisoformat(r["effective_from"]) - timedelta(days=1)).isoformat())
+            changes.append({"product": r["product"], "effective_from": r["effective_from"],
+                            "from_rate": prev["rate_per_cr_per_side"],
+                            "to_rate": r["rate_per_cr_per_side"], "source": r["source"]})
+    changes.sort(key=lambda c: (c["effective_from"], c["product"]))
+    return {
+        "as_charged_from": AS_CHARGED_FROM,
+        "before": before,
+        "changes": changes,
+        "forward": {p: forward_rule(exchange, p)["rate_per_cr_per_side"] for p in PRODUCTS},
+        "unit": "₹/Cr per side",
+    }
 
 
 def combined_basis(bases):

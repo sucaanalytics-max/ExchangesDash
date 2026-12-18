@@ -141,11 +141,14 @@ function marketSig(ex) {
   return s ? `${s.enr || ''}|${s.raw || ''}` : '';
 }
 
-// ── Fee basis: today's rates ─────────────────────────────────────────────────
-// NSE and BSE revenue is shown at today's statutory fees (CLAUDE.md, "Business
-// rules"): {ex}_{dashboard,enriched}_data.json price every day at the current
-// fee register, so periods differ by volume alone. The pipelines still write the
-// date-effective {ex}_…_data_eff.json pair; the dashboard no longer reads it.
+// ── Fee basis: standard rates ────────────────────────────────────────────────
+// NSE and BSE revenue is shown at standard rates (CLAUDE.md, "Business rules";
+// scripts/fee_register.py pricing_rule): every day up to 31 Dec 2026 at the fee
+// rules in force on that date, every day from 1 Jan 2027 at the rules in force that
+// day. Up to then periods differ by volume alone; a comparison across a later fee
+// change (BSE options and cash, 1 Jan 2027) includes it. The dashboard file's
+// fee_pricing names the changes. The pipelines still write the date-effective
+// {ex}_…_data_eff.json pair; the dashboard no longer reads it.
 // MCX has no turnover to re-price: always source values.
 function hasFeeVariant(ex) { return ex === 'nse' || ex === 'bse'; }
 
@@ -381,7 +384,7 @@ function updateSnapshotNotice() {
 }
 
 // ── Fee-basis labels and the definitions note ─────────────────────────────────────────────────
-const FEE_BASIS_SHORT = { today: "at today's rates", source: 'source values' };
+const FEE_BASIS_SHORT = { standard: 'at standard rates', source: 'source values' };
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // "2024-10-01" → "1 Oct 2024"
@@ -397,12 +400,36 @@ function rawFor(ex) {
   return !DATA.components && VIEW_LOADED && VIEW_LOADED.exchange === ex ? DATA : MARKET_RAW[ex];
 }
 
-// What the figures shown for `ex` are priced at: 'today' (NSE/BSE) or 'source' (MCX)
+// What the figures shown for `ex` are priced at: 'standard' (NSE/BSE) or 'source' (MCX)
 function feeBasisOf(ex) {
-  return hasFeeVariant(ex) ? 'today' : 'source';
+  return hasFeeVariant(ex) ? 'standard' : 'source';
 }
 
-// Short unit label for table headers, e.g. "at today's rates" or "NSE/BSE at today's rates · MCX source values"
+// "options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side" from fee_pricing.changes
+const FEE_PRODUCT_NAMES = { opt: 'options', cash: 'cash', fut: 'futures' };
+function feeChangeText(changes) {
+  return (changes || []).map(ch => `${FEE_PRODUCT_NAMES[ch.product] || ch.product} ₹${fmtNum(ch.from_rate, 0)} → ₹${fmtNum(ch.to_rate, 0)}`).join(', ') + (changes && changes.length ? ' per Cr per side' : '');
+}
+
+// The fee changes in force from AS_CHARGED_FROM on, for the exchanges in exs, from each
+// dashboard file's fee_pricing: [{ ex, from, changes }] (empty while none has one).
+function feeChangesFor(exs) {
+  return (exs || []).map(ex => {
+    const fp = hasFeeVariant(ex) ? rawFor(ex)?.fee_pricing : null;
+    const changes = (fp && fp.changes) || [];
+    if (!changes.length) return null;
+    const from = changes.reduce((m, c) => (c.effective_from < m ? c.effective_from : m), changes[0].effective_from);
+    return { ex, from, changes };
+  }).filter(Boolean);
+}
+
+// One sentence for a panel whose comparisons span the fee changes:
+// " BSE comparisons across 1 Jan 2027 include its fee change (options ₹3,250 → ₹3,550, …)."
+function feeStepCaveat(exs) {
+  return feeChangesFor(exs).map(c => ` ${c.ex.toUpperCase()} comparisons across ${fmtLongDate(c.from)} include its fee change (${feeChangeText(c.changes)}), not volume alone.`).join('');
+}
+
+// Short unit label for table headers, e.g. "at standard rates" or "NSE/BSE at standard rates · MCX source values"
 function feeUnitLabel() { return feeUnitLabelFor(viewExchanges()); }
 
 // The same label for a given list of exchanges (cross-exchange panels show NSE, BSE and MCX in every view)
@@ -423,12 +450,16 @@ function buildFeeNote() {
   const multi = exs.length > 1;
   const names = list => list.map(e => e.toUpperCase()).join(' and ');
   const parts = [];
-  const today = exs.filter(ex => feeBasisOf(ex) === 'today');
-  if (today.length) {
-    parts.push(`<strong>${multi ? names(today) + ' fees' : 'Fees'} at today's rates:</strong> every trading day is priced at today's statutory transaction fees from the fee register, so periods differ by volume alone.`);
+  const std = exs.filter(ex => feeBasisOf(ex) === 'standard');
+  if (std.length) {
+    const changes = feeChangesFor(std);
+    const changeText = changes.length
+      ? ` ${changes.map(c => `${c.ex.toUpperCase()} from ${fmtLongDate(c.from)}: ${feeChangeText(c.changes)}`).join('; ')}, so a ${changes.map(c => c.ex.toUpperCase()).join(' or ')} comparison across that date includes the fee change, not volume alone.`
+      : '';
+    parts.push(`<strong>${multi ? names(std) + ' fees' : 'Fees'} at standard rates:</strong> every trading day up to 31 Dec 2026 is priced at the statutory transaction fees in force on that date, and every day from 1 Jan 2027 at the fees in force that day (fee register). Up to then periods differ by volume alone.${changeText}`);
   }
   if (exs.includes('mcx')) {
-    parts.push('MCX figures are source values (there is no turnover to re-price), so they are not re-priced at today\'s fees.');
+    parts.push('MCX figures are source values (there is no turnover to re-price), so they are not re-priced.');
     const mh = rawFor('mcx')?.modelled_history;
     if (mh && mh.days > 0) {
       parts.push(`${flagTags({ modelled: true })} marks MCX history ${fmtLongDate(mh.first_date)} – ${fmtLongDate(mh.last_date)}, which is modelled (scaled to reported quarters, options split derived) and left out of YoY, QoQ, segment-mix and market-share comparisons, shown as —.`);
@@ -441,7 +472,7 @@ function buildFeeNote() {
     more.push(`<strong>Expiries</strong> counts the period's expiry days: each exchange's weekly index expiry (NSE Nifty, BSE Sensex) on the weekday then in force, moved to the previous trading day for a holiday; this week's counts once it has traded.${multi ? ' N = NSE, B = BSE; amber marks counts that differ, where the daily averages are not like for like.' : ''} Before 20 Nov 2024 both exchanges also had other weekly index expiries, not counted; BSE counts before the Sensex relaunch (15 May 2023) are notional.`);
   }
   // The live cards beside the segment tabs (buildLiveCards in 10-revenue-summary.js)
-  more.push('<strong>Live cards</strong> show NSE and BSE total revenue booked so far today at today\'s statutory fees, from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close and the typical-path range as on the Live Predictor tab; outside market hours they show the last session, and its actual close once the evening data is in, also at today\'s fees. The revenue banner at the top shows the same figure, with the time of the poll.');
+  more.push('<strong>Live cards</strong> show NSE and BSE total revenue booked so far today at standard rates (the fees in force that session), from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close and the typical-path range as on the Live Predictor tab; outside market hours they show the last session, and its actual close once the evening data is in, on the same basis. The revenue banner at the top shows the same figure, with the time of the poll.');
   // Muhurat / DR test sessions (scripts/trading_calendar.py): left out of every
   // average and day count, listed here with their revenue
   const special = exs.flatMap(ex => (rawFor(ex)?.special_sessions || []).map(r => ({ ex, r })));

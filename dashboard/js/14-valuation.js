@@ -115,7 +115,7 @@ function safeHttpUrl(u) {
 // Ratio at the current 45-session ADR and starts the ADR model from it, as the quarter's
 // ADR; the estimate table takes the ADR estimate typed in the inputs drawer for both,
 // as the start quarter's ADR (the workbook's "Tusk Input" block). Blank = no estimate:
-// both tables are the 45 DMA one. Every ADR is at today's rates, the basis the fits are
+// both tables are the 45 DMA one. Every ADR is at standard rates, the basis the fits are
 // built on (the whole dashboard is).
 // Inputs: the shared defaults in dashboard/data/valuation_inputs.json (hand-edited;
 // without it the tabs say so and show no targets), with this browser's edits from
@@ -252,13 +252,47 @@ function parseFYQuarter(label) {
   return m ? { q: +m[1], fy: +m[2] } : null;
 }
 
+// First day of a fiscal quarter, 'YYYY-MM-DD' (Indian FY: Q1 = Apr, Q4 = Jan of the FY's year)
+function valuationQuarterStart(q, fy) {
+  return `${q === 4 ? fy : fy - 1}-${['04', '07', '10', '01'][q - 1]}-01`;
+}
+
+// Forward fee basis for projections, from the dashboard file's fee_pricing
+// (scripts/fee_register.py pricing_meta). Revenue is published as charged: every day
+// before a fee change at the old rates, every day from it at the new ones, so the last
+// sessions can still be at a rate that no longer applies. Quarters that start on or
+// after the latest change (BSE: 1 Jan 2027) are projected at the forward rates:
+// factor = the rows' revenue re-priced from turnover at fee_pricing.forward ÷ their
+// revenue as published. { factor, from } — factor 1, from null without a change or
+// with every row already at the forward rates.
+const FEE_FWD_FIELDS = {   // turnover field → product, per exchange's row schema
+  bse: [['futures_turnover', 'fut'], ['options_premium_turnover', 'opt'], ['cash_traded_value', 'cash']],
+  nse: [['if_turnover', 'fut'], ['sf_turnover', 'fut'], ['io_premium', 'opt'], ['so_premium', 'opt'], ['cash_traded_value', 'cash']],
+};
+function feeForward(fp, rows, ex) {
+  const none = { factor: 1, from: null, changes: [] };
+  const fields = FEE_FWD_FIELDS[ex];
+  if (!fp || !fp.forward || !(fp.changes || []).length || !fields || !(rows || []).length) return none;
+  const from = fp.changes.reduce((m, c) => (c.effective_from > m ? c.effective_from : m), '');
+  let pub = 0, fwd = 0;
+  rows.forEach(r => {
+    pub += +r.total_rev || 0;
+    fields.forEach(([f, p]) => { fwd += (+r[f] || 0) * (+fp.forward[p] || 0) * 2e-7; });
+  });
+  const factor = pub > 0 && fwd > 0 ? fwd / pub : 1;
+  return Math.abs(factor - 1) < 1e-6 ? none : { factor, from, changes: fp.changes };
+}
+
 // Quarter-by-quarter ADR from the start quarter (startAdr, its ADR) to Q4 of the next FY,
-// compounding qoqPct a quarter, and that FY's average of its four quarters
-function valuationAdrPath(start, startAdr, qoqPct) {
+// compounding qoqPct a quarter, and that FY's average of its four quarters. fwd
+// (feeForward): quarters starting on or after fwd.from are at the forward fee rates
+// (× fwd.factor, each such entry flagged fee: true); earlier ones stay as charged.
+function valuationAdrPath(start, startAdr, qoqPct, fwd) {
   const path = [];
   let { q, fy } = start, adr = startAdr;
   while (fy <= start.fy + 1) {
-    path.push({ q, fy, label: `Q${q} FY${String(fy).slice(-2)}`, adr });
+    const fee = !!(fwd && fwd.from && valuationQuarterStart(q, fy) >= fwd.from);
+    path.push({ q, fy, label: `Q${q} FY${String(fy).slice(-2)}`, adr: fee ? adr * fwd.factor : adr, fee });
     adr *= 1 + qoqPct / 100;
     if (++q > 4) { q = 1; fy++; }
   }
@@ -331,11 +365,14 @@ function valuationTriangulate(vals, w) {
 // to the next FY (pathEst / adrModelEst). The 45 DMA table's ADR model takes the 45 DMA as
 // the quarter's ADR and grows it the same way (path / adrModel; from 11 Dec 2026, before
 // which it grew the quarter's ADR to date). Without an estimate both tables are the same.
+// The ADR model's quarters from a fee change on are at the forward fee rates (c.fwd,
+// feeForward); Regression and Ratio are priced at the ADR as charged, the basis their
+// fits are on.
 function valuationModel(c, v, shares) {
-  const path = valuationAdrPath(c.start, c.adr45, v.g);
+  const path = valuationAdrPath(c.start, c.adr45, v.g, c.fwd);
   const adrModel = valuationAdrModel(v, path.adr, shares);
   const estIsDma = v.adr == null;
-  const pathEst = estIsDma ? path : valuationAdrPath(c.start, v.adr, v.g);
+  const pathEst = estIsDma ? path : valuationAdrPath(c.start, v.adr, v.g, c.fwd);
   const adrModelEst = estIsDma ? adrModel : valuationAdrModel(v, pathEst.adr, shares);
   const tri = (adr, a) => {
     const vals = { reg: valuationRegression(c.fit, adr, v.band), ratio: valuationRatio(c.ratio, adr), adr: a.eps != null ? a.now : null };
@@ -396,12 +433,12 @@ function valuationFitFields(share, from) {
   };
 }
 
-// What the model reads from an exchange's daily rows (at today's rates) and its share file:
+// What the model reads from an exchange's daily rows (at standard rates) and its share file:
 // the latest quarter's ADR to date, the last 45 sessions' ADR, the published 45-session fit
 // with its standard error (only when the Regression tab publishes a fair value) and the
 // price ÷ MA ratio (once the fit is past collecting); CMP. null without daily rows.
 // valuationFitted re-fits it from a data-from date.
-function valuationContextFor(raw, share) {
+function valuationContextFor(raw, share, ex) {
   const rows = ((raw && raw.daily_all) || []).filter(r => valuationNum(r.total_rev)).slice().sort((a, b) => a.date.localeCompare(b.date));
   const last = rows[rows.length - 1];
   const start = last && parseFYQuarter(last.fy_quarter);
@@ -412,6 +449,7 @@ function valuationContextFor(raw, share) {
   const rev = (share && share.revenue_daily) || [];
   return {
     start, qLabel: last.fy_quarter, qAdr: mean(qRows), qN: qRows.length, adr45: mean(r45), n45: r45.length, lastDate: last.date,
+    fwd: feeForward(raw && raw.fee_pricing, r45, ex),
     flags: mergeFlags([rowsFlags(qRows, 'total'), rowsFlags(r45, 'total')]),
     ...valuationFitFields(share, null),
     fitStart: (share && share.regression_start) || null, ticker: (share && share.ticker) || '',
@@ -443,7 +481,7 @@ function valuationShareData(ex) {
 // { ex, c: valuationContextFor's result or null, error } for one exchange
 async function valuationExchange(ex) {
   const [raw, share] = await Promise.all([valuationOnShow(ex) ? DATA : todayRatesData(ex), valuationShareData(ex)]);
-  const c = raw ? valuationContextFor(raw, share) : null;
+  const c = raw ? valuationContextFor(raw, share, ex) : null;
   return { ex, c, error: !raw ? 'daily data did not load' : !c ? 'no daily rows' : null };
 }
 
@@ -625,8 +663,16 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
   const regPct = valuationRegBand(fit, v.band) === 'pct';
   // ADR path: from the 45 DMA as the quarter's ADR (45 DMA table) and, with an estimate, from it (estimate table)
   const two = !m.estIsDma;
-  const pathRows = m.path.path.map((p, i) => `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${i === 0 ? (two ? `45 DMA (${c.n45} sessions) / your estimate` : `45 DMA, ${c.n45} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`}</td></tr>`).join('');
-  const excel = (a, label, aria) => `<h3 class="rx-lbl rx-val-h3">ADR model · ${fy1}E · ${label}</h3>
+  const fwd = c.fwd || { factor: 1, from: null };
+  const feeFirst = m.path.path.findIndex(p => p.fee);
+  const feeTag = fwd.from ? `× ${fmtNum(fwd.factor, 3)} new fee rates` : '';
+  const pathRows = m.path.path.map((p, i) => {
+    const src = [i === 0 ? (two ? `45 DMA (${c.n45} sessions) / your estimate` : `45 DMA, ${c.n45} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`];
+    if (i === feeFirst) src.push(feeTag);
+    return `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${src.join(' · ')}</td></tr>`;
+  }).join('');
+  const feeNote = fwd.from ? ` From ${rxDate(fwd.from)} (${escHtml(feeChangeText(fwd.changes))}) quarters are at the new fee rates: × ${fmtNum(fwd.factor, 3)}, the last ${c.n45} sessions re-priced from their turnover at the new rates ÷ as charged. Earlier quarters stay as charged, at the old rates; Regression and Ratio are priced at the ADR as charged.` : '';
+  const excel = (a, label, aria) => `<h3 class="rx-lbl rx-val-h3">ADR model · ${fy1}E · ${label}${fwd.from && feeFirst >= 0 ? ` ${rxChip(`New fee rates from ${rxDate(fwd.from)}`, 'data')}` : ''}</h3>
         <div class="rx-scroll">${valuationExcelTable(a, m.path.fy, v, cmp, aria)}</div>`;
   const excelBlocks = two
     ? excel(m.adrModel, `45 DMA table · from the 45 DMA as ${qShort} ADR`, `ADR model ${fy1} from the 45 DMA, Bear / Base / Bull`)
@@ -644,13 +690,13 @@ function valuationTabHTML(ex, defaults, c0, analysts, open) {
         <p class="rx-foot rx-val-p">ADR ₹ Cr / session × ${fmtNum(v.days, 0)} sessions + other income ₹${fmtNum(v.oi, 0)} Cr = total income; × PAT margin ÷ ${fmtNum(shares, 2)} Cr shares ${sharesChip(ex)} = EPS; × P/E = the ${fy1}-end target, discounted ${valuationPct(v.d1)} to ${valuationFYShort(m.path.fy - 1)} end and ${valuationPct(v.d2)} to today. Upside: the ${fy1}-end target vs CMP (${cmpWhen}).</p>
       </div>
       <div class="rx-col-half">
-        <h3 class="rx-lbl rx-val-h3">ADR path · ₹ Cr / session at today’s rates</h3>
+        <h3 class="rx-lbl rx-val-h3">ADR path · ₹ Cr / session ${fwd.from && feeFirst >= 0 ? `as charged, at the new fee rates from ${rxDate(fwd.from)}` : 'at standard rates'}</h3>
         <div class="rx-scroll"><table class="rx-table">
           <thead><tr><th scope="col">Quarter</th><th scope="col">${two ? 'From 45 DMA' : 'ADR'}</th>${two ? '<th scope="col">From estimate</th>' : ''}<th scope="col" class="rx-l">From</th></tr></thead>
           <tbody>${pathRows}
             <tr class="rx-sub"><td>${fy1} average</td><td>${adrTxt(m.path.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.adr)}</td>` : ''}<td class="rx-src">mean of its four quarters</td></tr>
           </tbody></table></div>
-        <p class="rx-foot rx-val-p">The 45 DMA ${adrTxt(c.adr45)} as ${qShort}’s ADR${two ? ` (45 DMA table) and your ADR estimate ${adrTxt(v.adr)} (estimate table)` : ''}, grown ${fmtNum(v.g, 1)} % a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).</p>
+        <p class="rx-foot rx-val-p">The 45 DMA ${adrTxt(c.adr45)} as ${qShort}’s ADR${two ? ` (45 DMA table) and your ADR estimate ${adrTxt(v.adr)} (estimate table)` : ''}, grown ${fmtNum(v.g, 1)} % a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).${feeNote}</p>
         <h3 class="rx-lbl rx-val-h3">Regression and ratio · ${win.from ? `${win.maWindow}-session fit, data from ${rxDate(win.from)}` : `published ${win.maWindow}-session fit`}</h3>
         <div class="rx-scroll"><table class="rx-table rx-wrap-lab">
           <tbody>

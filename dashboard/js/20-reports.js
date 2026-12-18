@@ -5,7 +5,7 @@
 // SHARED REPORT HELPERS
 // ========================
 
-// Revenue files for the downloadable reports (at today's rates, as the views).
+// Revenue files for the downloadable reports (at standard rates, as the views).
 // NSE/BSE are required, MCX optional.
 async function fetchReportRevenue(ex, required) {
   const rev = await fetchRevenueFiles(ex);
@@ -53,7 +53,7 @@ function reportTags(f, inline) {
 // what the markers mean.
 function reportFeeLine(mcxDash) {
   const parts = [];
-  parts.push("NSE/BSE fees at today's rates: every trading day at today's statutory transaction fees (fee register).");
+  parts.push("NSE/BSE fees at standard rates: each day to 31 Dec 2026 at the statutory fees in force on that date, each day from 1 Jan 2027 at the fees in force that day (fee register; BSE options ₹3,550 and cash ₹300 per Cr per side from 1 Jan 2027).");
   parts.push('Expiries / exp = NSE or BSE expiry days in the period (weekly index expiry, moved to the previous trading day for a holiday).');
   parts.push('MCX: source values.');
   const mh = mcxDash?.modelled_history;

@@ -39,7 +39,7 @@ Deploys: Vercel's project root is `dashboard/`; `vercel-ignore-build.sh` skips b
 
 ## Dashboard (summary)
 
-`dashboard/index.html` + one vanilla-JS file per tab in `dashboard/js/` (Chart.js) + `style.css`. Classic scripts sharing one global scope, loaded in name order: a new file needs its `<script>` tag, load-time code may only use what earlier files declare, and no top-level name may be declared twice (`tests/test_dashboard_js.py`). An **Exchanges | Brokers | MTF** switch; views register with `registerModeView`. Shared helpers and the `rx*` components live in `00-core.js`; domain pieces stay with their tab. The whole dashboard is at today's rates (no fee toggle). `/api/live` and `/api/revenue` are cached at Vercel's edge, so never add cache-busting query parameters to `/api/*` URLs. `dashboard/middleware.js` puts everything behind Microsoft sign-in once `AUTH_REQUIRED` is `1` (`docs/AUTH.md`). Tab-by-tab detail: `docs/areas/dashboard.md`.
+`dashboard/index.html` + one vanilla-JS file per tab in `dashboard/js/` (Chart.js) + `style.css`. Classic scripts sharing one global scope, loaded in name order: a new file needs its `<script>` tag, load-time code may only use what earlier files declare, and no top-level name may be declared twice (`tests/test_dashboard_js.py`). An **Exchanges | Brokers | MTF** switch; views register with `registerModeView`. Shared helpers and the `rx*` components live in `00-core.js`; domain pieces stay with their tab. The whole dashboard is at standard rates (no fee toggle). `/api/live` and `/api/revenue` are cached at Vercel's edge, so never add cache-busting query parameters to `/api/*` URLs. `dashboard/middleware.js` puts everything behind Microsoft sign-in once `AUTH_REQUIRED` is `1` (`docs/AUTH.md`). Tab-by-tab detail: `docs/areas/dashboard.md`.
 
 ## Business rules
 
@@ -47,7 +47,7 @@ One line each; the full rule, with dates and sources, is in `docs/areas/business
 
 - Indian FY runs Apr–Mar (`Q3 FY 2027` = Oct–Dec 2026). Sort quarters with `quarter_sort_key` / `quarterSortKey`, never by label.
 - Every fee rate lives only in `scripts/fee_register.py` (effective-dated, ₹/Cr per side, revenue = 2 × rate × turnover); `revenue.js` keeps a JS copy checked by `check_take_rates.py`. BSE cash uses per-quarter calibrated rates: add each reported quarter to `BSE_CASH_CALIBRATED_QUARTERS`.
-- NSE/BSE JSON: `…_{dashboard,enriched}_data.json` are at today's rates (what the dashboard reads); `…_data_eff.json` re-price at the rules then in force. Slab-era periods are flat estimates and must be labelled.
+- NSE/BSE JSON: `…_{dashboard,enriched}_data.json` are at standard rates (what the dashboard reads): each day to 31 Dec 2026 at the rules of that date, each day from 1 Jan 2027 at the rules in force that day (`fee_register.pricing_rule`; BSE options ₹3,550 / cash ₹300 from 1 Jan 2027), checked by `check_fee_pricing.py`; projections past a change use `forward_rule`. `…_data_eff.json` re-price at the rules then in force. Slab-era periods are flat estimates and must be labelled.
 - NSE's reported quarters go in `scripts/nse_reported_pnl.py` on results day (they replace `nse_pnl`'s row); the forecast is on NSE's reported basis, including other transaction charges.
 - MCX rows before 2024-09-02 are modelled (`modelled: true`) and stay out of YoY, mix comparisons and regressions. MCX `total_rev` = fut + opt; never use `total_rev_cr`.
 - NSE commodity shares are per underlying, never per contract; NSE's commodity charges are never added to NSE's `total_rev`.
@@ -79,6 +79,7 @@ One line each; the full rule, with dates and sources, is in `docs/areas/business
 
 - `python3 -m unittest discover -s tests` (tiny fixtures; also checks the dashboard JS mirrors in Node)
 - `python3 scripts/check_take_rates.py`
+- `python3 scripts/check_fee_pricing.py`
 - `python3 scripts/check_expiry_calendar.py`
 - `python3 -m pyflakes scripts/<changed>.py`
 - `for f in dashboard/js/*.js; do node -e "new (require('vm').Script)(require('fs').readFileSync('$f','utf8'))" || echo "$f"; done`

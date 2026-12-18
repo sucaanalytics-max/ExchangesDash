@@ -21,7 +21,7 @@ The pipelines (GitHub Actions) commit their output to this repository several ti
 | Futures against cash for the group's F&O names (basis, swap gain, calendar term; the rules' signals and how each did as a trade) | loader (`futures_basis`, `futures_basis_signals`, `futures_basis_trades`) | each main slot; the day's close from the 15:30 UTC run, rewritten only on a change | the last ~250 sessions only |
 | NSE F&O history for BSE and MCX stock options | loader (`options:BSE`, `options:MCX`) | 19:00 IST, Mon–Fri | lands on `main` with PR #134 |
 | **Brokers** (the Brokers tab: calibration, daily revenue, PAT and valuation lines, summary cells, share prices) | Supabase NSE-BSE project, `sb_*` tables | mirrored at 20:32 and 05:02 IST, Mon–Fri | |
-| NSE and BSE daily rows and aggregates in SQL (same rows as the loader's `nse_daily` / `bse_daily`, at today's rates; Muhurat and DR-test days included, the loader lists them under `special_sessions`) | Supabase NSE-BSE, `nse_daily`, `bse_daily`, `nse_aggregates`, `bse_aggregates` | written by each daily run since 25 Nov 2026 (the run reads them back to build the JSON, so the two match row for row) | if they ever disagree, the loader wins |
+| NSE and BSE daily rows and aggregates in SQL (same rows as the loader's `nse_daily` / `bse_daily`, at standard rates; Muhurat and DR-test days included, the loader lists them under `special_sessions`) | Supabase NSE-BSE, `nse_daily`, `bse_daily`, `nse_aggregates`, `bse_aggregates` | written by each daily run since 25 Nov 2026 (the run reads them back to build the JSON, so the two match row for row) | if they ever disagree, the loader wins |
 | Broker research library, consensus | Supabase NSE-BSE, `rl_*`, `broker_*`, `argus.*` | as their jobs run | |
 | MCX raw: bhavcopy per commodity, revenue as reported, margins, OI participants, iCOMDEX | Supabase OctoTusk + MCX, `mcx_*` | 05:30–07:00 IST each morning | |
 | `codex_*` tables | an external job, **not reconciled** with this repo | | don't use as a source of truth |
@@ -152,7 +152,7 @@ pd.read_sql("""
 
 These are the rules in `CLAUDE.md` ("Business rules") that change results; the full text of each is in `docs/areas/business-rules.md`. Read that file once.
 
-1. **Rates.** Every revenue figure in `*_daily` is at **today's** statutory rates, as on the dashboard. For revenue as actually charged, use `*_eff`. Slab-era periods are flat estimates there:
+1. **Rates.** Every revenue figure in `*_daily` is at **standard** rates, as on the dashboard: each day to 31 Dec 2026 at the rules of that date, each day from 1 Jan 2027 at the rules in force that day. **BSE revenue steps on 2027-01-01 by fee, not volume** (options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side, about +8 % in total): restate one side at the other's rates (`fee_register.pricing_rate`) before comparing across it. For revenue as actually charged, use `*_eff`. Slab-era periods are flat estimates there:
    - NSE to 2024-09-30;
    - BSE options 2023-11-01 to 2024-09-30.
    

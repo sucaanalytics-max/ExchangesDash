@@ -810,8 +810,24 @@ class VixFeeBasisLabel(unittest.TestCase):
     def test_cross_exchange_label_names_mcx_source_values(self):
         names = ["FEE_BASIS_SHORT", "hasFeeVariant", "feeBasisOf", "feeUnitLabelFor"]
         self.assertEqual(js_eval(names, "feeUnitLabelFor(['nse', 'bse', 'mcx'])"),
-                         "NSE/BSE at today's rates · MCX source values")
-        self.assertEqual(js_eval(names, "feeUnitLabelFor(['nse', 'bse'])"), "at today's rates")
+                         "NSE/BSE at standard rates · MCX source values")
+        self.assertEqual(js_eval(names, "feeUnitLabelFor(['nse', 'bse'])"), "at standard rates")
+
+    def test_fee_step_caveat_from_fee_pricing(self):
+        # The BSE file's fee_pricing (fee_register.pricing_meta) names the 1 Jan 2027 change;
+        # NSE's has none, and a file without fee_pricing (before the pipeline writes it) adds nothing.
+        names = ["fmtNum", "MONTHS_SHORT", "fmtLongDate", "hasFeeVariant", "FEE_PRODUCT_NAMES", "feeChangeText",
+                 "feeChangesFor", "feeStepCaveat"]
+        bse = {"fee_pricing": {"changes": [
+            {"product": "opt", "effective_from": "2027-01-01", "from_rate": 3250, "to_rate": 3550},
+            {"product": "cash", "effective_from": "2027-01-01", "from_rate": 375, "to_rate": 300}]}}
+        data = {"bse": bse, "nse": {"fee_pricing": {"changes": []}}, "mcx": {}}
+        got = js_eval(names, "(globalThis.RAW = DATA, globalThis.rawFor = ex => RAW[ex],"
+                             " [feeStepCaveat(['nse', 'bse', 'mcx']), feeStepCaveat(['nse']),"
+                             " (globalThis.RAW = { bse: {} }, feeStepCaveat(['bse']))])", data)
+        self.assertEqual(got[0], " BSE comparisons across 1 Jan 2027 include its fee change "
+                                 "(options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side), not volume alone.")
+        self.assertEqual(got[1:], ["", ""])
 
 
 if __name__ == "__main__":

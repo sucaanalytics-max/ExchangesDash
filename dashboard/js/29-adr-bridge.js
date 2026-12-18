@@ -5,13 +5,15 @@
 // ========================
 // ADR DRIVERS TAB
 // ========================
-// At today's rates options revenue is exactly option contracts × premium per contract × the
-// options rate (₹ / Cr of premium, the same every day), so a session's revenue is
+// Options revenue is exactly option contracts × premium per contract × the options rate
+// (₹ / Cr of premium; as charged, so it changes on a fee change's effective date, BSE's
+// 3,250 → 3,550 on 1 Jan 2027, and the fees driver below takes that part), so a session's revenue is
 //   ADR = option contracts × premium per contract × rate + futures revenue + cash revenue
 // and a change in ADR between two periods (session averages) splits with no residual
 // (log-mean / LMDI weights on options revenue, L = (O₁ − O₀) ÷ ln(O₁ ÷ O₀)) into:
 //   contracts    = L · ln(C₁ ÷ C₀)                  option contracts a session
-//   premium      = L · ln(P₁ ÷ P₀) = (O₁ − O₀) − contracts   premium per option contract
+//   fees         = L · ln(R₁ ÷ R₀)                  options fee rate (R = options revenue ÷ premium)
+//   premium      = L · ln(P₁ ÷ P₀) = (O₁ − O₀) − contracts − fees   premium per option contract
 //   futures      = F₁ − F₀,  cash = rest of ADR₁ − rest of ADR₀
 // India VIX is shown beside the split (its average, period-end, high and low closes against
 // premium per contract) and is not a driver: premium per contract moves more or less than VIX.
@@ -24,7 +26,7 @@ const ADRB_COMPARE = [['prev', 'Period before'], ['yoy', 'Year earlier']];
 // History shown: [key, label, periods or null for all]
 const ADRB_HISTORY = [['12', 'Last 12', 12], ['24', 'Last 24', 24], ['all', 'All', null]];
 // The drivers, in the order they are stacked and listed: [key, label]
-const ADRB_DRIVERS = [['contracts', 'Option contracts'], ['premium', 'Premium per contract'], ['fut', 'Futures'], ['cash', 'Cash market']];
+const ADRB_DRIVERS = [['contracts', 'Option contracts'], ['premium', 'Premium per contract'], ['fees', 'Options fee rate'], ['fut', 'Futures'], ['cash', 'Cash market']];
 let ADRB = { grain: 'month', cmp: 'prev', hist: '12', pick: null, ex: null, rowsByEx: null };
 let adrbBuildSeq = 0;
 
@@ -128,15 +130,26 @@ function adrbPeriods(rows, ex, vixMap, grain) {
   return out;
 }
 
+// A period's options fee rate as charged, a two-sided fraction of premium: options revenue ÷
+// premium (null without either). Constant unless a fee change falls between or inside the periods.
+function adrbOptRate(p) {
+  const prem = p.ppc * p.oc;
+  return p.opt > 0 && prem > 0 ? p.opt / prem : null;
+}
+
 // ADR change from p0 to p1 (adrbPeriods' entries) by driver, ₹ Cr a session: option contracts,
-// premium per contract, futures and cash add up to total = p1.adr − p0.adr. premium is the rest
-// of the options change, which at a fixed options rate is L · ln(ppc₁ ÷ ppc₀).
+// premium per contract, the options fee rate, futures and cash add up to total = p1.adr − p0.adr.
+// fees = L · ln(rate₁ ÷ rate₀), the part of the options change from a fee change (BSE options
+// 3,250 → 3,550 ₹/Cr per side from 1 Jan 2027; zero between periods at one rate); premium is the
+// rest of the options change, L · ln(ppc₁ ÷ ppc₀).
 function adrbBridge(p0, p1) {
   if (!p0 || !p1) return null;
   const L = adrdLogMean(p0.opt, p1.opt);
   const contracts = L * Math.log(p1.oc / p0.oc);
-  return { total: p1.adr - p0.adr, contracts, premium: (p1.opt - p0.opt) - contracts,
-    opt: p1.opt - p0.opt, fut: p1.fut - p0.fut, cash: p1.cash - p0.cash, p0, p1 };
+  const r0 = adrbOptRate(p0), r1 = adrbOptRate(p1);
+  const fees = r0 && r1 && Math.abs(r1 / r0 - 1) > 1e-4 ? L * Math.log(r1 / r0) : 0;   // rounding moves R by ~1e-6
+  return { total: p1.adr - p0.adr, contracts, fees, premium: (p1.opt - p0.opt) - contracts - fees,
+    opt: p1.opt - p0.opt, fut: p1.fut - p0.fut, cash: p1.cash - p0.cash, rate0: r0, rate1: r1, p0, p1 };
 }
 
 // The tab's figures for one exchange: { ex, periods, rows (newest first: each period with a
@@ -162,13 +175,19 @@ function adrbPicked(m, pick) {
 
 // ── Rendering ───────────────────────────────────────────────────────────────
 function adrbColors() {
-  return { contracts: RX.model, premium: '#1F8A8A', fut: RX.grey, cash: RX.above, adr: RX.rev };
+  return { contracts: RX.model, premium: '#1F8A8A', fees: '#8E5BB5', fut: RX.grey, cash: RX.above, adr: RX.rev };
 }
 
 const adrbCr = (x, d = 2) => x == null || !isFinite(x) ? '—' : `${x >= 0 ? '+' : '−'}₹${fmtNum(Math.abs(x), d)} Cr`;
 const adrbPeriodText = p => `${p.label}${p.partial ? ' to date' : ''}`;
 // Whether the exchange has futures revenue worth a line (BSE's is nil)
 const adrbHasFut = m => m.rows.some(r => Math.abs(r.p.fut) > 0.005 || Math.abs(r.p0.fut) > 0.005);
+// Whether any compared pair spans a fee change (the fee-rate line is shown only then)
+const adrbHasFees = m => m.rows.some(r => Math.abs(r.b.fees) > 0.0005);
+// The drivers worth a line for this exchange and window
+const adrbDrivers = m => ADRB_DRIVERS.filter(([k]) => (k !== 'fut' || adrbHasFut(m)) && (k !== 'fees' || adrbHasFees(m)));
+// ₹/Cr per side from a two-sided fraction
+const adrbRateCr = x => x == null ? '—' : `₹${fmtNum(x / 2 * 1e7, 0)}`;
 
 function adrbKpisHTML(row, m) {
   const b = row.b;
@@ -180,6 +199,7 @@ function adrbKpisHTML(row, m) {
     tile('Option contracts', b.contracts, `${ch(b.p0.oc, b.p1.oc)} a session`),
     tile('Premium per contract', b.premium, `${ch(b.p0.ppc, b.p1.ppc)}, ₹${fmtNum(b.p0.ppc * 1e7, 0)} → ₹${fmtNum(b.p1.ppc * 1e7, 0)}`),
   ];
+  if (adrbHasFees(m)) tiles.push(tile('Options fee rate', b.fees, `${adrbRateCr(b.rate0)} → ${adrbRateCr(b.rate1)} per Cr per side`));
   if (adrbHasFut(m)) tiles.push(tile('Futures', b.fut, `₹${fmtNum(b.p0.fut, 1)} → ₹${fmtNum(b.p1.fut, 1)} Cr`));
   tiles.push(tile('Cash market', b.cash, `₹${fmtNum(b.p0.cash, 1)} → ₹${fmtNum(b.p1.cash, 1)} Cr`));
   return rxKpis(tiles, 'ADR change by driver');
@@ -200,6 +220,8 @@ function adrbTableHTML(row, m) {
   const rows = [
     line('Option contracts a session', conCr(p0.oc), conCr(p1.oc), ch(p0.oc, p1.oc), b.contracts),
     line('Premium per contract', ppc(p0.ppc), ppc(p1.ppc), ch(p0.ppc, p1.ppc), b.premium),
+    ...(adrbHasFees(m) ? [line('Options fee rate, ₹ / Cr per side', adrbRateCr(b.rate0), adrbRateCr(b.rate1),
+      b.rate0 && b.rate1 ? rxSignedPct(b.rate1 / b.rate0 - 1, 1) : '—', b.fees)] : []),
     line('Options revenue a session', cr(p0.opt), cr(p1.opt), ch(p0.opt, p1.opt), b.opt, { sub: true }),
   ];
   if (adrbHasFut(m)) rows.push(line('Futures revenue a session', cr(p0.fut), cr(p1.fut), ch(p0.fut, p1.fut), b.fut));
@@ -231,15 +253,15 @@ function adrbVixTableHTML(row) {
 
 // History table: every period against its compared period, newest first; a row picks that period
 function adrbHistoryTableHTML(m, rows, pickKey) {
-  const fut = adrbHasFut(m);
+  const fut = adrbHasFut(m), fees = adrbHasFees(m);
   const cell = x => `<td class="${x == null ? '' : x > 0.005 ? 'rx-up' : x < -0.005 ? 'rx-dn' : ''}">${x == null ? '—' : adrbCr(x)}</td>`;
   return `<div class="rx-scroll"><table class="rx-table adrb-hist">
     <thead><tr><th class="rx-l">${ADRB_GRAINS.find(g => g[0] === m.grain)[1]}</th><th>Sessions</th><th>ADR</th><th>Change</th>
-      <th>Contracts</th><th>Premium</th>${fut ? '<th>Futures</th>' : ''}<th>Cash</th></tr></thead>
+      <th>Contracts</th><th>Premium</th>${fees ? '<th>Fee rate</th>' : ''}${fut ? '<th>Futures</th>' : ''}<th>Cash</th></tr></thead>
     <tbody>${rows.map(({ p, p0, b }) => `<tr data-adrb-key="${p.key}"${p.key === pickKey ? ' class="adrb-on"' : ''} title="Show ${escHtml(p.label)} against ${escHtml(p0.label)}">
       <td class="rx-l">${adrbPeriodText(p)}</td><td>${p.sessions}</td><td>₹${fmtNum(p.adr, 2)} Cr</td>
       <td class="${b.total > 0.005 ? 'rx-up' : b.total < -0.005 ? 'rx-dn' : ''}">${adrbCr(b.total)} <span class="adrb-pct">(${rxSignedPct(b.total / p0.adr, 1)})</span></td>
-      ${cell(b.contracts)}${cell(b.premium)}${fut ? cell(b.fut) : ''}${cell(b.cash)}</tr>`).join('')}</tbody></table></div>`;
+      ${cell(b.contracts)}${cell(b.premium)}${fees ? cell(b.fees) : ''}${fut ? cell(b.fut) : ''}${cell(b.cash)}</tr>`).join('')}</tbody></table></div>`;
 }
 
 // India VIX history beside the history table, row for row: average close and its change
@@ -255,8 +277,8 @@ function adrbVixHistoryHTML(rows, pickKey) {
 function adrbHowHTML(m) {
   const name = SHARE_EXCHANGE_NAMES[m.ex] || m.ex.toUpperCase();
   return rxHow('How this is worked out', `<ul>
-    <li><b>The identity:</b> at today's rates options revenue is option contracts × premium per contract × the options rate, which does not change, so ADR = option contracts × premium per contract × rate + futures revenue + cash market revenue, every figure a session's average over the period. ${m.ex === 'nse' ? 'Option contracts are NSE\'s index and stock options; premium per contract is their premium divided by their contracts.' : 'BSE publishes one F&amp;O contract count; its futures trade almost nothing, so the count is used as option contracts.'}</li>
-    <li><b>The split:</b> the change in options revenue is divided between contracts and premium per contract with log-mean weights, which leave nothing unexplained: the lines add up to the change in ADR exactly.</li>
+    <li><b>The identity:</b> options revenue is option contracts × premium per contract × the options fee rate, so ADR = option contracts × premium per contract × rate + futures revenue + cash market revenue, every figure a session's average over the period. Revenue is as charged: the rate changes only on a fee change's effective date (BSE options ₹3,250 → ₹3,550 per Cr per side from 1 Jan 2027), and the <b>options fee rate</b> line, shown when a compared pair spans one, takes that part of the change, L · ln(rate₁ ÷ rate₀). ${m.ex === 'nse' ? 'Option contracts are NSE\'s index and stock options; premium per contract is their premium divided by their contracts.' : 'BSE publishes one F&amp;O contract count; its futures trade almost nothing, so the count is used as option contracts.'}</li>
+    <li><b>The split:</b> the change in options revenue is divided between contracts, premium per contract and the fee rate with log-mean weights, which leave nothing unexplained: the lines add up to the change in ADR exactly.</li>
     <li><b>India VIX</b> is shown beside the split, not as a part of it: premium per contract follows volatility, but also how many expiries fall in the period, the mix of index and stock options, how far from the market contracts trade and lot sizes, so it can move more or less than VIX.</li>
     <li><b>Reading it:</b> a period still trading is marked "to date" and compared on its sessions so far. ${name}'s Muhurat and DR-test sessions are already out of the daily rows.</li>
   </ul>`);
@@ -264,7 +286,7 @@ function adrbHowHTML(m) {
 
 function adrbWaterfall(row, m, col) {
   const b = row.b;
-  const steps = ADRB_DRIVERS.filter(([k]) => k !== 'fut' || adrbHasFut(m)).map(([k, label]) => [k, label, b[k] || 0]);
+  const steps = adrbDrivers(m).map(([k, label]) => [k, label, b[k] || 0]);
   const labels = [adrbPeriodText(b.p0), ...steps.map(s => s[1]), adrbPeriodText(b.p1)];
   let run = b.p0.adr;
   const data = [[0, b.p0.adr]];
@@ -296,7 +318,7 @@ function adrbWaterfall(row, m, col) {
 
 function adrbHistoryChart(m, rows, col) {
   const asc = rows.slice().reverse();
-  const keys = ADRB_DRIVERS.filter(([k]) => k !== 'fut' || adrbHasFut(m));
+  const keys = adrbDrivers(m);
   rxChart('adrbHist', 'adrbHist', 240, {
     type: 'bar',
     data: { labels: asc.map(r => r.p.label + (r.p.partial ? '*' : '')), datasets: [
@@ -342,14 +364,15 @@ function renderAdrBridge() {
   const nHist = (ADRB_HISTORY.find(h => h[0] === ADRB.hist) || ADRB_HISTORY[0])[2];
   const hist = nHist ? m.rows.slice(0, nHist) : m.rows;
   const cmpText = ADRB.cmp === 'yoy' ? `the same ${grainName} a year earlier` : `the ${grainName} before`;
-  const futLeg = adrbHasFut(m) ? [{ label: 'Futures', color: col.fut }] : [];
+  const futLeg = [...(adrbHasFees(m) ? [{ label: 'Options fee rate', color: col.fees }] : []),
+    ...(adrbHasFut(m) ? [{ label: 'Futures', color: col.fut }] : [])];
   const pickSel = `<label class="adrb-pick"><span class="rx-lbl">${ADRB_GRAINS.find(g => g[0] === ADRB.grain)[1]}</span>
     <select class="rx-in adrb-sel" data-adrb="pick" aria-label="Period shown">${m.rows.map(r =>
       `<option value="${r.p.key}"${r.p.key === row.p.key ? ' selected' : ''}>${escHtml(adrbPeriodText(r.p))}</option>`).join('')}</select></label>`;
   el.innerHTML = `<div class="rx">
     ${rxPanel({
       title: 'What moved ADR',
-      meta: `${name} · ${adrbPeriodText(row.p)} (${row.p.sessions} sessions) against ${adrbPeriodText(row.p0)} (${row.p0.sessions}) · ₹ Cr a session at today's rates`,
+      meta: `${name} · ${adrbPeriodText(row.p)} (${row.p.sessions} sessions) against ${adrbPeriodText(row.p0)} (${row.p0.sessions}) · ₹ Cr a session at standard rates`,
       right: controls,
       body: `<div class="rx-pb">
         <div class="rx-bar" style="margin-bottom:10px"><div class="rx-grp">${pickSel}</div>

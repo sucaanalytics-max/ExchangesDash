@@ -188,7 +188,7 @@ async function loadLogicTreeSettings() {
 // browser's inputs, and the tree at the context's price
 async function ltExchange(ex, defaults, s) {
   const [raw, share] = await Promise.all([valuationOnShow(ex) ? DATA : todayRatesData(ex), valuationShareData(ex)]);
-  const c0 = raw ? valuationContextFor(raw, share) : null;
+  const c0 = raw ? valuationContextFor(raw, share, ex) : null;
   if (!c0) return { ex, error: !raw ? 'daily data did not load' : 'no daily rows' };
   const rows = raw.daily_all.filter(r => valuationNum(r.total_rev)).slice().sort((a, b) => a.date.localeCompare(b.date));
   const { v } = valuationInputsFor(defaults, readValuationOverrides(), ex, c0.lastDate);

@@ -2,7 +2,7 @@
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 // ========================
-// WEEK-ON-WEEK ADR — NSE, BSE, MCX and Total on total revenue (NSE/BSE at today's rates, MCX source values),
+// WEEK-ON-WEEK ADR — NSE, BSE, MCX and Total on total revenue (NSE/BSE at standard rates, MCX source values),
 // whatever the exchange switcher shows. Weeks are Monday-keyed (cpWeekStart).
 // A holiday week is a complete week with fewer than 5 sessions. A week is
 // complete when the exchange's data reaches its Friday or, given a reference
@@ -280,7 +280,7 @@ function weeklyAdrPairNow(exchange) {
 
 function weeklyAdrHowHTML() {
   return rxHow('How this is worked out', `<ul>
-    <li><b>Weeks:</b> Monday to Sunday, from each exchange's daily rows; each cell is the average revenue per session that week (₹ Cr/day, total revenue at today's statutory rates for NSE and BSE; MCX as reported, fut + opt, source values not re-priced), with the week's revenue and session count below. Total adds the three exchanges' averages. Muhurat and DR-test sessions are not counted; full weekend sessions (Budget days) are.</li>
+    <li><b>Weeks:</b> Monday to Sunday, from each exchange's daily rows; each cell is the average revenue per session that week (₹ Cr/day, total revenue at standard rates for NSE and BSE; MCX as reported, fut + opt, source values not re-priced), with the week's revenue and session count below.${feeStepCaveat(['nse', 'bse'])} Total adds the three exchanges' averages. Muhurat and DR-test sessions are not counted; full weekend sessions (Budget days) are.</li>
     <li><b>Holiday week:</b> a complete week with fewer than 5 sessions, shaded amber and with the missing weekdays named. A week is complete once that exchange's data reaches its Friday, or once every weekday after its last session that week has passed with no NSE session (a Friday holiday, say: the week is complete on Saturday). Until then it is "in progress" and never normalised, and its % change is left blank; BSE's file often runs a day behind NSE's, so its count can differ, and a day BSE lacks only because its file lags is not taken for a holiday. Row 1 defaults to the latest complete week; the current week stays in the dropdown.</li>
     <li><b>Expiry pair:</b> the week's weekly expiry day, moved to the previous session when it falls on a holiday, plus the session on the scheduled pre-expiry weekday (the expiry weekday's eve) when it traded before the expiry. A holiday on the pre-expiry day leaves the expiry alone in the pair (no other day takes its place), and when a holiday moved the expiry onto that day the pair is just the expiry. The expiry weekday follows the rule in force that week: NSE ${escHtml(weeklyAdrRulesText('nse'))}; BSE ${escHtml(weeklyAdrRulesText('bse'))}. Today that makes the pair NSE ${weeklyAdrPairNow('nse')} and BSE ${weeklyAdrPairNow('bse')}.</li>
     <li><b>Normalised:</b> NSE and BSE weeks with other than 5 sessions are rebuilt as a 5-day week: normalised total = expiry-pair revenue + (average of the week's other sessions) × (5 − pair sessions), and the normalised average is that total ÷ 5. With no session outside the pair there is no normalised figure. Under <i>Actual</i> the normalised figure is shown below the actual one; under <i>Normalised</i> it replaces it (and the % changes use it) and the actual figure is shown below.</li>

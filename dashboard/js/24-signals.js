@@ -252,7 +252,7 @@ function sigHowHTML() {
       <li><b>Angel One and CDSL</b> are read on their own counts in the backtest (F&amp;O orders; new demat accounts), which are not in this dashboard yet, so their rows show a proxy. For both, down quarters lost money, so a paper short is listed when the reading is down.</li>
       <li><b>Provisional until the quarter ends.</b> The signal is the quarter's daily average on its last session; a reading partway through can still turn.</li>
       <li><b>Results dates</b> come from each company's board-meeting notice to NSE (MCX's to BSE), read every weekday evening. Until a company announces, the date is last year's for the same quarter moved forward 52 weeks to the same weekday, marked provisional. Once it files, the row shows when: after the close or on a holiday, the market first trades on it the next session, which is where the Signal Book now measures the reaction.</li>
-      <li>Daily averages are over the quarter's sessions; NSE+BSE measures use the dates both exchanges have, MCX its actual (not modelled) days, and Muhurat and DR-test sessions are left out. NSE and BSE revenue is at today's rates, as everywhere on the dashboard.</li>
+      <li>Daily averages are over the quarter's sessions; NSE+BSE measures use the dates both exchanges have, MCX its actual (not modelled) days, and Muhurat and DR-test sessions are left out. NSE and BSE revenue is at standard rates, as everywhere on the dashboard.${feeStepCaveat(['nse', 'bse'])}</li>
       <li>Source of the backtest figures: Tusk's Capital Markets Signal Book (November 2026). They are fixed text, not recomputed from these files.</li>
     </ul>`);
 }

@@ -13,10 +13,12 @@ Also fetches BSE Ltd's own stock price (ticker BSE.NS) via yfinance
 fast_info — an intraday quote (~15 min delayed, not tick-real-time),
 so the dashboard shows something better than yesterday's fixed close.
 
-Revenue take rates (both-side transaction charge):
-  Cash (Equity)  : 0.00375% × 2  on traded value
-  Options        : 0.03250% × 2  on premium turnover  (BSE derivatives ≈ all options)
-  Futures        : none          (see scripts/take_rates.py)
+Revenue take rates (both-side transaction charge), for the session's BSE trade
+date (fee_register.pricing_rate; never the wall clock):
+  Cash (Equity)  : 0.00375% × 2 to 31 Dec 2026, 0.00300% × 2 from 1 Jan 2027, on traded value
+  Options        : 0.03250% × 2 to 31 Dec 2026, 0.03550% × 2 from 1 Jan 2027, on premium
+                   turnover  (BSE derivatives ≈ all options)
+  Futures        : none
 
 Run: python scripts/bse_live_poller.py
 Env: SUPABASE_URL, SUPABASE_KEY  (optional — each sample is also stored in
@@ -46,8 +48,8 @@ HISTORY_FILE = REPO_ROOT / "dashboard" / "data" / "bse_hourly_history.json"
 # ---------------------------------------------------------------------------
 # Take rates (both sides)
 # ---------------------------------------------------------------------------
-# Single source: scripts/take_rates.py
-from take_rates import BSE_TR_CASH as TR_CASH, BSE_TR_OPT as TR_OPT, BSE_TR_FUT as TR_FUT
+# Single source: scripts/fee_register.py, at the session's trade date (session_rates)
+import fee_register
 
 # ---------------------------------------------------------------------------
 # IST + market session
@@ -108,6 +110,21 @@ def _get(url):
 # ---------------------------------------------------------------------------
 # Fetch + parse segment turnover
 # ---------------------------------------------------------------------------
+def trade_date_iso(trade_date):
+    """BSE's "dd/mm/yy" trade date → 'YYYY-MM-DD' (None if it does not parse)."""
+    try:
+        return datetime.strptime(trade_date.strip(), "%d/%m/%y").strftime("%Y-%m-%d")
+    except (AttributeError, ValueError):
+        return None
+
+
+def session_rates(trade_date):
+    """{product: two-sided fraction} for the session `trade_date` ("dd/mm/yy"):
+    a fee change applies from the trade date it takes effect, so a late poll of
+    31 Dec 2026 keeps that day's rates. Today's IST date if BSE gave none."""
+    return fee_register.pricing_rates("BSE", trade_date_iso(trade_date) or fee_register.ist_today())
+
+
 def fetch_turnover():
     data = _get(TURNOVER_URL)
     if not data:
@@ -142,15 +159,16 @@ def fetch_turnover():
     # Derivatives.Turnover is the full notional (futures + options notional),
     # so we cannot separate futures notional cleanly. Since BSE futures volume
     # is negligible, we compute revenue on options premium only.
-    cash_rev    = eq_turnover   * TR_CASH
-    opt_rev     = deriv_premium * TR_OPT
+    ason = eq.get("Ason") or deriv.get("Ason") or ""
+    trade_date = ason[:8].strip() if ason else ""   # "13/04/26"
+    rates = session_rates(trade_date)
+
+    cash_rev    = eq_turnover   * rates["cash"]
+    opt_rev     = deriv_premium * rates["opt"]
     fut_rev     = 0.0   # BSE futures volume is negligible; notional not split in API
     total_rev   = cash_rev + opt_rev
 
     has_data = bool(eq_turnover or deriv_premium)
-
-    ason = eq.get("Ason") or deriv.get("Ason") or ""
-    trade_date = ason[:8].strip() if ason else ""   # "13/04/26"
 
     if has_data:
         print(

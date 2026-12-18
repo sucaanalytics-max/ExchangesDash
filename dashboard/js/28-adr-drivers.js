@@ -3,7 +3,7 @@
 
 // ========================
 // ADR DRIVERS — how much of a change in NSE's or BSE's average daily revenue
-// (total_rev, today's rates) came from the number of F&O contracts traded and
+// (total_rev, standard rates) came from the number of F&O contracts traded and
 // how much from India VIX, by complete Monday-keyed weeks (cpWeekStart).
 // F&O revenue is contracts × revenue per contract, and revenue per contract
 // (mostly option premium per contract) moves with VIX:
@@ -45,8 +45,35 @@ function adrdContracts(r, ex) {
   return adrdNum(r.total_contracts) && r.total_contracts > 0 ? r.total_contracts : null;
 }
 
+// A daily row's options premium, ₹ Cr (null when not published)
+function adrdPremium(r, ex) {
+  if (ex === 'nse') return adrdNum(r.io_premium) && adrdNum(r.so_premium) ? r.io_premium + r.so_premium : null;
+  return adrdNum(r.options_premium_turnover) ? r.options_premium_turnover : null;
+}
+
+// Revenue is as charged, so the options fee rate (options revenue ÷ premium) steps on a fee
+// change's effective date (BSE 3,250 → 3,550 ₹/Cr per side on 1 Jan 2027). The rate of the
+// first row with both figures is the reference; a row whose rate differs from it by more than
+// rounding has its options revenue restated at the reference rate in foRef, so revenue per
+// contract (and the VIX fit on it) is free of the fee change and the bridge's fees term
+// takes it. Rows without premium count at their own revenue.
+function adrdRefRate(days, ex) {
+  for (const r of days) {
+    const p = adrdPremium(r, ex);
+    if (p > 0 && r.opt_rev > 0) return r.opt_rev / p;
+  }
+  return null;
+}
+function adrdFoAtRef(r, ex, fo, ref) {
+  const p = adrdPremium(r, ex);
+  if (!ref || !(p > 0) || !(r.opt_rev > 0) || Math.abs(r.opt_rev / p / ref - 1) < 1e-3) return fo;
+  return fo - r.opt_rev + p * ref;
+}
+
 // Complete weeks, oldest first: { week (Monday), sessions, adr, fo, cash, c (contracts a
-// session), vix, rpc (F&O revenue per contract, ₹ Cr) }, from one exchange's daily_all.
+// session), vix, fee (F&O revenue as charged ÷ at the reference fee rate, 1 without a fee
+// change), rpc (F&O revenue per contract at the reference fee rate, ₹ Cr) }, from one
+// exchange's daily_all.
 // A week counts only when every session in it has revenue and contracts and at least one
 // has a VIX (vixMap: { date: vix }); it is complete once a later session exists or it
 // has a Friday session (the latest, still trading week is left out).
@@ -60,6 +87,7 @@ function adrdWeeks(rows, ex, vixMap) {
     byWeek.get(k).push(r);
   });
   const lastWeek = days.length ? cpWeekStart(days[days.length - 1].date) : null;
+  const ref = adrdRefRate(days, ex);
   const out = [];
   byWeek.forEach((rs, week) => {
     const hasFri = rs.some(r => new Date(r.date + 'T00:00:00Z').getUTCDay() === 5);
@@ -74,9 +102,10 @@ function adrdWeeks(rows, ex, vixMap) {
     const con = cs.reduce((s, c) => s + c, 0);
     const fo = rev - cash;
     if (!(fo > 0)) return;
+    const foRef = rs.reduce((s, r) => s + adrdFoAtRef(r, ex, r.total_rev - (adrdNum(r.cash_rev) ? r.cash_rev : 0), ref), 0);
     out.push({ week, sessions: n, adr: rev / n, fo: fo / n, cash: cash / n, c: con / n,
-      vix: vs.reduce((s, v) => s + v, 0) / vs.length, rpc: fo / con,
-      _sum: { rev, fo, cash, con, vix: vs.reduce((s, v) => s + v, 0), vixN: vs.length, n } });
+      vix: vs.reduce((s, v) => s + v, 0) / vs.length, fee: fo / foRef, rpc: foRef / con,
+      _sum: { rev, fo, foRef, cash, con, vix: vs.reduce((s, v) => s + v, 0), vixN: vs.length, n } });
   });
   return out;
 }
@@ -87,9 +116,10 @@ function adrdPeriod(weeks) {
   const s = weeks.reduce((a, w) => {
     Object.keys(a).forEach(k => { a[k] += w._sum[k]; });
     return a;
-  }, { rev: 0, fo: 0, cash: 0, con: 0, vix: 0, vixN: 0, n: 0 });
+  }, { rev: 0, fo: 0, foRef: 0, cash: 0, con: 0, vix: 0, vixN: 0, n: 0 });
   return { from: weeks[0].week, to: weeks[weeks.length - 1].week, weeks: weeks.length, sessions: s.n,
-    adr: s.rev / s.n, fo: s.fo / s.n, cash: s.cash / s.n, c: s.con / s.n, vix: s.vix / s.vixN, rpc: s.fo / s.con };
+    adr: s.rev / s.n, fo: s.fo / s.n, cash: s.cash / s.n, c: s.con / s.n, vix: s.vix / s.vixN,
+    fee: s.fo / s.foRef, rpc: s.foRef / s.con };
 }
 
 // OLS of ln(revenue per contract) on ln(VIX) over the weeks from `from`:
@@ -113,16 +143,18 @@ function adrdLogMean(a, b) {
 }
 
 // ADR change from period p0 to p1 (adrdPeriod's) split into contracts, VIX (through
-// revenue per contract, at per-contract elasticity beta), other per-contract change and cash, in ₹ Cr a
-// session; the four add up to total = p1.adr − p0.adr. beta null: no VIX split (vix null,
-// the whole per-contract change in other).
+// revenue per contract, at per-contract elasticity beta), other per-contract change, the fee
+// rate (fees = L · ln(fee₁ ÷ fee₀), zero without a fee change between them) and cash, in ₹ Cr a
+// session; they add up to total = p1.adr − p0.adr. beta null: no VIX split (vix null, the whole
+// per-contract change in other).
 function adrdBridge(p0, p1, beta) {
   if (!p0 || !p1) return null;
   const L = adrdLogMean(p0.fo, p1.fo);
   const contracts = L * Math.log(p1.c / p0.c);
   const perContract = L * Math.log(p1.rpc / p0.rpc);
+  const fees = L * Math.log((p1.fee || 1) / (p0.fee || 1));
   const vix = adrdNum(beta) ? L * beta * Math.log(p1.vix / p0.vix) : null;
-  return { total: p1.adr - p0.adr, contracts, vix, other: perContract - (vix || 0), cash: p1.cash - p0.cash,
+  return { total: p1.adr - p0.adr, contracts, vix, other: perContract - (vix || 0), fees, cash: p1.cash - p0.cash,
     base: p0.adr, p0, p1 };
 }
 
@@ -148,7 +180,7 @@ function adrdModel(rowsByEx, ex, range, cmp) {
 // ── Rendering ───────────────────────────────────────────────────────────────
 function adrdColors() {
   const vix = (getComputedStyle(document.documentElement).getPropertyValue('--vix-accent') || '').trim() || '#6B4FBB';
-  return { adr: RX.rev, c: RX.model, vix, rpc: RX.pos, other: RX.grey, cash: RX.above };
+  return { adr: RX.rev, c: RX.model, vix, rpc: RX.pos, other: RX.grey, fees: '#8E5BB5', cash: RX.above };
 }
 
 // "4 weeks to 30 Nov" style label of a period
@@ -172,6 +204,7 @@ function adrdKpisHTML(m) {
     tile('From contracts traded', b.contracts, `contracts a day ${ch(p0.c, p1.c)} (${fmtNum(p0.c / CONTRACTS_PER_CRORE, 1)} → ${fmtNum(p1.c / CONTRACTS_PER_CRORE, 1)} cr)`),
     tile('From India VIX', b.vix, m.fit ? `VIX ${fmtNum(p0.vix, 1)} → ${fmtNum(p1.vix, 1)} (${ch(p0.vix, p1.vix)}) × per-contract elasticity ${fmtNum(m.fit.beta, 2)}` : 'no VIX fit'),
     tile('Other per-contract change', b.other, `revenue per contract ${ch(p0.rpc, p1.rpc)}, less VIX's part`),
+    ...(Math.abs(b.fees) > 0.0005 ? [tile('Fee rate', b.fees, `F&amp;O revenue ${ch(p0.fee, p1.fee)} from a fee change (as charged)`)] : []),
     tile('Cash market', b.cash, `₹${fmtNum(p0.cash, 1)} → ₹${fmtNum(p1.cash, 1)} Cr`),
   ], 'ADR change by driver');
 }
@@ -179,8 +212,9 @@ function adrdKpisHTML(m) {
 function adrdHowHTML(m) {
   const f = m.fit;
   return rxHow('How this is worked out', `<ul>
-    <li><b>Weeks:</b> complete Monday-to-Friday weeks; each figure is the week's average per session (revenue at today's rates, ${m.ex === 'nse' ? 'index and stock options and futures contracts' : 'BSE\'s F&amp;O contract count'}, India VIX's close). The week still trading is left out, and Muhurat and DR-test sessions are already out of the daily rows.</li>
+    <li><b>Weeks:</b> complete Monday-to-Friday weeks; each figure is the week's average per session (revenue as charged at standard rates, ${m.ex === 'nse' ? 'index and stock options and futures contracts' : 'BSE\'s F&amp;O contract count'}, India VIX's close). The week still trading is left out, and Muhurat and DR-test sessions are already out of the daily rows.</li>
     <li><b>Split:</b> F&amp;O revenue = contracts × revenue per contract. Revenue per contract moves with VIX (options cost more when volatility is high): ln(revenue per contract) on ln(VIX) over ${f ? `${f.n} weeks from ${rxDate(f.from)}` : 'the weeks since Feb 2025'} gives ${f ? `a per-contract elasticity of ${fmtNum(f.beta, 2)} (r ${fmtNum(f.r, 2)}; weekly, unlike the VIX panel’s daily β of revenue itself): 10 % more VIX, about ${fmtNum((Math.pow(1.1, f.beta) - 1) * 100, 1)} % more revenue per contract` : 'no usable fit'}. A change in ADR is then split exactly, with log-mean weights, into contracts, VIX (its fitted effect on revenue per contract), the rest of the per-contract change, and cash.</li>
+    <li><b>Fee changes:</b> revenue is as charged, so the options fee rate steps on a change's effective date (BSE ₹3,250 → ₹3,550 per Cr of premium per side from 1 Jan 2027). Revenue per contract, and the VIX fit on it, are measured at the first session's options rate, so the step is not read as a VIX or per-contract move; a <b>fee rate</b> line takes it, shown when a comparison spans a change.</li>
     <li><b>Reading it:</b> contracts also rise with VIX; that part is counted under contracts, so the VIX bar is VIX's effect through the price of each contract only. "Other" collects what VIX does not explain: weeks with no expiry or two, the mix of index and stock options, how far out of the money contracts trade, and futures' share. Before Feb 2025 the November 2024 lot-size changes moved revenue per contract on their own, so the fit starts after them.</li>
     <li><b>Lower chart:</b> each week against the average week of the range shown, split the same way: bars above zero lifted that week's ADR above the range's average.</li>
   </ul>`);
@@ -198,10 +232,11 @@ function renderAdrDriversPanel(el) {
     return;
   }
   const col = adrdColors();
+  const hasFees = m.rel.some(r => Math.abs(r.fees || 0) > 0.0005);
   const b = m.bridge;
   el.innerHTML = rxPanel({
     title,
-    meta: `${name} · weekly averages · ₹ Cr a session at today's rates${b ? ` · ${adrdPeriodText(b.p1)} vs ${adrdPeriodText(b.p0)}` : ''}`,
+    meta: `${name} · weekly averages · ₹ Cr a session at standard rates${b ? ` · ${adrdPeriodText(b.p1)} vs ${adrdPeriodText(b.p0)}` : ''}`,
     right: controls + ' ' + `<span class="rx-lbl">Compare</span> ` + rxSeg('adrdCmp', ADRD_COMPARE.map(([k, label]) => [k, label]), ADRD.cmp, 'Latest weeks against as many weeks before'),
     body: `<div class="rx-pb">${adrdKpisHTML(m)}
       <div class="rx-bar" style="margin-top:10px"><div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('adrdRange', ADRD_RANGES.map(([k, label]) => [k, label]), ADRD.range, 'Weeks shown')}</div></div>
@@ -213,6 +248,7 @@ function renderAdrDriversPanel(el) {
       <h3 class="rx-lbl" style="margin:14px 0 4px">Each week against the range's average week (₹${fmtNum(m.avg.adr, 1)} Cr): what moved it</h3>
       ${rxLegend([
         { label: 'Contracts', color: col.c }, { label: 'India VIX', color: col.vix }, { label: 'Other per contract', color: col.other },
+        ...(hasFees ? [{ label: 'Fee rate', color: col.fees }] : []),
         { label: 'Cash', color: col.cash }, { label: 'ADR vs average', color: RX.ink, kind: 'line' },
       ])}
       ${rxCanvas('adrdBars')}</div>`,
@@ -254,7 +290,8 @@ function renderAdrDriversPanel(el) {
     type: 'bar',
     data: { labels, datasets: [
       { type: 'line', label: 'ADR vs average', data: m.rel.map(r => r.total), borderColor: RX.ink, borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: RX.ink, tension: 0, order: 1 },
-      bar('Contracts', 'contracts', col.c), bar('India VIX', 'vix', col.vix), bar('Other per contract', 'other', col.other), bar('Cash', 'cash', col.cash),
+      bar('Contracts', 'contracts', col.c), bar('India VIX', 'vix', col.vix), bar('Other per contract', 'other', col.other),
+      ...(hasFees ? [bar('Fee rate', 'fees', col.fees)] : []), bar('Cash', 'cash', col.cash),
     ] },
     options: {
       interaction: { mode: 'index', intersect: false },

@@ -134,7 +134,7 @@ async function buildBrokersFo() {
   const r2Level = brkFoR2(rows.map(r => ln(r.R)), rows.map(r => ln(r.B)));
   const periodLabel = `${BRK_FO_PERIODS.find(p => p[0] === st.period)[1]} · ${escHtml(fmtLongDate(rows[0].date))} to ${escHtml(fmtLongDate(last.date))}`;
   const id = s => `brk-${view}-fo-${s}`;
-  const fees = BRK_FO_EXCH.eff ? 'fees as charged' : "fees at today's rates (the as-charged files were unavailable)";
+  const fees = BRK_FO_EXCH.eff ? 'fees as charged' : "fees at standard rates (the as-charged files were unavailable)";
 
   const identity = `<div class="brk-fo-identity">
     <div><span class="rx-lbl">Exchanges are paid on premium</span><b>Exchange F&amp;O revenue ≈ fee rate × option premium</b></div>

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from helpers import NODE, js_eval
 
 JS = ["cpWeekStart", "ADRD_EXCHANGES", "ADRD_FIT_FROM", "ADRD_RANGES", "ADRD_COMPARE", "adrdNum", "adrdContracts",
-      "adrdWeeks", "adrdPeriod", "adrdFit", "adrdLogMean", "adrdBridge", "adrdModel", "adrdFollowView"]
+      "adrdPremium", "adrdRefRate", "adrdFoAtRef", "adrdWeeks", "adrdPeriod", "adrdFit", "adrdLogMean", "adrdBridge", "adrdModel", "adrdFollowView"]
 
 
 def rows(n_weeks, start=date(2025, 2, 3), vix=lambda i: 15.0, con=lambda i: 1e8, rpc=lambda i, v: 5e-7, cash=1.0, drop_last_friday=False):

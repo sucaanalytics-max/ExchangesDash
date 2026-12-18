@@ -85,7 +85,7 @@ function kpi(title, value, sub, sentiment) {
 // priced at a slab-era flat estimate (slab) or a provisional calibrated BSE cash
 // rate (prov), or is modelled MCX history (modelled). Values get an "est." or
 // "modelled" marker; a % change with modelled days on either side is shown as
-// "—". Files without these fields (today's rates, older pipeline output) carry
+// "—". Files without these fields (standard rates, older pipeline output) carry
 // no flags, so nothing is marked.
 const SEG_PRODUCT = { options: 'opt', futures: 'fut', cash: 'cash' };
 const NO_FLAGS = Object.freeze({ slab: false, prov: false, modelled: false });

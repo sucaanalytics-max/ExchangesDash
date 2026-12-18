@@ -5,7 +5,7 @@
 // LATEST REVENUE BANNER
 // ========================
 
-// An exchange's dashboard file at today's rates, the basis of the live polls and
+// An exchange's dashboard file at standard rates, the basis of the live polls and
 // /api/revenue: the banner's last resort, and what live figures are compared
 // with (actual close, QTD average). The preloaded MARKET_RAW copy serves when
 // there is one; otherwise the file is fetched.
@@ -430,7 +430,7 @@ async function renderGlance() {
   }
 
   const feeLine = hasFeeVariant(ex)
-    ? 'Fees at today\'s rates.'
+    ? `Fees at standard rates.${feeStepCaveat([ex])}`
     : 'MCX: source values.';
 
   el.innerHTML = switcher
