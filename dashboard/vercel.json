@@ -3,6 +3,12 @@
   "functions": {
     "api/brokers.js": {
       "regions": ["bom1"]
+    },
+    "api/cdsl.js": {
+      "regions": ["bom1"]
+    },
+    "api/cdsl-defaults.js": {
+      "regions": ["bom1"]
     }
   },
   "crons": [

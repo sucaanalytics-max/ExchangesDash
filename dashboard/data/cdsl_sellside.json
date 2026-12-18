@@ -1,0 +1,573 @@
+{
+ "_about": "CDSL sell-side reports on file (AB, 17 Dec 2026), shown on the CDSL model's Sell Side tab (dashboard/js/35-cdsl.js). Hand-kept: figures typed as printed (INR mn for P&L lines, INR per share for prices) with the PDF page; summaries are our paraphrase. Broker views only, never a source of record: nothing here feeds the model. PDFs are not in the repo (CDSL/sell_side/ in the project files and AB's research folder).",
+ "company": "CDSL",
+ "reports": [
+  {
+   "id": "cdsl-hdfc-sep26",
+   "broker": "HDFC Securities",
+   "date": "2026-09-15",
+   "kind": "Company update",
+   "title": "Growth recovery in sight; upgraded to Buy",
+   "file": "HDFC_CDSL_Growth_recovery_upgrade_BUY.pdf",
+   "rating": "Buy (from Add)",
+   "tp": {
+    "v": 1620,
+    "loc": "PDF p.1"
+   },
+   "prevTp": {
+    "v": 1450,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1360,
+    "asOf": "11 Sep 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "P/E: 45x Sep-28E EPS (implied EPS Rs 36), lower end of the 45-55x band in past growth recoveries; 5-yr average 1-yr forward P/E ~45x",
+   "methodLoc": "PDF p.1-2",
+   "multiple": "45x Sep-28E EPS",
+   "revenue": {
+    "FY27": {
+     "v": 13405,
+     "loc": "PDF p.9"
+    },
+    "FY28": {
+     "v": 15657,
+     "loc": "PDF p.9"
+    },
+    "FY29": {
+     "v": 18241,
+     "loc": "PDF p.9"
+    }
+   },
+   "ebitda": {
+    "FY27": {
+     "v": 7017,
+     "loc": "PDF p.9"
+    },
+    "FY28": {
+     "v": 8581,
+     "loc": "PDF p.9"
+    },
+    "FY29": {
+     "v": 10491,
+     "loc": "PDF p.9"
+    }
+   },
+   "pat": {
+    "FY27": {
+     "v": 5626,
+     "loc": "PDF p.9"
+    },
+    "FY28": {
+     "v": 6755,
+     "loc": "PDF p.9"
+    },
+    "FY29": {
+     "v": 8218,
+     "loc": "PDF p.9"
+    }
+   },
+   "eps": {
+    "FY27": {
+     "v": 26.9,
+     "loc": "PDF p.9"
+    },
+    "FY28": {
+     "v": 32.3,
+     "loc": "PDF p.9"
+    },
+    "FY29": {
+     "v": 39.3,
+     "loc": "PDF p.9"
+    }
+   },
+   "segments": {},
+   "summary": [
+    "Sees a volume-led recovery after a soft FY26 (revenue +5.8%, EBITDA margin -651bp to 51.2%): the transaction and KYC tariff cuts are now in the base and the tech/regulatory spending step-up has largely played out.",
+    "Account additions back to ~1 lakh a day from ~70k in March 2026; expected ~10 mn new accounts in Q2FY27 (actual was 7.5 mn). CDSL takes ~82.5-84% of new accounts.",
+    "AIC (~40% of revenue) is the annuity driver, tied to demat accounts and folios (387 mn folios at Mar-26, +16%); expects ~20% AIC CAGR over FY26-29E. IPO/CA +18% in FY27E; market-linked revenue 15% CAGR.",
+    "EBITDA margin 52.3% / 54.8% / 57.5% for FY27-29E; EBITDA/PAT CAGR 21%/22% over FY26-29E."
+   ],
+   "risks": [
+    "[SOURCE NEEDED: no risk section found in the report]"
+   ]
+  },
+  {
+   "id": "cdsl-jpm-model-nov26",
+   "broker": "J.P. Morgan",
+   "date": "2026-11-03",
+   "kind": "Model update",
+   "title": "Model update after Q2FY27: estimates raised on IPO/CA and AIC",
+   "file": "JPM_CDSL_Model_Update.pdf",
+   "rating": "Underweight",
+   "tp": {
+    "v": 1290,
+    "loc": "PDF p.1"
+   },
+   "prevTp": {
+    "v": 1180,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1320,
+    "asOf": "3 Nov 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "DCF to Sep-27: cost of equity 11.5%, terminal growth 6%, medium-term earnings growth 20%; cross-check 40x Sep-28E EPS (implied FY28E P/E 43.8x)",
+   "methodLoc": "PDF p.1, p.3",
+   "multiple": "40x Sep-28E EPS",
+   "revenue": {
+    "FY27": {
+     "v": 13444,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 15043,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 17246,
+     "loc": "PDF p.1"
+    }
+   },
+   "ebitda": {
+    "FY27": {
+     "v": 6706,
+     "loc": "PDF p.2"
+    },
+    "FY28": {
+     "v": 7684,
+     "loc": "PDF p.2"
+    },
+    "FY29": {
+     "v": 9093,
+     "loc": "PDF p.2"
+    }
+   },
+   "pat": {
+    "FY27": {
+     "v": 5296,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 6160,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 7317,
+     "loc": "PDF p.1"
+    }
+   },
+   "eps": {
+    "FY27": {
+     "v": 25.34,
+     "loc": "PDF p.2"
+    },
+    "FY28": {
+     "v": 29.48,
+     "loc": "PDF p.2"
+    },
+    "FY29": {
+     "v": 35.01,
+     "loc": "PDF p.2"
+    }
+   },
+   "segments": {},
+   "scenarios": [
+    {
+     "name": "Bear",
+     "tp": {
+      "v": 1040,
+      "loc": "PDF p.3"
+     },
+     "basis": "35x; transactions per avg demat account -8%; IB fund raise Rs 1,489 bn (-15%); FY26-28E APAT CAGR 16.5%"
+    },
+    {
+     "name": "Base",
+     "tp": {
+      "v": 1290,
+      "loc": "PDF p.3"
+     },
+     "basis": "40x; transactions per avg demat account +11%; IB fund raise Rs 1,752 bn (+8%); APAT CAGR 21.4%"
+    },
+    {
+     "name": "Bull",
+     "tp": {
+      "v": 1580,
+      "loc": "PDF p.3"
+     },
+     "basis": "45x; transactions per avg demat account +32%; IB fund raise Rs 2,278 bn (+30%); APAT CAGR 26.7%"
+    }
+   ],
+   "summary": [
+    "Raised revenue 9.5% / 5.8% / 6.6% for FY27-29E, mainly IPO/CA and AIC, after Q2 IPO/CA of Rs 1.02 bn (+64.5% YoY, +278% QoQ).",
+    "Built in higher technology costs; EBIT margin 43.9% / 45.5% / 47.8%. APAT up 15.1% / 7.3% / 6.1%.",
+    "Earnings anchored on two drivers: transactions per average demat account and equity fund raising. FY26-29E revenue/PAT CAGR 12%/15%. Thesis: the stock already prices in the structural story.",
+    "Dividend payout assumed at 60%."
+   ],
+   "risks": [
+    "Stronger new demat account openings",
+    "Stronger retail participation, issuance or trading volumes; large IPO pipeline conversion",
+    "Upward pricing revisions by SEBI",
+    "Better-than-expected margins"
+   ]
+  },
+  {
+   "id": "cdsl-jpm-ft-nov26",
+   "broker": "J.P. Morgan",
+   "date": "2026-11-01",
+   "kind": "Result update",
+   "title": "First Take: strong IPO/CA revenue drives a Q2FY27 beat",
+   "file": "JPM_CDSL_First_Take_2QFY27.pdf",
+   "rating": "Underweight",
+   "tp": {
+    "v": 1180,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1263,
+    "asOf": "30 Oct 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "DCF (Mar-27 target)",
+   "methodLoc": "PDF p.4",
+   "multiple": "stock at 46x FY28E / 38.3x FY29E",
+   "segments": {},
+   "summary": [
+    "Q2FY27 revenue Rs 3.95 bn, 14.6% above consensus; EBITDA Rs 2.29 bn vs JPMe Rs 1.81 bn; PAT +22.2% vs consensus.",
+    "Added 7.5 mn demat accounts (base 193.4 mn, 80.4% share; incremental share 82.7%).",
+    "Questions: whether Q2 IPO/CA strength lasts; tech cost +9.9% QoQ. SEBI extended to 31 Mar 2027 the 50% leeway on changing fresh-issue size in IPOs."
+   ],
+   "risks": [
+    "Same as the model update"
+   ],
+   "notes": [
+    "Superseded by J.P. Morgan's model update of 3 Nov 2026 (target Rs 1,290)."
+   ]
+  },
+  {
+   "id": "cdsl-jm-nov26",
+   "broker": "JM Financial",
+   "date": "2026-11-02",
+   "kind": "Result update",
+   "title": "Q2FY27: strong IPO-led growth drives an earnings beat",
+   "file": "JM_CDSL_Strong_IPO-led_growth.pdf",
+   "rating": "Reduce",
+   "tp": {
+    "v": 1300,
+    "loc": "PDF p.1"
+   },
+   "prevTp": {
+    "v": 1300,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1263,
+    "asOf": "30 Oct 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "P/E: 45x FY28E EPS of Rs 28.7",
+   "methodLoc": "PDF p.3",
+   "multiple": "45x FY28E EPS",
+   "revenue": {
+    "FY27": {
+     "v": 13406,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 14887,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 17096,
+     "loc": "PDF p.1"
+    }
+   },
+   "ebitda": {
+    "FY27": {
+     "v": 7045,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 8011,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 9629,
+     "loc": "PDF p.1"
+    }
+   },
+   "pat": {
+    "FY27": {
+     "v": 5130,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 6000,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 7263,
+     "loc": "PDF p.1"
+    }
+   },
+   "eps": {
+    "FY27": {
+     "v": 24.5,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 28.7,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 34.8,
+     "loc": "PDF p.1"
+    }
+   },
+   "segments": {
+    "loc": "PDF p.3, Exhibit 3",
+    "aic": {
+     "FY27": 5725,
+     "FY28": 6575,
+     "FY29": 7862
+    },
+    "txn": {
+     "FY27": 2755,
+     "FY28": 3168,
+     "FY29": 3643
+    },
+    "ipo_ca": {
+     "FY27": 2029,
+     "FY28": 1984,
+     "FY29": 2136
+    },
+    "others_incl_online_data": {
+     "FY27": 2897,
+     "FY28": 3161,
+     "FY29": 3455
+    }
+   },
+   "summary": [
+    "Q2 well ahead of estimates: 34 IPOs drove IPO/CA charges +278% QoQ to Rs 1.02 bn; EBITDA margin 57.9% (47.1% in Q1).",
+    "Q2 'Others' Rs 415 mn = e-voting Rs 220 mn + e-CAS Rs 127.7 mn + margin pledge Rs 61.9 mn.",
+    "Revised KYC tariff from Apr-26: creation Rs 5 (from Rs 20), fetch Rs 20 (from Rs 35). Other expenses up on interoperability charges and UIDAI payments for Aadhaar e-KYC.",
+    "CVL (KYC subsidiary) H1FY27 revenue +20% but PAT -12%. Insurance distribution Rs 20 mn in H1.",
+    "Reduce on valuation despite a strong franchise."
+   ],
+   "risks": [
+    "[SOURCE NEEDED: no risk section found in the report]"
+   ],
+   "notes": [
+    "JM's FY27E AIC of Rs 5,725 mn needs H2 AIC of ~Rs 1.58 bn a quarter vs Rs 1.28-1.29 bn booked in Q1 and Q2; the bill is fixed in Q1."
+   ]
+  },
+  {
+   "id": "cdsl-jm-aug26",
+   "broker": "JM Financial",
+   "date": "2026-08-03",
+   "kind": "Result update",
+   "title": "Q1FY27: revenue momentum aids margins; structural growth intact",
+   "file": "JM_CDSL_Revenue_momentum_aid_margins.pdf",
+   "rating": "Reduce",
+   "tp": {
+    "v": 1300,
+    "loc": "PDF p.1"
+   },
+   "prevTp": {
+    "v": 1290,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1333,
+    "asOf": "31 Jul 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "P/E: 45x FY28E EPS of Rs 28.7",
+   "methodLoc": "PDF p.3",
+   "multiple": "45x FY28E EPS",
+   "pat": {
+    "FY27": {
+     "v": 4787,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 6007,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 7332,
+     "loc": "PDF p.1"
+    }
+   },
+   "eps": {
+    "FY27": {
+     "v": 22.9,
+     "loc": "PDF p.1"
+    },
+    "FY28": {
+     "v": 28.7,
+     "loc": "PDF p.1"
+    },
+    "FY29": {
+     "v": 35.1,
+     "loc": "PDF p.1"
+    }
+   },
+   "segments": {
+    "loc": "PDF p.3, Exhibit 4",
+    "aic": {
+     "FY27": 5725,
+     "FY28": 6848,
+     "FY29": 8191
+    },
+    "txn": {
+     "FY27": 2755,
+     "FY28": 3168,
+     "FY29": 3643
+    },
+    "ipo_ca": {
+     "FY27": 1554,
+     "FY28": 1719,
+     "FY29": 1903
+    },
+    "others_incl_online_data": {
+     "FY27": 1873,
+     "FY28": 2056,
+     "FY29": 2262
+    }
+   },
+   "summary": [
+    "In-line Q1FY27 PAT of Rs 1.2 bn; revenue +11.4% QoQ, EBITDA margin 47.1%.",
+    "Q1 pledge income Rs 62 mn, e-CAS Rs 148 mn, e-voting Rs 63 mn; CVL revenue ~Rs 450 mn.",
+    "SEBI KYC cut quoted here as fetch Rs 26 (from Rs 35) and creation Rs 5 (from Rs 20); management expects higher fetch volumes and the new search API to offset part of it."
+   ],
+   "risks": [
+    "[SOURCE NEEDED: no risk section found in the report]"
+   ],
+   "notes": [
+    "Superseded by JM's Q2 note (2 Nov 2026). Its 'Others' line here is on a different base from the Nov note (online data appears to sit elsewhere)."
+   ]
+  },
+  {
+   "id": "cdsl-eisec-nov26",
+   "broker": "East India Securities",
+   "date": "2026-11-03",
+   "kind": "Result update",
+   "title": "Q2FY27: IPO-led revenue surge drives sharp margin expansion",
+   "file": "EastIndia_CDSL_Q2FY27_Result_Note_Nov2026.pdf",
+   "rating": "Accumulate",
+   "tp": {
+    "v": 1421,
+    "loc": "PDF p.1"
+   },
+   "price": {
+    "v": 1252,
+    "asOf": "2 Nov 2026",
+    "loc": "PDF p.1"
+   },
+   "method": "P/E: 45x FY28E PAT of Rs 6,599 mn (2-year forward)",
+   "methodLoc": "PDF p.1",
+   "multiple": "45x FY28E (2-yr forward)",
+   "revenue": {
+    "FY27": {
+     "v": 13291,
+     "loc": "PDF p.4"
+    },
+    "FY28": {
+     "v": 15153,
+     "loc": "PDF p.4"
+    }
+   },
+   "ebitda": {
+    "FY27": {
+     "v": 6950,
+     "loc": "PDF p.4"
+    },
+    "FY28": {
+     "v": 8347,
+     "loc": "PDF p.4"
+    }
+   },
+   "pat": {
+    "FY27": {
+     "v": 5466,
+     "loc": "PDF p.4"
+    },
+    "FY28": {
+     "v": 6599,
+     "loc": "PDF p.4"
+    }
+   },
+   "eps": {
+    "FY27": {
+     "v": 26.2,
+     "loc": "PDF p.4"
+    },
+    "FY28": {
+     "v": 31.6,
+     "loc": "PDF p.4"
+    }
+   },
+   "segments": {
+    "loc": "PDF p.4, Revenue break-up",
+    "aic": {
+     "FY27": 5181,
+     "FY28": 5699
+    },
+    "txn": {
+     "FY27": 2738,
+     "FY28": 3286
+    },
+    "ipo_ca": {
+     "FY27": 2126,
+     "FY28": 2392
+    },
+    "online_data": {
+     "FY27": 2068,
+     "FY28": 2482
+    },
+    "others": {
+     "FY27": 1178,
+     "FY28": 1296
+    }
+   },
+   "summary": [
+    "Q2FY27 revenue Rs 3.95 bn (+23.7% YoY), EBITDA margin 57.9%, PAT Rs 1.73 bn.",
+    "Management: IPO revenue rose on the number of IPOs, not a one-off; IPO application verification is Rs 2 per application.",
+    "KYC rack rates from 1 Apr 2026 quoted as Rs 5 creation and Rs 28 fetch. Search API revenue fell after the free period ended.",
+    "Pledge income Rs 61.9 mn; management says it does not move one-for-one with the MTF book. Unlisted-company issuer fees Rs 87 lakh, application processing Rs 22 mn."
+   ],
+   "risks": [
+    "Lower exchange trading volumes",
+    "Competition and SEBI oversight of tariffs",
+    "CERSAI as central KYC agency could hurt CDSL Ventures"
+   ],
+   "notes": [
+    "Assumes a 25% dividend payout (FY26 actual 58.6%), so its cash and other income are overstated. Estimates stop at FY28."
+   ]
+  },
+  {
+   "id": "cdsl-jef-dec26",
+   "broker": "Jefferies",
+   "date": "2026-12-01",
+   "kind": "Sector monitor",
+   "title": "India Brokers, Asset Managers & Exchanges: Capital Market Monitor, Nov'26",
+   "file": "Jefferies_India_Brokers_AMC_Exchanges_Monitor_Nov26.pdf",
+   "rating": "[SOURCE NEEDED: not stated in this note]",
+   "method": "Valuation matrix only",
+   "methodLoc": "PDF p.8, Exhibit 35",
+   "multiple": "55x FY27E / 47x FY28E P/E at Rs 300 bn market cap; FY26-29E revenue CAGR 17%, EPS CAGR 19%, FY27E ROE 25%",
+   "segments": {},
+   "summary": [
+    "Main-board IPOs fell to 7 in Nov-26 from 18 in Oct-26; demat account openings were 3.4 mn in Oct-26 vs 2.9 mn in Sep-26."
+   ],
+   "risks": [],
+   "notes": [
+    "No target price in this note; not shown in the targets table."
+   ]
+  }
+ ],
+ "folder": "CDSL/Sell Side"
+}

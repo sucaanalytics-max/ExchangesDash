@@ -63,7 +63,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
 ## Rules for a Brokers PR
 
 - **Files:** new code goes in new files, named so they load after the exchange tabs and before
-  `99-init.js`: `dashboard/js/30-brokers.js`, `31-brokers-price.js`, … `33-brokers-pat.js`, `34-brokers-valuation.js`. Each needs its
+  `99-init.js`: `dashboard/js/30-brokers.js`, `31-brokers-price.js`, … `33-brokers-pat.js`, `34-brokers-valuation.js`, `35-cdsl-model.js`, `35-cdsl.js`. Each needs its
   `<script src="./js/NN-….js"></script>` tag in `index.html`, in name order. Styles go in a
   separate CSS file linked from `index.html`. No changes to `00-core.js`/`01-data.js` should be
   needed; if one is, explain it in the PR.
@@ -112,6 +112,25 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   that includes projected ADR is drawn, not counted), today's A/B and z (`brkAbSummary`), as a KPI, a chart and four
   columns of "Relationship by period"; hidden, with the reason, where the period has no fair value. Use the Indian FY (Apr–Mar),
   ₹ Cr, and `quarterSortKey` to sort quarters.
+- **CDSL** (a depository, not a broker, AB 24 Nov 2026) has two views. In `30-brokers.js` (`depository: true`) its daily
+  transaction revenue, through `/api/brokers?broker=CDSL`: one panel, Transaction charges (segment `txn`), and only the
+  Summary, Daily and Calibration tabs. The CDSL model (`35-cdsl.js`) reads the engine's published CDSL run through its own
+  proxy, `dashboard/api/cdsl.js` (`sb_cdsl_model_lines`, `sb_cdsl_evidence`, `sb_cdsl_valuation` and the run in `sb_runs`,
+  mode `parity`), and shows the published lines. The exceptions: a scenario (inputs edited in its drawer, kept in this
+  browser only) and the Method 2 AIC, which the engine does not publish, are run on the page by `cdslModelRun` in
+  `35-cdsl-model.js`, the engine's mirror; at the published inputs it must reproduce the published lines (checked on load,
+  flagged on the page if not), and `tests/test_cdsl_model_js.py` runs it on the engine's vectors
+  (`tests/fixtures/cdsl_model_vectors.json`). The Valuation and DCF tabs compute targets from the published EPS and the
+  reader's P/E and discount inputs. The Valuation tab's target-price settings (method weights, SD levels, P/E discount
+  rate, band period) open at a shared saved default, and its "Save as default" button replaces it (AB, 17 Dec 2026: anyone
+  on the page may save). This is the one Brokers endpoint that writes: `dashboard/api/cdsl-defaults.js` GETs
+  `sb_cdsl_val_defaults` and POSTs to the brokers project's function `sb_save_cdsl_val_defaults` with the same publishable
+  key, same-origin JSON only, never cached; the database function range-checks every value, allows 20 Saves in 10 minutes
+  and logs each Save with the row it replaced (brokersdashboard migration `20261217_sb_cdsl_val_defaults.sql`). It is one
+  row, shared with the public `depository-tracking` site: a Save on either changes both. Two tabs are static files, not the run: High Beta Market Proxy
+  (`data/cdsl_high_beta.json`, built by `scripts/cdsl_high_beta.py` from `data/cdsl_high_beta_weekly.csv`) and Sell Side
+  (`data/cdsl_sellside.json`, broker reports typed as printed, with the PDF page; broker views, never a source of record).
+  The `sb_cdsl_*` tables are not in the mirror's lake copy (below).
 - **Checks before opening the PR:**
   - `python3 -m unittest discover -s tests`
   - `for f in dashboard/js/*.js; do node -e "new (require('vm').Script)(require('fs').readFileSync('$f','utf8'))" || echo "$f"; done`

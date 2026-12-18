@@ -1,4 +1,5 @@
-// dashboard/js/30-brokers.js — Brokers view: stockbroker ADR (Angel One, Groww, Motilal Oswal), read
+// dashboard/js/30-brokers.js — Brokers view: stockbroker ADR (Angel One, Groww, Motilal Oswal) and CDSL's
+// transaction revenue, read
 // through /api/brokers from the brokers-dashboard engine's published runs.
 // The engine computes every figure; this file only lays out what it published
 // (sb_summary_cells, sb_daily_revenue, sb_calibration) and computes nothing.
@@ -7,22 +8,25 @@
 
 // The broker views: pill id, sb_brokers.broker_id, label, whether it has a PAT
 // Predictor tab (with a Valuation Model tab), and whether it has a Valuation Model tab without one
-// (Motilal Oswal: only the consolidated P/B bands, AB 19 Nov 2026)
+// (Motilal Oswal: only the consolidated P/B bands, AB 19 Nov 2026). CDSL is a depository, not a broker
+// (AB 24 Nov 2026): one panel, its transaction charges from cash-market trades, and only the Summary,
+// Daily and Calibration tabs (`depository`).
 const BRK_VIEWS = [
   { view: 'angel', broker: 'ANGELONE', label: 'Angel One', pat: true },
   { view: 'groww', broker: 'GROWW', label: 'Groww', pat: true },
   { view: 'mosl', broker: 'MOSL', label: 'Motilal Oswal', pat: false, val: true },
+  { view: 'cdsl', broker: 'CDSL', label: 'CDSL', pat: false, depository: true },
 ];
 // The broker on show: set by its view's load()
 let BRK_BROKER = { id: 'ANGELONE', name: 'Angel One', view: 'angel' };
 
 // Panels in the order of the workbook's Summary sheet (two per row), then the
 // engine's extra MTF (net) panel
-const BRK_PANEL_ORDER = ['Consolidated', 'Broking', 'MTF', 'F&O', 'Cash', 'Commodities', 'MTF (net)'];
-const BRK_PANEL_TITLES = { 'Consolidated': 'Consolidated ADR', 'MTF': 'MTF (gross)' };
+const BRK_PANEL_ORDER = ['Consolidated', 'Broking', 'MTF', 'F&O', 'Cash', 'Commodities', 'MTF (net)', 'Transaction charges'];
+const BRK_PANEL_TITLES = { 'Consolidated': 'Consolidated ADR', 'MTF': 'MTF (gross)', 'Transaction charges': 'Transaction charges (cash-market debits)' };
 // Panels that add several segments (their data ends with the earliest-ending one)
 const BRK_COMBINED_PANELS = new Set(['Consolidated', 'Broking']);
-const BRK_SEGMENT_LABELS = { fo: 'F&O', cash: 'Cash', comm: 'Commodities', mtf_gross: 'MTF', mtf_nii: 'MTF', mtf_net: 'MTF (net)' };
+const BRK_SEGMENT_LABELS = { fo: 'F&O', cash: 'Cash', comm: 'Commodities', mtf_gross: 'MTF', mtf_nii: 'MTF', mtf_net: 'MTF (net)', txn: 'Transaction charges' };
 
 // Brokers whose figures measure something other than Angel One's and Groww's gross
 // brokerage: a note on every tab, panel titles that say so, and per-panel notes
@@ -32,6 +36,11 @@ const BRK_BROKER_BASIS = {
     titles: { 'Broking': 'Broking · net brokerage (retail + PWM)', 'Consolidated': 'Consolidated ADR · net brokerage + MTF NII',
       'MTF': 'MTF · net interest income' },
     panels: { 'MTF': 'Assumption: MTF net interest income uses a typed yield of 12.94 %. Motilal Oswal does not publish its MTF yield.' },
+  },
+  CDSL: {
+    note: 'CDSL is a depository, not a broker: these are its transaction charges, which it earns on demat debits from cash-market trades. Daily revenue = NSE + BSE cash trades × CDSL share × ₹ per debit ÷ trades per debit. A quarter CDSL has reported uses its own trades per debit, so its days add up to the reported charges; a quarter it has not reported uses the average of the last 2 reported quarters. Share and ₹ per debit are assumptions that cancel.',
+    titles: {},
+    panels: { 'Transaction charges': 'Reported: CDSL\'s quarterly transaction charges from its investor presentations (₹ Cr). Estimate: cash trades × the last 2 reported quarters\' average revenue per trade.' },
   },
 };
 
@@ -57,8 +66,9 @@ const BRK_TAG_TITLES = {
 const BRK_DAILY_SEGMENTS = [
   { key: 'fo', label: 'F&O' }, { key: 'cash', label: 'Cash' },
   { key: 'comm', label: 'Commodities' }, { key: 'mtf_gross', label: 'MTF (gross)' }, { key: 'mtf_nii', label: 'MTF (NII)' },
+  { key: 'txn', label: 'Transaction charges' },
 ];
-const BRK_CALIB_SEGMENTS = { fo: 'F&O', cash: 'Cash', comm: 'Commodities', mtf: 'MTF' };
+const BRK_CALIB_SEGMENTS = { fo: 'F&O', cash: 'Cash', comm: 'Commodities', mtf: 'MTF', txn: 'Transaction charges' };
 
 // The views show each broker's latest live run (sb_runs mode 'live')
 let BRK = { mode: 'live', brokers: null, summary: null, daily: null, calib: null, sel: {}, range: 120 };
@@ -480,7 +490,9 @@ async function buildBrokersDaily() {
   const last = dates.slice(-10).reverse();
   const cell = (seg, d) => { const r = byKey.get(seg + '|' + d); return r ? `${brkVal(r.revenue_cr)}${brkTag(r.regime === 'actual' ? 'actual' : 'estimate')}` : '—'; };
   const hasNet = rows.some(r => r.segment === 'mtf_net');   // MTF (net) is Angel One only
-  const segs = BRK_DAILY_SEGMENTS.filter(s => !s.key.startsWith('mtf_') || rows.some(r => r.segment === s.key));
+  // A broker shows F&O, Cash and Commodities and the MTF segment it publishes; CDSL only its transaction charges
+  const segs = BRK_DAILY_SEGMENTS.filter(s => (!s.key.startsWith('mtf_') && s.key !== 'txn') || rows.some(r => r.segment === s.key))
+    .filter(s => BRK_BROKER.id !== 'CDSL' || s.key === 'txn');
   el.innerHTML = `<div class="brk-wrap">${brkRunBar()}
     <div class="chart-panel">
       <div class="brk-controls">Daily revenue by segment, ₹ Cr (lighter bars: projected days) <span class="brk-mode">${rangeBtn(60, '60D')}${rangeBtn(120, '120D')}${rangeBtn(250, '1Y')}${rangeBtn(0, 'All')}</span></div>
@@ -525,7 +537,9 @@ document.addEventListener('click', e => {
 function brkCalibValue(param, v) {
   if (v == null) return '—';
   if (/^(share|fo_pct|comm_pct)$/.test(param)) return `${(v * 100).toFixed(2)}%`;
-  return Math.abs(v) >= 100 ? v.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : v.toLocaleString('en-IN', { maximumFractionDigits: 4 });
+  if (param === 'check_error') return `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
+  // one fixed decimal at 100 and above, so a column never mixes 2,692 with 1,987.2
+  return Math.abs(v) >= 100 ? v.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : v.toLocaleString('en-IN', { maximumFractionDigits: 4 });
 }
 
 async function buildBrokersCalibration() {
@@ -571,7 +585,11 @@ async function buildBrokersCalibration() {
 BRK_VIEWS.forEach(def => registerBrokerView({
   id: def.view,
   label: def.label,
-  tabs: [
+  tabs: def.depository ? [
+    { id: 'summary', label: 'Revenue Summary', icon: 'revenue' },
+    { id: 'daily', label: 'Daily Revenue', icon: 'calendar' },
+    { id: 'calib', label: 'Calibration', icon: 'inputs' },
+  ] : [
     { id: 'summary', label: 'Revenue Summary', icon: 'revenue' },
     { id: 'daily', label: 'Daily Revenue', icon: 'calendar' },
     ...(def.pat ? [{ id: 'pat', label: 'PAT Predictor', icon: 'prediction' }] : []),
@@ -580,7 +598,7 @@ BRK_VIEWS.forEach(def => registerBrokerView({
     { id: 'fo', label: 'F&O vs Exchanges', icon: 'versus' },
     { id: 'calib', label: 'Calibration', icon: 'inputs' },
   ],
-  titles: { summary: `${def.label}: Revenue Summary (ADR)`, daily: `${def.label}: Daily Revenue`, calib: `${def.label}: Calibration`, price: `${def.label}: Regression — share price vs ADR`, fo: `${def.label}: F&O vs exchange revenue`, pat: `${def.label}: PAT Predictor`, val: `${def.label}: Valuation Model` },
+  titles: def.depository ? { summary: `${def.label}: Transaction revenue summary`, daily: `${def.label}: Daily transaction revenue`, calib: `${def.label}: Calibration` } : { summary: `${def.label}: Revenue Summary (ADR)`, daily: `${def.label}: Daily Revenue`, calib: `${def.label}: Calibration`, price: `${def.label}: Regression — share price vs ADR`, fo: `${def.label}: F&O vs exchange revenue`, pat: `${def.label}: PAT Predictor`, val: `${def.label}: Valuation Model` },
   load: owns => brkLoad(def, BRK.mode, owns),
   build: brkBuild,
   onShow: brkShow,

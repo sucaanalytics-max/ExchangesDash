@@ -8,7 +8,7 @@
  * computes no ADR itself.
  *
  * Query params:
- *   broker = ANGELONE | GROWW | MOSL …    an active sb_brokers.broker_id (404 otherwise)
+ *   broker = ANGELONE | GROWW | MOSL | CDSL …    an active sb_brokers.broker_id (404 otherwise)
  *   mode   = live | parity         latest successful run of that mode (default live)
  *   run    = <uuid>                a specific run instead
  *   view   = summary | daily | calibration | calendar | brokers | prices | pat | valuation
@@ -69,8 +69,9 @@ const PANEL_SEGMENTS = {
   'F&O':          ['fo'],
   'Cash':         ['cash'],
   'Commodities':  ['comm'],
+  'Transaction charges': ['txn'],     // CDSL (a depository): transaction charges from cash-market trades
 };
-const PANEL_ORDER = ['Consolidated', 'Broking', 'MTF', 'MTF (net)', 'F&O', 'Cash', 'Commodities'];
+const PANEL_ORDER = ['Consolidated', 'Broking', 'MTF', 'MTF (net)', 'F&O', 'Cash', 'Commodities', 'Transaction charges'];
 const FY_MONTHS = ['April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February', 'March'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -202,7 +203,7 @@ function regimeFinder(dailyRecent, projected) {
 // `recent`, the window up to the as-of date) after that day; null when the
 // day falls before the window, so the count would be short.
 function panelsThrough(last, recent) {
-  const sessions = [...new Set(recent.filter(r => r.segment === 'fo' || r.segment === 'cash').map(r => r.trade_date))].sort();
+  const sessions = [...new Set(recent.filter(r => r.segment === 'fo' || r.segment === 'cash' || r.segment === 'txn').map(r => r.trade_date))].sort();
   const out = {};
   PANEL_ORDER.forEach(panel => {
     const segs = PANEL_SEGMENTS[panel].filter(s => last[s]).sort((a, b) => last[a].localeCompare(last[b]));
@@ -216,11 +217,12 @@ function panelsThrough(last, recent) {
 
 // The FY, quarter and month that hold the run's as-of date are still open: their figures
 // cover only the trading days to that date. { FY|Q|M: { key, days, through } }, where days
-// counts the equity trading days published for F&O (every broker has it) in that period.
+// counts the equity trading days published for F&O (every broker has it; CDSL's transaction
+// charges stand in for it) in that period.
 function openPeriods(asOf, foDates) {
   const now = periodsOf(asOf), out = {};
   ['FY', 'Q', 'M'].forEach(t => {
-    const d = foDates.filter(x => x <= asOf && periodsOf(x)[t] === now[t]).sort();
+    const d = [...new Set(foDates)].filter(x => x <= asOf && periodsOf(x)[t] === now[t]).sort();
     out[t] = { key: now[t], days: d.length, through: d.length ? d[d.length - 1] : null };
   });
   return out;
@@ -254,7 +256,7 @@ async function summary(run) {
     sb(`sb_summary_cells?select=panel,period_type,period_key,table_name,row_label,value,comparison,comp_value,note&run_id=eq.${r}`, { all: true }),
     sb(`sb_daily_revenue?select=trade_date,segment&run_id=eq.${r}&regime=neq.actual`, { all: true }),
     sb(`sb_daily_revenue?select=trade_date,segment&run_id=eq.${r}&trade_date=gte.${since}&trade_date=lte.${asOf}`, { all: true }),
-    sb(`sb_daily_revenue?select=trade_date&run_id=eq.${r}&segment=eq.fo&trade_date=gte.${fyStart}&trade_date=lte.${asOf}&order=trade_date`, { all: true }),
+    sb(`sb_daily_revenue?select=trade_date&run_id=eq.${r}&segment=in.(fo,txn)&trade_date=gte.${fyStart}&trade_date=lte.${asOf}&order=trade_date`, { all: true }),
     segmentLastDays(run),
   ]);
   const regime = regimeFinder(recent, projected);
@@ -312,18 +314,23 @@ async function valuationLines(broker, mode, runId) {
 }
 
 // "Billionbrains Garage Ventures Ltd (Groww)" → "Groww"; "Angel One Ltd" → "Angel One"
-const SHORT_NAMES = { MOSL: 'Motilal Oswal' };
+const SHORT_NAMES = { MOSL: 'Motilal Oswal', CDSL: 'CDSL' };   // CDSL: its name ends "(India)", not a short name
 function shortName(name, id) {
   if (SHORT_NAMES[id]) return SHORT_NAMES[id];
   const m = /\(([^)]+)\)\s*$/.exec(name || '');
   return m ? m[1] : (name || id).replace(/\s+(Ltd|Limited)\.?$/i, '');
 }
 
+// Brokers this deployment serves: null = every active broker. The CDSL-only depository-tracking build
+// (scripts/build_depository_site.py) sets ['CDSL'], so any other broker answers 404 there.
+const ONLY_BROKERS = null;
+
 // Active brokers (sb_brokers) with their latest successful live and parity runs
 async function brokers() {
+  const only = ONLY_BROKERS ? `&broker_id=in.(${ONLY_BROKERS.join(',')})` : '';
   const [rows, runs] = await Promise.all([
-    sb('sb_brokers?select=broker_id,name,nse_symbol,active&active=is.true&order=broker_id'),
-    sb('sb_runs?select=broker_id,mode,run_id,as_of_date,started_at&status=eq.success&order=started_at.desc', { all: true }),
+    sb(`sb_brokers?select=broker_id,name,nse_symbol,active&active=is.true&order=broker_id${only}`),
+    sb(`sb_runs?select=broker_id,mode,run_id,as_of_date,started_at&status=eq.success&order=started_at.desc${only}`, { all: true }),
   ]);
   return rows.map(b => {
     const latest = mode => runs.find(r => r.broker_id === b.broker_id && r.mode === mode) || null;
