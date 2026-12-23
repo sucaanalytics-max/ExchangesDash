@@ -1,61 +1,61 @@
 {
-  "updated_at": "2026-12-22T15:31:48Z",
+  "updated_at": "2026-12-23T15:31:44Z",
   "ticker": "NSE.BO",
   "ma_window": 45,
   "regression_start": "2026-09-24",
-  "n_days": 60,
+  "n_days": 61,
   "ma_window_comparison": {
     "20": {
-      "r_squared": 0.4669,
-      "pearson_r": 0.6833,
-      "n": 60
+      "r_squared": 0.4414,
+      "pearson_r": 0.6644,
+      "n": 61
     },
     "30": {
-      "r_squared": 0.6813,
-      "pearson_r": 0.8254,
-      "n": 60
+      "r_squared": 0.6733,
+      "pearson_r": 0.8205,
+      "n": 61
     },
     "45": {
-      "r_squared": 0.8562,
-      "pearson_r": 0.9253,
-      "n": 60
+      "r_squared": 0.858,
+      "pearson_r": 0.9263,
+      "n": 61
     },
     "50": {
-      "r_squared": 0.8885,
-      "pearson_r": 0.9426,
-      "n": 60
+      "r_squared": 0.8907,
+      "pearson_r": 0.9437,
+      "n": 61
     },
     "60": {
-      "r_squared": 0.9393,
-      "pearson_r": 0.9692,
-      "n": 60
+      "r_squared": 0.942,
+      "pearson_r": 0.9706,
+      "n": 61
     },
     "90": {
-      "r_squared": 0.96,
-      "pearson_r": 0.9798,
-      "n": 60
+      "r_squared": 0.9619,
+      "pearson_r": 0.9808,
+      "n": 61
     }
   },
   "regression": {
-    "slope": 33.5916,
-    "intercept": 147.83,
-    "r_squared": 0.8562,
-    "pearson_r": 0.9253,
-    "equation": "Price = 33.59 \u00d7 Rev_MA45[t-1] + 147.83",
+    "slope": 34.0108,
+    "intercept": 127.08,
+    "r_squared": 0.858,
+    "pearson_r": 0.9263,
+    "equation": "Price = 34.01 \u00d7 Rev_MA45[t-1] + 127.08",
     "fit": "strong"
   },
   "methodology": {
     "revenue_lag_days": 1,
     "ma_basis": "all revenue trading days",
-    "slope_se_newey_west": 4.2396,
-    "t_stat_newey_west": 7.92,
+    "slope_se_newey_west": 4.3197,
+    "t_stat_newey_west": 7.87,
     "newey_west_lags": 10,
-    "durbin_watson": 0.096,
+    "durbin_watson": 0.098,
     "holdout": {
-      "n_train": 48,
+      "n_train": 49,
       "n_test": 12,
-      "mape_pct": 8.92,
-      "naive_mape_pct": 7.06,
+      "mape_pct": 9.62,
+      "naive_mape_pct": 8.14,
       "beats_naive": false
     },
     "fair_value_supported": true,
@@ -68,12 +68,12 @@
     }
   },
   "latest": {
-    "date": "2026-12-22",
-    "revenue_cr": 78.5468,
-    "rev_ma": 66.4789,
-    "price_actual": 2624.8,
-    "price_pred": 2380.96,
-    "error_pct": 9.3
+    "date": "2026-12-23",
+    "revenue_cr": 52.9279,
+    "rev_ma": 67.1569,
+    "price_actual": 2581.9,
+    "price_pred": 2411.14,
+    "error_pct": 6.6
   },
   "series": [
     {
@@ -81,420 +81,427 @@
       "revenue_cr": 47.1986,
       "rev_ma": 43.5486,
       "price": 1818.0,
-      "price_pred": 1610.7
+      "price_pred": 1608.21
     },
     {
       "date": "2026-09-25",
       "revenue_cr": 58.5779,
       "rev_ma": 43.7394,
       "price": 1792.65,
-      "price_pred": 1617.11
+      "price_pred": 1614.7
     },
     {
       "date": "2026-09-28",
       "revenue_cr": 66.7927,
       "rev_ma": 44.0249,
       "price": 1762.7,
-      "price_pred": 1626.7
+      "price_pred": 1624.4
     },
     {
       "date": "2026-09-29",
       "revenue_cr": 92.1381,
       "rev_ma": 44.0139,
       "price": 1769.3,
-      "price_pred": 1626.33
+      "price_pred": 1624.03
     },
     {
       "date": "2026-09-30",
       "revenue_cr": 42.9081,
       "rev_ma": 44.7315,
       "price": 1763.05,
-      "price_pred": 1650.43
+      "price_pred": 1648.44
     },
     {
       "date": "2026-10-01",
       "revenue_cr": 49.9136,
       "rev_ma": 44.2432,
       "price": 1741.3,
-      "price_pred": 1634.03
+      "price_pred": 1631.83
     },
     {
       "date": "2026-10-05",
       "revenue_cr": 68.0874,
       "rev_ma": 44.5906,
       "price": 1723.5,
-      "price_pred": 1645.7
+      "price_pred": 1643.64
     },
     {
       "date": "2026-10-06",
       "revenue_cr": 60.4478,
       "rev_ma": 45.3765,
       "price": 1749.85,
-      "price_pred": 1672.1
+      "price_pred": 1670.38
     },
     {
       "date": "2026-10-07",
       "revenue_cr": 43.5933,
       "rev_ma": 45.7483,
       "price": 1743.35,
-      "price_pred": 1684.59
+      "price_pred": 1683.02
     },
     {
       "date": "2026-10-08",
       "revenue_cr": 43.2772,
       "rev_ma": 45.7454,
       "price": 1724.6,
-      "price_pred": 1684.49
+      "price_pred": 1682.92
     },
     {
       "date": "2026-10-09",
       "revenue_cr": 57.8481,
       "rev_ma": 45.3229,
       "price": 1730.9,
-      "price_pred": 1670.3
+      "price_pred": 1668.55
     },
     {
       "date": "2026-10-12",
       "revenue_cr": 59.7182,
       "rev_ma": 45.6786,
       "price": 1729.45,
-      "price_pred": 1682.25
+      "price_pred": 1680.65
     },
     {
       "date": "2026-10-13",
       "revenue_cr": 77.1275,
       "rev_ma": 46.2178,
       "price": 1752.0,
-      "price_pred": 1700.36
+      "price_pred": 1698.99
     },
     {
       "date": "2026-10-14",
       "revenue_cr": 47.8407,
       "rev_ma": 46.9781,
       "price": 1762.65,
-      "price_pred": 1725.9
+      "price_pred": 1724.85
     },
     {
       "date": "2026-10-15",
       "revenue_cr": 48.0369,
       "rev_ma": 47.0832,
       "price": 1773.85,
-      "price_pred": 1729.43
+      "price_pred": 1728.42
     },
     {
       "date": "2026-10-16",
       "revenue_cr": 65.0738,
       "rev_ma": 47.1038,
       "price": 1749.45,
-      "price_pred": 1730.12
+      "price_pred": 1729.12
     },
     {
       "date": "2026-10-19",
       "revenue_cr": 76.6738,
       "rev_ma": 47.7487,
       "price": 1726.55,
-      "price_pred": 1751.79
+      "price_pred": 1751.05
     },
     {
       "date": "2026-10-21",
       "revenue_cr": 55.2304,
       "rev_ma": 48.8278,
       "price": 1706.55,
-      "price_pred": 1788.03
+      "price_pred": 1787.76
     },
     {
       "date": "2026-10-22",
       "revenue_cr": 56.7333,
       "rev_ma": 49.2567,
       "price": 1695.6,
-      "price_pred": 1802.44
+      "price_pred": 1802.34
     },
     {
       "date": "2026-10-23",
       "revenue_cr": 91.3233,
       "rev_ma": 49.6044,
       "price": 1668.55,
-      "price_pred": 1814.12
+      "price_pred": 1814.17
     },
     {
       "date": "2026-10-26",
       "revenue_cr": 91.8698,
       "rev_ma": 50.5733,
       "price": 1737.65,
-      "price_pred": 1846.67
+      "price_pred": 1847.12
     },
     {
       "date": "2026-10-27",
       "revenue_cr": 92.1765,
       "rev_ma": 51.9,
       "price": 1786.95,
-      "price_pred": 1891.23
+      "price_pred": 1892.24
     },
     {
       "date": "2026-10-28",
       "revenue_cr": 49.4842,
       "rev_ma": 53.129,
       "price": 1777.05,
-      "price_pred": 1932.52
+      "price_pred": 1934.04
     },
     {
       "date": "2026-10-29",
       "revenue_cr": 39.8609,
       "rev_ma": 53.3127,
       "price": 1788.95,
-      "price_pred": 1938.69
+      "price_pred": 1940.29
     },
     {
       "date": "2026-10-30",
       "revenue_cr": 62.7948,
       "rev_ma": 53.0876,
       "price": 1782.1,
-      "price_pred": 1931.13
+      "price_pred": 1932.63
     },
     {
       "date": "2026-11-02",
       "revenue_cr": 69.2338,
       "rev_ma": 53.077,
       "price": 1782.0,
-      "price_pred": 1930.77
+      "price_pred": 1932.27
     },
     {
       "date": "2026-11-03",
       "revenue_cr": 83.9493,
       "rev_ma": 53.9343,
       "price": 1803.8,
-      "price_pred": 1959.57
+      "price_pred": 1961.43
     },
     {
       "date": "2026-11-04",
       "revenue_cr": 55.6424,
       "rev_ma": 55.1516,
       "price": 1809.4,
-      "price_pred": 2000.46
+      "price_pred": 2002.83
     },
     {
       "date": "2026-11-05",
       "revenue_cr": 63.2679,
       "rev_ma": 55.5168,
       "price": 1894.35,
-      "price_pred": 2012.73
+      "price_pred": 2015.25
     },
     {
       "date": "2026-11-06",
       "revenue_cr": 101.2904,
       "rev_ma": 55.772,
       "price": 1908.35,
-      "price_pred": 2021.3
+      "price_pred": 2023.93
     },
     {
       "date": "2026-11-09",
       "revenue_cr": 98.224,
       "rev_ma": 56.5859,
       "price": 1928.15,
-      "price_pred": 2048.64
+      "price_pred": 2051.61
     },
     {
       "date": "2026-11-11",
       "revenue_cr": 69.9074,
       "rev_ma": 57.9627,
       "price": 1945.9,
-      "price_pred": 2094.89
+      "price_pred": 2098.44
     },
     {
       "date": "2026-11-12",
       "revenue_cr": 47.4789,
       "rev_ma": 58.8099,
       "price": 1989.7,
-      "price_pred": 2123.35
+      "price_pred": 2127.26
     },
     {
       "date": "2026-11-13",
       "revenue_cr": 63.9671,
       "rev_ma": 58.9413,
       "price": 1990.05,
-      "price_pred": 2127.76
+      "price_pred": 2131.72
     },
     {
       "date": "2026-11-16",
       "revenue_cr": 63.6479,
       "rev_ma": 59.4777,
       "price": 2070.05,
-      "price_pred": 2145.78
+      "price_pred": 2149.97
     },
     {
       "date": "2026-11-17",
       "revenue_cr": 81.2257,
       "rev_ma": 59.7449,
       "price": 2061.85,
-      "price_pred": 2154.76
+      "price_pred": 2159.05
     },
     {
       "date": "2026-11-18",
       "revenue_cr": 56.9809,
       "rev_ma": 60.6999,
       "price": 2096.2,
-      "price_pred": 2186.84
+      "price_pred": 2191.53
     },
     {
       "date": "2026-11-19",
       "revenue_cr": 58.6558,
       "rev_ma": 61.3175,
       "price": 2188.3,
-      "price_pred": 2207.58
+      "price_pred": 2212.54
     },
     {
       "date": "2026-11-20",
       "revenue_cr": 97.6484,
       "rev_ma": 61.4298,
       "price": 2220.3,
-      "price_pred": 2211.35
+      "price_pred": 2216.36
     },
     {
       "date": "2026-11-23",
       "revenue_cr": 109.7077,
       "rev_ma": 62.1618,
       "price": 2209.2,
-      "price_pred": 2235.94
+      "price_pred": 2241.25
     },
     {
       "date": "2026-11-25",
       "revenue_cr": 65.6164,
       "rev_ma": 63.7561,
       "price": 2317.65,
-      "price_pred": 2289.5
+      "price_pred": 2295.48
     },
     {
       "date": "2026-11-26",
       "revenue_cr": 50.7673,
       "rev_ma": 64.4615,
       "price": 2348.6,
-      "price_pred": 2313.2
+      "price_pred": 2319.47
     },
     {
       "date": "2026-11-27",
       "revenue_cr": 68.6366,
       "rev_ma": 64.6585,
       "price": 2347.0,
-      "price_pred": 2319.81
+      "price_pred": 2326.17
     },
     {
       "date": "2026-11-30",
       "revenue_cr": 75.9141,
       "rev_ma": 65.3439,
       "price": 2309.7,
-      "price_pred": 2342.84
+      "price_pred": 2349.48
     },
     {
       "date": "2026-12-01",
       "revenue_cr": 89.7147,
       "rev_ma": 65.7489,
       "price": 2342.4,
-      "price_pred": 2356.44
+      "price_pred": 2363.26
     },
     {
       "date": "2026-12-02",
       "revenue_cr": 46.1414,
       "rev_ma": 67.0267,
       "price": 2304.85,
-      "price_pred": 2399.37
+      "price_pred": 2406.72
     },
     {
       "date": "2026-12-03",
       "revenue_cr": 43.5125,
       "rev_ma": 67.0033,
       "price": 2320.75,
-      "price_pred": 2398.58
+      "price_pred": 2405.92
     },
     {
       "date": "2026-12-04",
       "revenue_cr": 71.8153,
       "rev_ma": 66.6685,
       "price": 2322.85,
-      "price_pred": 2387.33
+      "price_pred": 2394.53
     },
     {
       "date": "2026-12-07",
       "revenue_cr": 59.7001,
       "rev_ma": 66.7801,
       "price": 2316.05,
-      "price_pred": 2391.08
+      "price_pred": 2398.33
     },
     {
       "date": "2026-12-08",
       "revenue_cr": 83.6224,
       "rev_ma": 66.0592,
       "price": 2355.3,
-      "price_pred": 2366.87
+      "price_pred": 2373.81
     },
     {
       "date": "2026-12-09",
       "revenue_cr": 45.5573,
       "rev_ma": 66.964,
       "price": 2394.8,
-      "price_pred": 2397.26
+      "price_pred": 2404.58
     },
     {
       "date": "2026-12-10",
       "revenue_cr": 39.1526,
       "rev_ma": 66.8672,
       "price": 2444.35,
-      "price_pred": 2394.01
+      "price_pred": 2401.29
     },
     {
       "date": "2026-12-11",
       "revenue_cr": 67.6282,
       "rev_ma": 66.2242,
       "price": 2456.2,
-      "price_pred": 2372.41
+      "price_pred": 2379.42
     },
     {
       "date": "2026-12-14",
       "revenue_cr": 60.954,
       "rev_ma": 66.3838,
       "price": 2473.7,
-      "price_pred": 2377.77
+      "price_pred": 2384.85
     },
     {
       "date": "2026-12-15",
       "revenue_cr": 73.0917,
       "rev_ma": 66.7696,
       "price": 2510.45,
-      "price_pred": 2390.73
+      "price_pred": 2397.97
     },
     {
       "date": "2026-12-16",
       "revenue_cr": 42.9034,
       "rev_ma": 67.4321,
       "price": 2531.6,
-      "price_pred": 2412.98
+      "price_pred": 2420.5
     },
     {
       "date": "2026-12-17",
       "revenue_cr": 40.4704,
       "rev_ma": 67.1,
       "price": 2613.7,
-      "price_pred": 2401.83
+      "price_pred": 2409.21
     },
     {
       "date": "2026-12-18",
       "revenue_cr": 59.4882,
       "rev_ma": 66.6723,
       "price": 2692.85,
-      "price_pred": 2387.46
+      "price_pred": 2394.66
     },
     {
       "date": "2026-12-21",
       "revenue_cr": 56.7777,
       "rev_ma": 66.2803,
       "price": 2621.8,
-      "price_pred": 2374.29
+      "price_pred": 2381.33
     },
     {
       "date": "2026-12-22",
       "revenue_cr": 78.5468,
       "rev_ma": 66.4789,
       "price": 2624.8,
-      "price_pred": 2380.96
+      "price_pred": 2388.08
+    },
+    {
+      "date": "2026-12-23",
+      "revenue_cr": 52.9279,
+      "rev_ma": 67.1569,
+      "price": 2581.9,
+      "price_pred": 2411.14
     }
   ],
   "revenue_daily": [
@@ -1341,6 +1348,10 @@
     {
       "date": "2026-12-22",
       "revenue_cr": 78.5468
+    },
+    {
+      "date": "2026-12-23",
+      "revenue_cr": 52.9279
     }
   ],
   "status": "ready",
