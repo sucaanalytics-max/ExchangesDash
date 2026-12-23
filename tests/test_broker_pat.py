@@ -19,7 +19,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 BROKERS = ("ANGELONE", "GROWW")
 PAT = ["brkPeriodOrder", "BRK_FY_MONTHS", "BRK_PAT_SCENARIOS", "BRK_PAT_REV", "BRK_PAT_COST", "BRK_PAT_FIXED_Q",
        "BRK_PAT_FIXED_FY2", "BRK_PAT_TOTALS", "BRK_PAT_TREASURY", "BRK_PAT_KIT_KEYS", "BRK_PAT_KIT_BROKER",
-       "brkPatKit", "brkPatGrowth", "patRecompute", "brkPatTol", "brkPatCheck"]
+       "brkPatKit", "brkPatGrowth", "brkPatBookDays", "brkPatBook", "patRecompute", "brkPatTol", "brkPatCheck"]
 
 
 def vectors(broker):
@@ -138,6 +138,22 @@ class EngineVectors(unittest.TestCase):
                     self.assertAlmostEqual(out[f"FY 2029|eps|{s}"] * out["FY 2028|pat|"], out["FY 2028|eps|base"] * out["FY 2029|pat|"], places=6)
                     self.assertAlmostEqual(out[f"FY 2029|price_disc|{s}"], case["pe"][i] * eps / (1 + d) ** 2, places=6)
                     self.assertAlmostEqual(out[f"FY 2029|target_today|{s}"], out[f"FY 2029|price_disc|{s}"] / (1 + t), places=6)
+
+    def test_build_up_book_is_the_pnl_book(self):
+        # the build-up's yearly MTF book (ADR × that year's days ÷ yield) equals the P&L's, FY29 at FY29's own days;
+        # a year's average is the mean of its four quarters
+        for broker in BROKERS:
+            doc = vectors(broker)
+            got = js_eval(PAT, """(() => { const { kit } = brkPatKit(DATA.rows), gf = brkPatGrowth(kit), m0 = kit.inputs.k_adr_mtf0;
+              return DATA.cases.map(c => { const out = patRecompute(kit, c.g, c.pe, c.disc, c.today, c.gm, c.g29, c.gm29);
+                return [[kit.fy2, kit.fy2q], [kit.fy3, kit.fy3q]].map(([fy, qs]) => ({ pnl: out[`${fy}|mtf_book|`],
+                  avg: brkPatBook(kit, fy, out[`${fy}|adr_mtf|`]),
+                  mean: qs.reduce((a, q) => a + brkPatBook(kit, q, m0 * gf(q, c.gm, c.gm29 ?? c.gm)), 0) / 4 })); }); })()""", doc)
+            for case, years in zip(doc["cases"], got):
+                for fy, y in zip(("FY28", "FY29"), years):
+                    with self.subTest(broker=broker, case=case["name"], fy=fy):
+                        self.assertAlmostEqual(y["avg"], y["pnl"], places=6)
+                        self.assertAlmostEqual(y["mean"], y["pnl"], places=6)
 
     def test_fy29_rates_move_only_fy29(self):
         # FY29's own QoQ rates (8 Dec 2026): nothing up to Q4 FY28 moves, FY29 does

@@ -233,6 +233,11 @@ function brkPatGrowth(kit) {
   return (q, rate, rate29) => { const n = kit.step[q]; return (1 + rate) ** Math.min(n, s4) * (1 + rate29) ** Math.max(n - s4, 0); };
 }
 
+// The MTF book (₹ Cr) an MTF ADR implies in the ADR build-up: ADR × trading days ÷ yield. Period p is a year or a quarter;
+// FY29's take FY29's own days (as the engine's yearly MTF book does), every other period FY28's.
+function brkPatBookDays(kit, p) { return kit.fy3 && p.endsWith(kit.fy3) ? kit.inputs.k_fy29_days : kit.inputs.k_fy28_days; }
+function brkPatBook(kit, p, adr) { return adr * brkPatBookDays(kit, p) / kit.inputs.k_mtf_yield; }
+
 // Tolerance of the load-time check (contract: 0.01 Rs Cr / 0.01 Rs / 1e-6 for fractions)
 function brkPatTol(unit) { return unit === 'fraction' || unit === 'x' || unit === 'n' ? 1e-6 : 0.01; }
 
@@ -373,15 +378,15 @@ function brkPatPredictor(el, pat, summary, kit) {
   // a build-up cell the page computes from the kit (broking, MTF and the MTF book per quarter; not published lines)
   const bu = (q, what, f, cls = '') => `<td class="${cls}" data-bu="${escHtml(q)}|${what}" data-f="${f}"></td>`;
   const growIn = (k, what) => `<input class="rx-in rx-num-in rx-xl-in" type="number" step="0.5" inputmode="decimal" data-pin="${k}" aria-label="QoQ growth of ${what} ADR, % a quarter">`;
-  const I0 = kit.inputs, bookDays = I0.k_fy28_days, y = I0.k_mtf_yield;
-  const bookOf = adr => adr * bookDays / y;       // the MTF book an MTF ADR implies (₹ Cr): ADR × trading days ÷ yield
+  const I0 = kit.inputs, y = I0.k_mtf_yield, bookDays = p => brkPatBookDays(kit, p), bookOf = (p, adr) => brkPatBook(kit, p, adr);
+  const daysTxt = `${fmtNum(bookDays(fy2), 0)} trading days${fy3 ? ` (${escHtml(s3)}: ${fmtNum(bookDays(fy3), 0)})` : ''}`;
   const qRow = (q, i) => `<tr${i === 0 && q === cur ? ' class="rx-xl-bold"' : ''}><td class="rx-xl-lab">${escHtml(brkPatShort(q))}${i === 0 && q === cur ? ' <span class="brk-pat-est">(estimate)</span>' : ''}</td>${bu(q, 'b', 'adr')}${bu(q, 'm', 'adr')}${bu(q, 'book', 'cr0')}${pv(`${q}|adr_consol|`, 'adr', 'rx-xl-r')}</tr>`;
   const avgRow = (fy, s) => `<tr class="rx-xl-bold brk-pat-avg"><td class="rx-xl-lab rx-xl-t rx-xl-b">${escHtml(s)} Avg</td>${pv(`${fy}|adr_broking|`, 'adr', 'rx-xl-t rx-xl-b')}${pv(`${fy}|adr_mtf|`, 'adr', 'rx-xl-t rx-xl-b')}${bu(fy, 'book', 'cr0', 'rx-xl-t rx-xl-b')}${pv(`${fy}|adr_consol|`, 'adr', 'rx-xl-t rx-xl-b rx-xl-r')}</tr>`;
   const buildup = rxPanel({
     title: 'ADR build-up', meta: `₹ Cr / day · two inputs: the QoQ growth of broking ADR and of MTF ADR`,
     body: `<div class="rx-pb rx-scroll"><table class="rx-table rx-xl brk-pat-build" aria-label="ADR build-up: broking, MTF and consolidated">
       <thead><tr><th scope="col" class="rx-xl-lab rx-xl-t">Period</th><th scope="col" class="rx-xl-t">Broking ADR</th><th scope="col" class="rx-xl-t">MTF ADR</th>
-        <th scope="col" class="rx-xl-t" title="The MTF book the MTF ADR implies: MTF ADR × ${fmtNum(bookDays, 0)} trading days ÷ ${fmtNum(y * 100, 2)} % yield">MTF book ₹ Cr</th><th scope="col" class="rx-xl-t rx-xl-r">Consolidated ADR</th></tr></thead>
+        <th scope="col" class="rx-xl-t" title="The MTF book the MTF ADR implies: MTF ADR × ${daysTxt} ÷ ${fmtNum(y * 100, 2)} % yield">MTF book ₹ Cr</th><th scope="col" class="rx-xl-t rx-xl-r">Consolidated ADR</th></tr></thead>
       <tbody>
         <tr class="rx-xl-bold"><td class="rx-xl-lab">QoQ growth</td>
           <td class="rx-xl-key-in">${growIn('g', 'broking')}<span class="rx-xl-unit">%</span> <span class="brk-pat-note" title="Annualised: (1 + g)^4 − 1">(<span data-pd="annual-g"></span> a yr)</span></td>
@@ -397,7 +402,7 @@ function brkPatPredictor(el, pat, summary, kit) {
         ${kit.fy3q.map(qRow).join('')}${avgRow(fy3, s3)}` : ''}
         <tr class="brk-pat-ref"><td class="rx-xl-lab">Growth from current 45 DMA</td><td></td><td></td><td></td><td class="rx-xl-r" data-pd="vs45"></td></tr>
       </tbody></table></div>`,
-    foot: `${escHtml(brkPatShort(cur))} (estimate) is the quarter's ADR so far: broking ${fmtNum(I0.k_adr_broking0, 2)} and MTF gross ${fmtNum(I0.k_adr_mtf0, 2)} a day${curRule ? ` (${escHtml(curRule)})` : ''}. Each later quarter's broking ADR = that × (1 + broking growth) a quarter, its MTF ADR = that × (1 + MTF growth)${fy3 ? `, at ${escHtml(s3)}'s own growth rates from Q4 ${escHtml(s2)} on` : ''}; consolidated = the two together. ${escHtml(s2)} Avg${fy3 ? ` (and ${escHtml(s3)} Avg)` : ''} = the average of its four quarters, which sets ${escHtml(s2)}'s operating revenue below${fy3 ? ` (${escHtml(s3)}'s in the P&L)` : ''}. MTF book = MTF ADR × ${fmtNum(bookDays, 0)} days ÷ ${fmtNum(y * 100, 2)} % yield (the P&L's MTF book is MTF income ÷ yield per period, so it differs slightly). The 45 DMA (${escHtml(pubRow['inputs|adr_45dma|']?.rule || 'mean of the last 45 engine days of broking + MTF')}) is for reference only.`,
+    foot: `${escHtml(brkPatShort(cur))} (estimate) is the quarter's ADR so far: broking ${fmtNum(I0.k_adr_broking0, 2)} and MTF gross ${fmtNum(I0.k_adr_mtf0, 2)} a day${curRule ? ` (${escHtml(curRule)})` : ''}. Each later quarter's broking ADR = that × (1 + broking growth) a quarter, its MTF ADR = that × (1 + MTF growth)${fy3 ? `, at ${escHtml(s3)}'s own growth rates from Q4 ${escHtml(s2)} on` : ''}; consolidated = the two together. ${escHtml(s2)} Avg${fy3 ? ` (and ${escHtml(s3)} Avg)` : ''} = the average of its four quarters, which sets ${escHtml(s2)}'s operating revenue below${fy3 ? ` (${escHtml(s3)}'s in the P&L)` : ''}. MTF book = MTF ADR × ${daysTxt} ÷ ${fmtNum(y * 100, 2)} % yield, so the yearly averages are the P&L's MTF book${fy3 ? `; the change of day count alone moves the book between Q4 ${escHtml(s2)} and Q1 ${escHtml(s3)}` : ''}. The 45 DMA (${escHtml(pubRow['inputs|adr_45dma|']?.rule || 'mean of the last 45 engine days of broking + MTF')}) is for reference only.`,
   });
 
   // ── (b) PAT predictor: FY28, and FY29 beside it when the run values FY29 (AB, 8 Dec 2026) ──
@@ -538,21 +543,24 @@ function brkPatPredictor(el, pat, summary, kit) {
     const facTxt = (q, r, r29) => (in29(q) ? `(1 + ${pct1(r)})^${s4} × (1 + ${pct1(r29)})^${kit.step[q] - s4}` : `(1 + ${pct1(r)})^${kit.step[q] ?? ''}`);
     root.querySelectorAll('[data-bu]').forEach(td => {
       const [q, what] = td.dataset.bu.split('|');
-      const v = q === fy2 || q === fy3 ? bookOf(value(`${q}|adr_mtf|`).v) : what === 'b' ? bAt(q) : what === 'm' ? mAt(q) : bookOf(mAt(q));
+      const v = q === fy2 || q === fy3 ? bookOf(q, value(`${q}|adr_mtf|`).v) : what === 'b' ? bAt(q) : what === 'm' ? mAt(q) : bookOf(q, mAt(q));
       td.textContent = brkPatCell(v, td.dataset.f);
       const moved = what === 'b' ? !near(at.g, D.g) || (in29(q) || q === fy3) && !near(at.g29, D.g29)
         : !near(at.gm, D.gm) || (in29(q) || q === fy3) && !near(at.gm29, D.gm29);
       td.classList.toggle('brk-pat-chg', edited && moved);
       td.title = what === 'b' ? `broking ${fmtNum(I0.k_adr_broking0, 3)} × ${facTxt(q, at.g, at.g29)}`
         : what === 'm' ? `MTF ${fmtNum(I0.k_adr_mtf0, 3)} × ${facTxt(q, at.gm, at.gm29)}`
-          : `MTF ADR × ${fmtNum(bookDays, 0)} days ÷ ${fmtNum(y * 100, 2)} % yield`;
+          : `MTF ADR × ${fmtNum(bookDays(q), 0)} days ÷ ${fmtNum(y * 100, 2)} % yield`;
     });
     const annual = (k, g) => { const n = root.querySelector(`[data-pd="annual-${k}"]`); if (n) n.textContent = `${fmtNum(((1 + g) ** 4 - 1) * 100, 0)} %`; };
     annual('g', at.g); annual('gm', at.gm); annual('g29', at.g29); annual('gm29', at.gm29);
     const add = root.querySelector('[data-pd="book-add"]');
-    if (add) add.textContent = `+₹${fmtNum(bookOf(I0.k_adr_mtf0) * at.gm, 0)} Cr next qtr`;
+    if (add) add.textContent = `+₹${fmtNum(bookOf(cur, I0.k_adr_mtf0) * at.gm, 0)} Cr next qtr`;
     const add29 = root.querySelector('[data-pd="book-add29"]');
-    if (add29) add29.textContent = `+₹${fmtNum(bookOf(mAt(kit.fy2q[3])) * at.gm29, 0)} Cr in Q1`;
+    if (add29) {   // the two rows' difference; it can be negative when the new year has fewer trading days
+      const q4 = kit.fy2q[3], q1 = kit.fy3q[0], d = bookOf(q1, mAt(q1)) - bookOf(q4, mAt(q4));
+      add29.textContent = `${d < 0 ? '−' : '+'}₹${fmtNum(Math.abs(d), 0)} Cr in Q1`;
+    }
     const vs45 = root.querySelector('[data-pd="vs45"]');
     if (vs45) {
       const avg = value(`${fy2}|adr_consol|`).v, dma = value('inputs|adr_45dma|').v;
