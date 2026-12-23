@@ -1,14 +1,14 @@
 {
-  "updated_at": "2026-12-23T03:25:46Z",
+  "updated_at": "2026-12-23T03:30:33Z",
   "sensex": {
-    "last": 82831.56,
-    "change": -446.26,
-    "pct_change": -0.54,
-    "prev_close": 83277.82,
-    "open": 83191.16,
-    "high": 83375.72,
-    "low": 82152.71,
-    "datetime": "22 Dec 26 | 16:00",
+    "last": 83003.18,
+    "change": 171.62,
+    "pct_change": 0.21,
+    "prev_close": 82831.56,
+    "open": 0.0,
+    "high": 0.0,
+    "low": 0.0,
+    "datetime": "23 Dec 26 | 09:00",
     "status": "Closed"
   },
   "market_stat": {
@@ -34,7 +34,8 @@
     "fo_contracts": 31935872,
     "opt_contracts": 31935872,
     "fut_contracts": null,
-    "source": "live"
+    "source": "live",
+    "stale_since": "2026-12-23T03:25:46Z"
   },
   "stock_price": {
     "last_price": 4285.9,
