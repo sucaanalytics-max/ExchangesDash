@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T10:40:34Z",
+  "updated_at": "2026-12-23T10:45:41Z",
   "sensex": {
     "last": 82965.33,
     "change": 133.77,
@@ -8,11 +8,11 @@
     "open": 82779.0,
     "high": 83070.55,
     "low": 82347.31,
-    "datetime": "23 Dec 26 | 15:59",
+    "datetime": "23 Dec 26 | 16:00",
     "status": "Closed"
   },
   "market_stat": {
-    "market_cap_cr": 51104029.59,
+    "market_cap_cr": 51104374.15,
     "market_cap_usd_t": 5.5,
     "turnover_cr": 8813.29,
     "listed_companies": 5349,
