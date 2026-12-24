@@ -1,14 +1,14 @@
 {
-  "updated_at": "2026-12-24T03:40:35Z",
+  "updated_at": "2026-12-24T03:45:30Z",
   "sensex": {
-    "last": 82974.72,
-    "change": 9.39,
-    "pct_change": 0.01,
+    "last": 82990.57,
+    "change": 25.24,
+    "pct_change": 0.03,
     "prev_close": 82965.33,
-    "open": 0.0,
-    "high": 0.0,
-    "low": 0.0,
-    "datetime": "24 Dec 26 | 09:10",
+    "open": 82990.57,
+    "high": 82990.57,
+    "low": 82990.57,
+    "datetime": "24 Dec 26 | 09:14",
     "status": "Closed"
   },
   "market_stat": {
@@ -22,13 +22,13 @@
   },
   "revenue": {
     "trade_date": "24/12/26",
-    "equity_turnover": 558.73,
+    "equity_turnover": 599.65,
     "derivatives_notional": 0.0,
     "options_premium": 0.0,
-    "cash_revenue": 0.0419,
+    "cash_revenue": 0.045,
     "options_revenue": 0.0,
     "futures_revenue": 0.0,
-    "total_revenue": 0.0419,
+    "total_revenue": 0.045,
     "has_data": true,
     "options_pending": true,
     "fo_contracts": null,
@@ -37,11 +37,11 @@
     "source": "live"
   },
   "stock_price": {
-    "last_price": 4312.1,
-    "previous_close": 4264.0,
+    "last_price": 4307.5,
+    "previous_close": 4299.9,
     "open": 4297.0,
-    "day_high": 4297.0,
-    "day_low": 4297.0,
-    "pct_change": 1.13
+    "day_high": 4308.7,
+    "day_low": 4291.0,
+    "pct_change": 0.18
   }
 }
