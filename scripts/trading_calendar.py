@@ -62,12 +62,12 @@ PRE_FY24_MUHURAT = ("2021-11-04", "2022-10-24")    # Samvat 2078, 2079 (held on 
 # 2026-11-23 are every weekday the daily files lack (tests/test_trading_calendar.py
 # checks the lists against them); later dates are from the exchanges' lists.
 # 2027: NSE circulars NSE/CMTR/78111 and NSE/FAOP/78112 and BSE notice 20261222-8
-# (all 22 Dec 2026, the same ten weekdays); MCX's full-day closures (26 Jan,
-# 26 Mar, 29 Oct) are from Zerodha's MCX list and match NSE's commodity circular
-# NSE/COM/78146 (23 Dec 2026); MCX circular 719/2026 (22 Dec 2026) is the source
-# to confirm them against. MCX's morning-only closures (Holi and other equity
-# holidays, evening session open) and 1 Jan (evening shut) are not full-day
-# closures, so they are not listed.
+# (all 22 Dec 2026, the same ten weekdays). MCX's full-day closures (26 Jan,
+# 26 Mar, 29 Oct) are as in NSE's commodity circular NSE/COM/78146 (23 Dec 2026),
+# Zerodha's MCX list and Dhan's MCX session table (checked 24 Dec 2026); MCX's own
+# circular 719/2026 (22 Dec 2026) could not be fetched here. MCX's morning-only
+# closures (Holi and other equity holidays, evening session open) and 1 Jan
+# (evening shut) are not full-day closures, so they are not listed.
 # Add each year's when the exchanges publish it (December), and move
 # HOLIDAYS_KNOWN_TO; until then a quarter past it estimates its holidays from
 # the same dates a year earlier.
