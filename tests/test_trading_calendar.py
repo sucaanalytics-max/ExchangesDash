@@ -83,12 +83,18 @@ class QuarterSessions(unittest.TestCase):
         # on the quarter's last session nothing is left to add
         self.assertEqual(tc.quarter_sessions("nse", "Q3 FY 2027", 61, "2026-12-31")[0], 61)
 
+    def test_q4_fy27_from_the_2027_lists(self):
+        # Jan–Mar 2027 has 64 weekdays; NSE / BSE shut 26 Jan, 10 Mar, 22 Mar and
+        # 26 Mar (NSE/CMTR/78111, BSE 20261222-8); MCX only 26 Jan and 26 Mar
+        self.assertEqual(tc.quarter_sessions("nse", "Q4 FY 2027", 0, "2026-12-31"), (60, "holiday calendar"))
+        self.assertEqual(tc.quarter_sessions("bse", "Q4 FY 2027", 0, "2026-12-31")[0], 60)
+        self.assertEqual(tc.quarter_sessions("mcx", "Q4 FY 2027", 0, "2026-12-31")[0], 62)
+
     def test_past_the_published_lists_is_estimated(self):
-        n, basis = tc.quarter_sessions("nse", "Q4 FY 2027", 0, "2026-12-31")
+        n, basis = tc.quarter_sessions("nse", "Q4 FY 2028", 0, "2027-12-31")
         self.assertIn("estimated from a year earlier", basis)
-        # Jan–Mar 2027 has 64 weekdays; Jan–Mar 2026 shut 5 of its 64 (15 Jan,
-        # 26 Jan, 3 Mar, 26 Mar, 31 Mar)
-        self.assertEqual(n, 59)
+        # Jan–Mar 2028 has 65 weekdays; Jan–Mar 2027 shut 4 of its 64
+        self.assertEqual(n, 61)
 
 
 @unittest.skipUnless((helpers.ROOT / "dashboard" / "data" / "nse_dashboard_data.json").exists(), "no data")

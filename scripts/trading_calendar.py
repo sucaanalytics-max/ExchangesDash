@@ -30,6 +30,9 @@ SPECIAL_SESSIONS = [
      "note": "Diwali Muhurat trading (Samvat 2082)"},
     {"date": "2026-11-08", "type": "muhurat", "exchanges": ("nse", "bse", "mcx"),
      "note": "Diwali Muhurat trading (Samvat 2083); NSE circular FAOP71777"},
+    {"date": "2027-10-29", "type": "muhurat", "exchanges": ("nse", "bse", "mcx"),
+     "note": "Diwali Muhurat trading (Samvat 2084), timings to be notified; NSE circulars "
+             "CMTR78111 / FAOP78112, BSE notice 20261222-8"},
 ]
 
 SESSION_LABELS = {"muhurat": "Muhurat trading", "dr_test": "DR test session"}
@@ -58,6 +61,13 @@ PRE_FY24_MUHURAT = ("2021-11-04", "2022-10-24")    # Samvat 2078, 2079 (held on 
 # Muhurat session is in SPECIAL_SESSIONS and outside every count. 2025 to
 # 2026-11-23 are every weekday the daily files lack (tests/test_trading_calendar.py
 # checks the lists against them); later dates are from the exchanges' lists.
+# 2027: NSE circulars NSE/CMTR/78111 and NSE/FAOP/78112 and BSE notice 20261222-8
+# (all 22 Dec 2026, the same ten weekdays). MCX's full-day closures (26 Jan,
+# 26 Mar, 29 Oct) are as in NSE's commodity circular NSE/COM/78146 (23 Dec 2026),
+# Zerodha's MCX list and Dhan's MCX session table (checked 24 Dec 2026); MCX's own
+# circular 719/2026 (22 Dec 2026) could not be fetched here. MCX's morning-only
+# closures (Holi and other equity holidays, evening session open) and 1 Jan
+# (evening shut) are not full-day closures, so they are not listed.
 # Add each year's when the exchanges publish it (December), and move
 # HOLIDAYS_KNOWN_TO; until then a quarter past it estimates its holidays from
 # the same dates a year earlier.
@@ -68,14 +78,17 @@ EQUITY_HOLIDAYS = (
     "2026-01-15", "2026-01-26", "2026-03-03", "2026-03-26", "2026-03-31", "2026-04-03",
     "2026-04-14", "2026-05-01", "2026-05-28", "2026-06-26", "2026-09-14", "2026-10-02",
     "2026-10-20", "2026-11-10", "2026-11-24", "2026-12-25",
+    "2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14", "2027-04-15",
+    "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29",
 )
 MCX_HOLIDAYS = (
     "2025-04-18", "2025-08-15", "2025-10-02", "2025-10-21", "2025-12-25",
     "2026-01-26", "2026-04-03", "2026-10-02", "2026-12-25",
+    "2027-01-26", "2027-03-26", "2027-10-29",
 )
 HOLIDAYS = {"nse": frozenset(EQUITY_HOLIDAYS), "bse": frozenset(EQUITY_HOLIDAYS),
             "mcx": frozenset(MCX_HOLIDAYS)}
-HOLIDAYS_FROM, HOLIDAYS_KNOWN_TO = "2025-01-01", "2026-12-31"
+HOLIDAYS_FROM, HOLIDAYS_KNOWN_TO = "2025-01-01", "2027-12-31"
 
 
 def quarter_sessions(exchange, quarter, sessions_so_far, last_date):
