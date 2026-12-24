@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-24T03:55:34Z",
+  "updated_at": "2026-12-24T04:00:38Z",
   "stock_price": {
-    "last_price": 3995.0,
+    "last_price": 4011.1,
     "previous_close": 3990.9,
     "open": 4010.1,
     "day_high": 4037.3,
-    "day_low": 3994.0,
-    "pct_change": 0.1
+    "day_low": 3993.0,
+    "pct_change": 0.51
   }
 }
