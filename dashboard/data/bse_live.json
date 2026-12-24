@@ -1,14 +1,14 @@
 {
-  "updated_at": "2026-12-24T03:25:33Z",
+  "updated_at": "2026-12-24T03:30:34Z",
   "sensex": {
-    "last": 82965.33,
-    "change": 133.77,
-    "pct_change": 0.16,
-    "prev_close": 82831.56,
-    "open": 82779.0,
-    "high": 83070.55,
-    "low": 82347.31,
-    "datetime": "23 Dec 26 | 16:00",
+    "last": 83087.62,
+    "change": 122.29,
+    "pct_change": 0.15,
+    "prev_close": 82965.33,
+    "open": 0.0,
+    "high": 0.0,
+    "low": 0.0,
+    "datetime": "24 Dec 26 | 09:00",
     "status": "Closed"
   },
   "market_stat": {
