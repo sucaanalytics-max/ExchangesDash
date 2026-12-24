@@ -929,12 +929,12 @@
     }
   ],
   "india_vix": {
-    "last": 12.76,
-    "previous_close": 13.07,
-    "change": -0.31,
-    "pct_change": -2.37,
-    "as_of": "2026-12-24T09:55:37Z",
-    "source": "nse",
-    "trade_date": "2026-12-24"
+    "last": 12.55,
+    "previous_close": 13.06,
+    "change": -0.51,
+    "pct_change": -3.89,
+    "as_of": "2026-12-24T10:00:41Z",
+    "source": "yfinance",
+    "trade_date": null
   }
 }
