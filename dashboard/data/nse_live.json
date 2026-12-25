@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25T10:35:33Z",
+  "updated_at": "2026-12-25T10:40:39Z",
   "market_status": {
     "marketState": [
       {
@@ -525,7 +525,7 @@
     "previous_close": 13.07,
     "change": -0.41,
     "pct_change": -3.19,
-    "as_of": "2026-12-25T10:35:33Z",
+    "as_of": "2026-12-25T10:40:39Z",
     "source": "nse",
     "trade_date": "2026-12-24"
   }
