@@ -1,46 +1,46 @@
 {
-  "updated_at": "2026-12-24T11:00:52Z",
+  "updated_at": "2026-12-25T03:25:46Z",
   "market_status": {
     "marketState": [
       {
         "market": "Capital Market",
-        "marketStatus": "Closed",
+        "marketStatus": "Close",
         "tradeDate": "24-Dec-2026 15:40",
         "index": "NIFTY 50",
         "last": 25280.4,
         "variation": -245.59999999999854,
         "percentChange": -0.96,
-        "marketStatusMessage": "Normal Market has Closed"
+        "marketStatusMessage": "Market is Closed"
       },
       {
         "market": "Currency",
-        "marketStatus": "Open",
+        "marketStatus": "Close",
         "tradeDate": "24-Dec-2026",
         "index": "",
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Open"
+        "marketStatusMessage": "Market is Closed"
       },
       {
         "market": "Commodity",
-        "marketStatus": "Open",
+        "marketStatus": "Close",
         "tradeDate": "24-Dec-2026",
         "index": "",
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Open"
+        "marketStatusMessage": "Market is Closed"
       },
       {
         "market": "Debt",
-        "marketStatus": "Open",
+        "marketStatus": "Close",
         "tradeDate": "24-Dec-2026",
         "index": "",
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Open"
+        "marketStatusMessage": "Market is Closed"
       },
       {
         "index": "NIFTY50 USD",
@@ -51,17 +51,17 @@
       },
       {
         "market": "currencyfuture",
-        "marketStatus": "Open",
+        "marketStatus": "Close",
         "tradeDate": "24-Dec-2026",
         "index": "",
-        "last": "92.9750",
+        "last": "92.9900",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Open",
+        "marketStatusMessage": "Market is Closed",
         "expiryDate": "29-Dec-2026",
         "underlying": "USDINR",
-        "updated_time": "24-Dec-2026 16:30",
-        "tradeDateFormatted": "24-Dec-2026 16:30",
+        "updated_time": "24-Dec-2026 17:00",
+        "tradeDateFormatted": "24-Dec-2026 17:00",
         "slickclass": "slick-item"
       }
     ],
@@ -93,17 +93,17 @@
       "status": "CLOSE"
     },
     "giftnifty": {
-      "CONTRACTSTRADED": null,
-      "DAYCHANGE": null,
-      "EXPIRYDATE": null,
-      "INSTRUMENTTYPE": null,
-      "LASTPRICE": null,
-      "OPTIONTYPE": null,
-      "PERCHANGE": null,
-      "STRIKEPRICE": null,
-      "SYMBOL": null,
-      "TIMESTMP": null,
-      "id": null
+      "CONTRACTSTRADED": 693,
+      "DAYCHANGE": -0.5,
+      "EXPIRYDATE": "29-Dec-2026",
+      "INSTRUMENTTYPE": "FUTIDX",
+      "LASTPRICE": 25364,
+      "OPTIONTYPE": "-",
+      "PERCHANGE": 0,
+      "STRIKEPRICE": 0,
+      "SYMBOL": "NIFTY",
+      "TIMESTMP": "25-Dec-2026 08:51",
+      "id": "0/NIFTYFUTIDX29-Dec-2026--"
     },
     "niftyusd": {
       "index": "NIFTY50 USD",
@@ -491,6 +491,25 @@
         "total_revenue": 52.928,
         "source": "historical"
       }
+    },
+    {
+      "timestamp": "24-Dec-2026",
+      "revenue": {
+        "has_data": true,
+        "trade_date": "24-Dec-2026",
+        "futures_turnover": 321579.79,
+        "options_premium": 40151.8,
+        "cash_traded_value": 93685.94,
+        "index_futures_turnover": 28264.62,
+        "stock_futures_turnover": 293315.17,
+        "index_options_premium": 34303.5,
+        "stock_options_premium": 5848.3,
+        "futures_revenue": 11.7698,
+        "options_revenue": 28.5319,
+        "cash_revenue": 5.7523,
+        "total_revenue": 46.054,
+        "source": "historical"
+      }
     }
   ],
   "stock_price": {
@@ -506,7 +525,7 @@
     "previous_close": 13.07,
     "change": -0.41,
     "pct_change": -3.19,
-    "as_of": "2026-12-24T11:00:52Z",
+    "as_of": "2026-12-25T03:25:46Z",
     "source": "nse",
     "trade_date": "2026-12-24"
   }
