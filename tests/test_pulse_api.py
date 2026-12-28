@@ -253,9 +253,12 @@ const DATA = %(data)s;
 Object.assign(process.env, DATA.env);
 const urls = [];
 console.log = () => {};
+const realTimeout = setTimeout;
+if (DATA.hang.length) globalThis.setTimeout = (fn, ms) => realTimeout(fn, ms / 50);
 globalThis.fetch = async (url, opts) => {
   urls.push(url);
   const name = String(url).split('?')[0].split('/').pop();
+  if (DATA.hang.includes(name)) return new Promise(() => {});
   if (!(name in DATA.files)) return { ok: false, status: 404, headers: new Map(), json: async () => ({}) };
   return { ok: true, status: 200, headers: new Map(), json: async () => DATA.files[name] };
 };
@@ -268,11 +271,11 @@ TOKEN = "t" * 40
 
 @unittest.skipUnless(NODE, "node not installed")
 class Handler(unittest.TestCase):
-    def call(self, auth=f"Bearer {TOKEN}", token=TOKEN, files=None, method="GET"):
+    def call(self, auth=f"Bearer {TOKEN}", token=TOKEN, files=None, method="GET", hang=()):
         env = {"BROKERS_SUPABASE_KEY": "publishable"}
         if token is not None:
             env["PULSE_READ_TOKEN"] = token
-        data = {"env": env, "files": files or {}, "method": method, "headers": {"authorization": auth} if auth is not None else {}}
+        data = {"env": env, "files": files or {}, "hang": list(hang), "method": method, "headers": {"authorization": auth} if auth is not None else {}}
         return node(HANDLER % {"api": json.dumps(str(API)), "data": json.dumps(data)})
 
     def test_refuses_everything_but_the_token(self):
@@ -296,6 +299,13 @@ class Handler(unittest.TestCase):
         self.assertEqual(r["body"]["exchanges"]["nse"]["date"], "2026-12-23")     # no live files: the last close
         self.assertEqual([b["label"] for b in r["body"]["brokers"]], ["Groww", "Angel One", "Motilal Oswal"])
         self.assertEqual(r["body"]["mtf"]["value"], 198)
+
+    def test_a_section_that_never_answers_does_not_hold_back_the_rest(self):
+        files = {f"{ex}_dashboard_data.json": dashboard_data(rows) for ex, rows in CLOSES.items()}
+        r = self.call(files=files, hang=["sb_runs"])
+        self.assertEqual(r["code"], 200)
+        self.assertEqual(r["body"]["unavailable"], ["broker:GROWW", "broker:ANGELONE", "broker:MOSL", "mtf", "gift_nifty"])
+        self.assertEqual(r["body"]["exchanges"]["nse"]["date"], "2026-12-23")
 
     def test_everything_down_still_answers(self):
         r = self.call()

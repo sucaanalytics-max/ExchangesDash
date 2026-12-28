@@ -12,8 +12,9 @@
  * cannot sign in, so this check is the only gate: with the variable unset or
  * under 32 characters every call is refused. Read-only; never cached publicly.
  *
- * Each section is read on its own: one that fails comes back as null with its
- * key in `unavailable`, and the rest still answer.
+ * Each section is read on its own: one that fails, or takes longer than
+ * SECTION_MS, comes back as null with its key in `unavailable`, and the rest
+ * still answer.
  *
  * Example: GET /api/pulse  (Authorization: Bearer <token>)
  */
@@ -28,6 +29,8 @@ const REPO_RAW = 'https://raw.githubusercontent.com/sucaanalytics-max/ExchangesD
 const TOKEN_MIN = 32;
 const LIVE_MS = 30 * 1000;                        // files the pollers rewrite every 5 minutes
 const DAILY_MS = 5 * 60 * 1000;                   // files the daily jobs write
+const FILE_MS = 5 * 1000;                         // one file read; under SECTION_MS, so a stuck extra costs only itself
+const SECTION_MS = 6500;                          // one section; OctoTusk stops waiting for the whole answer at 8 s
 const BROKERS = [['GROWW', 'Groww'], ['ANGELONE', 'Angel One'], ['MOSL', 'Motilal Oswal']];
 const BROKER_DAYS = 45;                           // calendar days read: two of every weekday, holidays included
 
@@ -44,7 +47,7 @@ async function file(name, ttl) {
   if (hit && Date.now() - hit.at < ttl) return hit.json;
   const headers = { Accept: 'application/json', 'User-Agent': 'nse-cloud-pipeline-dashboard' };
   if (process.env.GITHUB_READ_PAT) headers.Authorization = `token ${process.env.GITHUB_READ_PAT}`;
-  const res = await fetch(`${REPO_RAW}/${name}`, { headers, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(`${REPO_RAW}/${name}`, { headers, signal: AbortSignal.timeout(FILE_MS) });
   if (!res.ok) throw new Error(`GitHub returned ${res.status} for ${name}`);
   const json = await res.json();
   CACHE.set(name, { at: Date.now(), json });
@@ -76,6 +79,13 @@ async function broker(id, label) {
   return figures && { id, label, ...figures };
 }
 
+/** `job`, or a rejection once SECTION_MS has passed: one slow source must not hold back the other sections. */
+function within(job) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), SECTION_MS); });
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (!authorised(req.headers.authorization, process.env.PULSE_READ_TOKEN)) return res.status(401).json({ error: 'Unauthorized' });
@@ -91,7 +101,7 @@ module.exports = async function handler(req, res) {
     gift_nifty: file('nse_live.json', LIVE_MS).then(core.giftPulse),
   };
   const keys = Object.keys(jobs);
-  const settled = await Promise.allSettled(keys.map(k => jobs[k]));
+  const settled = await Promise.allSettled(keys.map(k => within(jobs[k])));
   const out = {}, unavailable = [];
   settled.forEach((r, i) => {
     out[keys[i]] = r.status === 'fulfilled' ? r.value : null;
