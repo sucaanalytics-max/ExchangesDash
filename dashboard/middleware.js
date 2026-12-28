@@ -26,7 +26,9 @@
  * Setup steps: docs/AUTH.md.
  *
  * Not gated: the two cron endpoints (they check their own bearer secrets and
- * Vercel Cron cannot sign in) and the icons a browser or link preview fetches.
+ * Vercel Cron cannot sign in), /api/pulse (OctoTusk's server reads it with
+ * PULSE_READ_TOKEN, checked by the endpoint itself) and the icons a browser or
+ * link preview fetches.
  * A signed-out page view is redirected to sign in; anything else (data files,
  * /api, non-GET) gets 401, so the dashboard's fetches never follow a redirect
  * to Microsoft.
@@ -45,6 +47,7 @@ const MAX_COOKIE = 4096;
 const PUBLIC_PATHS = new Set([
   '/api/trigger-live-polls',
   '/api/trigger-scheduled',
+  '/api/pulse',
   '/favicon.ico',
   '/favicon-16.png',
   '/favicon-32.png',

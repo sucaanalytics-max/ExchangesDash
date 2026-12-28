@@ -89,6 +89,8 @@ out.misconfigured = await run(req('/'), { ...ENV, AUTH_SESSION_SECRET: 'short' }
 out.misconfiguredTenant = await run(req('/'), { ...ENV, AZURE_TENANT_ID: 'common' });
 out.misconfiguredUrl = await run(req('/'), { ...ENV, AUTH_URL: 'http://ed.example.com' });
 out.publicCron = await run(req('/api/trigger-live-polls', { accept: '*/*' }));
+out.publicPulse = await run(req('/api/pulse', { accept: 'application/json' }));
+out.pulseSubpath = await run(req('/api/pulse/x', { accept: 'application/json' }));
 out.publicCronMisconfigured = await run(req('/api/trigger-scheduled'), { ...ENV, AUTH_SESSION_SECRET: '' });
 out.publicIcon = await run(req('/favicon-32.png'));
 out.pageSignedOut = await run(req('/live.html?ex=nse'));
@@ -177,6 +179,11 @@ class AuthMiddleware(unittest.TestCase):
         self.assertNext(self.r["publicCron"])
         self.assertNext(self.r["publicCronMisconfigured"])
         self.assertNext(self.r["publicIcon"])
+
+    def test_pulse_feed_is_outside_the_sign_in_and_nothing_under_it_is(self):
+        # OctoTusk's server calls it with a token the endpoint checks (tests/test_pulse_api.py)
+        self.assertNext(self.r["publicPulse"])
+        self.assertEqual(self.r["pulseSubpath"]["status"], 401)
 
     def test_signed_out_page_redirects_to_login_with_return_path(self):
         res = self.r["pageSignedOut"]

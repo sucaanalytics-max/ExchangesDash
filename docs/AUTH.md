@@ -8,6 +8,10 @@ the code changes nothing on its own.
 
 - `/api/trigger-live-polls` and `/api/trigger-scheduled`: Vercel Cron cannot sign in, and both check their own
   bearer secrets (`CRON_SECRET` / `CRON_TRIGGER_SECRET`).
+- `/api/pulse`: OctoTusk's server reads it for the Tusk Pulse page and cannot sign in. It checks its own bearer
+  token, `PULSE_READ_TOKEN`: 32+ random characters (`openssl rand -hex 32`), the same value in the ExchangesDash and
+  OctoTusk Vercel projects, Production. Unset, too short or wrong, it answers `401`. To revoke, change it in both and
+  redeploy both.
 - The favicons, `apple-touch-icon.png` and `og-image.png` (browser tabs and link previews).
 - Everything read from `raw.githubusercontent.com` (Tusk's broker tracker, the brokers engine, `analyst/`): that is
   GitHub, not this site, so it is not affected. Making the repository private is a separate decision.

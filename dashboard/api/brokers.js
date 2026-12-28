@@ -404,3 +404,6 @@ module.exports.panelsThrough = panelsThrough;   // tests/test_brokers_api.py
 module.exports.patLines = patLines;           // tests/test_brokers_api.py
 module.exports.valuationLines = valuationLines; // tests/test_brokers_api.py
 module.exports.openPeriods = openPeriods;       // tests/test_brokers_open_periods.py
+module.exports.sb = sb;                         // api/pulse.js reads the same tables
+module.exports.findRun = findRun;               // api/pulse.js
+module.exports.PANEL_SEGMENTS = PANEL_SEGMENTS; // api/pulse.js: the Consolidated panel
