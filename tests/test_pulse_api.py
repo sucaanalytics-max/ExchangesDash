@@ -205,6 +205,10 @@ class MovedExpiry(unittest.TestCase):
         self.assertEqual(got, [False, False, True, True])
         self.assertEqual(core("DATA.map(d => c.movedExpiry('nse', d, new Set(DATA), '2027-02-01'))", t), [False, True, False])
 
+    def test_two_holidays_before_the_expiry(self):
+        t = ["2027-04-12", "2027-04-13", "2027-04-16"]              # BSE: Wed 14 and Thu 15 Apr are holidays
+        self.assertEqual(core("DATA.map(d => c.movedExpiry('bse', d, new Set(DATA), '2027-04-19'))", t), [False, True, False])
+
 
 @unittest.skipUnless(NODE, "node not installed")
 class Calendar(unittest.TestCase):
