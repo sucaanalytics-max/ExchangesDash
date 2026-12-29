@@ -65,7 +65,7 @@ async function exchange(ex, nowMs) {
     hasLive ? optional(file(`${ex}_hourly_history.json`, DAILY_MS)) : null,
     optional(file('valuation_inputs.json', DAILY_MS)),
   ]);
-  return core.exchangePulse({ data, hourly, history, inputs, nowMs, hasLive });
+  return core.exchangePulse({ ex, data, hourly, history, inputs, nowMs, hasLive });
 }
 
 async function broker(id, label) {

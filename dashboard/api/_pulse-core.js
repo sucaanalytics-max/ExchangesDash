@@ -11,6 +11,8 @@
  * tests/test_pulse_api.py:
  *   liveEstimate   the live card's headline (liveCardModel, js/15-live-predictor.js)
  *   trendSettings  the Logic Tree's windows and bands (ltSettingsFrom, js/26-logic-tree.js)
+ *   EXPIRY_RULES   scripts/expiry_calendar.py; movedExpiry against computeWeekExpiryDates
+ *                  (js/10-revenue-summary.js)
  */
 
 const DAY_MS = 86400000;
@@ -19,6 +21,15 @@ const USUAL_SESSIONS = 8;                         // "usual": the last 8 of the 
 const AVERAGES = [['d10', 10], ['d20', 20], ['d45', 45]];
 const TRADING_WEEKDAYS = [1, 2, 3, 4, 5];
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// The weekly expiry's weekday, by date (inclusive; null = open-ended). MCX has none.
+const EXPIRY_RULES = [
+  { exchange: 'nse', effective_from: null,         effective_to: '2025-08-31', weekday: 'Thursday' },
+  { exchange: 'nse', effective_from: '2025-09-01', effective_to: null,         weekday: 'Tuesday' },
+  { exchange: 'bse', effective_from: null,         effective_to: '2025-01-05', weekday: 'Friday' },
+  { exchange: 'bse', effective_from: '2025-01-06', effective_to: '2025-08-31', weekday: 'Tuesday' },
+  { exchange: 'bse', effective_from: '2025-09-01', effective_to: null,         weekday: 'Thursday' },
+];
 
 const SESSION_OPEN_MIN = 555;                     // 09:15 IST
 const SESSION_MINUTES = 405;                      // to the 16:00 close
@@ -44,6 +55,22 @@ function sessionsOf(data) {
   return rows.filter((r, i) => i === rows.length - 1 || rows[i + 1].date !== r.date);
 }
 
+const isScheduledExpiry = (ex, iso) => EXPIRY_RULES.some(r => r.exchange === ex && WEEKDAY_NAMES[weekdayOf(iso)] === r.weekday
+  && (r.effective_from === null || iso >= r.effective_from) && (r.effective_to === null || iso <= r.effective_to));
+const nextDay = iso => new Date(Date.parse(iso + 'T00:00:00Z') + DAY_MS).toISOString().slice(0, 10);
+
+/** Whether a holiday later in the week moved the expiry onto session `iso` (NSE: Mon 23 Nov
+ *  2026, before the Tuesday holiday). A weekday before `focus`, the day on show, that has no
+ *  session was a holiday. */
+function movedExpiry(ex, iso, traded, focus) {
+  if (isScheduledExpiry(ex, iso)) return false;
+  for (let d = nextDay(iso); TRADING_WEEKDAYS.includes(weekdayOf(d)); d = nextDay(d)) {
+    if (d >= focus || traded.has(d)) return false;
+    if (isScheduledExpiry(ex, d)) return true;
+  }
+  return false;
+}
+
 /** Mean of a set of sessions with the span it covers; null when the set is short of `need` */
 function averageOf(rows, need) {
   if (rows.length < need || !rows.length) return null;
@@ -52,7 +79,14 @@ function averageOf(rows, need) {
 }
 
 const lastN = (rows, n) => averageOf(rows.slice(-n), n);
-const usualOf = (rows, wd) => averageOf(rows.filter(r => r.wd === wd).slice(-USUAL_SESSIONS), USUAL_SESSIONS);
+
+/** The last 8 of a weekday, without expiries a holiday moved onto it (`moved`): they earn an
+ *  expiry's revenue, not that weekday's. `skipped`: the ones passed over since the oldest used. */
+function usualOf(rows, wd) {
+  const same = rows.filter(r => r.wd === wd);
+  const avg = averageOf(same.filter(r => !r.moved).slice(-USUAL_SESSIONS), USUAL_SESSIONS);
+  return avg && { ...avg, skipped: same.filter(r => r.moved && r.date > avg.from).map(r => r.date) };
+}
 
 /** The latest session of each weekday, Monday to Friday (`back` = 1: the one before it). A
  *  holiday falls back a week, so the five always hold one of each weekday, expiries included. */
@@ -182,7 +216,7 @@ function feeNote(pricing, focusDate, spans) {
  * close arrives; the averages and the trend use every finished session, as the
  * dashboard's own windows do.
  */
-function exchangePulse({ data, hourly, history, inputs, nowMs, hasLive }) {
+function exchangePulse({ ex, data, hourly, history, inputs, nowMs, hasLive }) {
   const rows = sessionsOf(data);
   if (!rows.length) return null;
   const last = rows[rows.length - 1];
@@ -193,7 +227,8 @@ function exchangePulse({ data, hourly, history, inputs, nowMs, hasLive }) {
 
   const date = running ? live.date : last.date;
   const wd = weekdayOf(date);
-  const before = rows.filter(r => r.date < date);
+  const traded = new Set(rows.map(r => r.date));
+  const before = rows.filter(r => r.date < date).map(r => ({ ...r, moved: movedExpiry(ex, r.date, traded, date) }));
   const value = running ? live.value : last.rev;
   const usual = usualOf(before, wd);
   const s = trendSettings(inputs);
@@ -281,6 +316,6 @@ function giftPulse(nseLive) {
 }
 
 module.exports = {
-  DAY_MS, sessionsOf, usualOf, weekOf, liveEstimate, sessionState, trendSettings, trendNow, trendLevels,
+  DAY_MS, EXPIRY_RULES, sessionsOf, movedExpiry, usualOf, weekOf, liveEstimate, sessionState, trendSettings, trendNow, trendLevels,
   feeNote, exchangePulse, brokerPulse, mtfPulse, giftPulse,
 };

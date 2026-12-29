@@ -11,6 +11,8 @@ from datetime import date, timedelta
 
 from helpers import DASHBOARD, NODE, ROOT, js_eval
 
+import expiry_calendar
+
 CORE = DASHBOARD / "api" / "_pulse-core.js"
 API = DASHBOARD / "api" / "pulse.js"
 CLOSES = json.loads((ROOT / "tests" / "fixtures" / "pulse_sessions.json").read_text())
@@ -59,24 +61,25 @@ def poll(iso="2026-12-24", minutes=130, revenue=20.0, day_type="normal", predict
          "predicted_eod": predicted, "pred_method": "historical/normal/wd3"}]}
 
 
-def pulse(data, hourly=None, history=None, inputs=None, now="2026-12-24T06:00:00Z", has_live=True):
+def pulse(data, hourly=None, history=None, inputs=None, now="2026-12-24T06:00:00Z", has_live=True, ex=None):
     return core("c.exchangePulse({ ...DATA, nowMs: Date.parse(DATA.now) })",
-                {"data": data, "hourly": hourly, "history": history, "inputs": inputs, "now": now, "hasLive": has_live})
+                {"data": data, "hourly": hourly, "history": history, "inputs": inputs, "now": now, "hasLive": has_live, "ex": ex})
 
 
 @unittest.skipUnless(NODE, "node not installed")
 class AgreedFigures(unittest.TestCase):
-    """The design's numbers for Thursday 24 Dec, reproduced from the closes to 23 Dec."""
+    """The design's numbers for Thursday 24 Dec, reproduced from the closes to 23 Dec. NSE's levels
+    were 41.9 and 50.2 until moved expiries left the usual Monday (29 Dec 2026)."""
 
     #       usual   5D    10D   20D   45D   gap   down   up
-    WANT = {"nse": (47.9, 57.6, 57.2, 60.4, 66.9, -9.7, 41.9, 50.2),
+    WANT = {"nse": (47.9, 57.6, 57.2, 60.4, 66.9, -9.7, 42.8, 51.3),
             "bse": (46.6, 18.8, 18.8, 20.8, 22.3, -6.5, 43.8, 52.5),
             "mcx": (14.5, 10.7, 12.9, 13.6, 14.7, -7.2, 13.2, 15.8)}
 
     def test_thursday_24_december(self):
         for ex, want in self.WANT.items():
             with self.subTest(ex=ex):
-                out = pulse(dashboard_data(CLOSES[ex]), poll(), HISTORY)
+                out = pulse(dashboard_data(CLOSES[ex]), poll(), HISTORY, ex=ex)
                 a = out["averages"]
                 got = [a[k]["value"] for k in ("usual", "d5", "d10", "d20", "d45")]
                 got += [out["trend"]["gap_pct"], out["levels"]["negative"], out["levels"]["positive"]]
@@ -162,6 +165,45 @@ def weekdays(start, n):
             out.append(d.isoformat())
         d += timedelta(days=1)
     return out
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class MovedExpiry(unittest.TestCase):
+    """An expiry that a holiday moved onto another weekday is not one of its usual days."""
+
+    MONDAYS = ["2026-10-19", "2026-11-09", "2026-11-23"]            # before the Tuesday holidays of 20 Oct, 10 and 24 Nov
+
+    def test_rules_are_the_expiry_calendars(self):
+        want = [{k: r[k] for k in ("exchange", "effective_from", "effective_to", "weekday")} for r in expiry_calendar.EXPIRY_RULES]
+        self.assertEqual(core("c.EXPIRY_RULES"), want)
+
+    def test_moved_days_are_the_dashboards_off_weekday_expiries(self):
+        names = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "EQUITY_HOLIDAYS", "isExchangeHoliday", "expiryRuleFor", "isScheduledExpiry",
+                 "expiryCanTrade", "computeWeekExpiryDates"]
+        for ex, want in (("nse", self.MONDAYS), ("bse", [])):
+            data = {"ex": ex, "rows": [{"date": d, "total_rev": v} for d, v in CLOSES[ex]]}
+            theirs = js_eval(names, "computeWeekExpiryDates(DATA.rows, DATA.ex).map(r => r.expiryDate).filter(d => !isScheduledExpiry(DATA.ex, d))", data)
+            ours = core("(() => { const t = new Set(DATA.rows.map(r => r.date)); return DATA.rows.map(r => r.date)"
+                        ".filter(d => c.movedExpiry(DATA.ex, d, t, '2026-12-24')); })()", data)
+            self.assertEqual((theirs, ours), (want, want), ex)
+
+    def test_usual_monday_takes_older_mondays_instead(self):
+        rows = [r for r in CLOSES["nse"]] + [["2026-12-24", 46.054]]
+        mondays = [v for d, v in rows if date.fromisoformat(d).weekday() == 0 and d not in self.MONDAYS][-8:]
+        out = pulse(dashboard_data(rows), poll("2026-12-28"), HISTORY, now="2026-12-28T06:00:00Z", ex="nse")
+        usual = out["averages"]["usual"]
+        self.assertAlmostEqual(usual["value"], sum(mondays) / 8, places=3)
+        self.assertEqual((usual["n"], usual["from"], usual["to"], usual["skipped"]), (8, "2026-10-12", "2026-12-21", self.MONDAYS))
+        # The close does not move it, and MCX, which has no weekly expiry, leaves nothing out
+        after = pulse(dashboard_data(rows + [["2026-12-28", 70.0]]), None, None, ex="nse")
+        self.assertEqual((after["averages"]["usual"], after["levels"]), (usual, out["levels"]))
+        self.assertEqual(pulse(dashboard_data(CLOSES["mcx"]), None, None, has_live=False, ex="mcx")["averages"]["usual"]["skipped"], [])
+
+    def test_known_once_the_holiday_has_passed_and_never_from_the_future(self):
+        t = ["2027-01-22", "2027-01-25", "2027-01-27"]
+        got = core("['2027-01-25', '2027-01-26', '2027-01-27', '2027-02-01'].map(f => c.movedExpiry('nse', '2027-01-25', new Set(DATA), f))", t)
+        self.assertEqual(got, [False, False, True, True])
+        self.assertEqual(core("DATA.map(d => c.movedExpiry('nse', d, new Set(DATA), '2027-02-01'))", t), [False, True, False])
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -297,6 +339,7 @@ class Handler(unittest.TestCase):
         self.assertEqual(r["body"]["unavailable"], ["bse", "gift_nifty"])
         self.assertIsNone(r["body"]["exchanges"]["bse"])
         self.assertEqual(r["body"]["exchanges"]["nse"]["date"], "2026-12-23")     # no live files: the last close
+        self.assertEqual(r["body"]["exchanges"]["nse"]["levels"], pulse(dashboard_data(CLOSES["nse"]), ex="nse")["levels"])
         self.assertEqual([b["label"] for b in r["body"]["brokers"]], ["Groww", "Angel One", "Motilal Oswal"])
         self.assertEqual(r["body"]["mtf"]["value"], 198)
 

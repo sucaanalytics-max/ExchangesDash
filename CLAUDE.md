@@ -53,7 +53,7 @@ One line each; the full rule, with dates and sources, is in `docs/areas/business
 - NSE commodity shares are per underlying, never per contract; NSE's commodity charges are never added to NSE's `total_rev`.
 - Muhurat and DR-test sessions and each exchange's holidays live in `scripts/trading_calendar.py`; special sessions stay out of every average and count. Add next year's lists each December and move `HOLIDAYS_KNOWN_TO`.
 - Live samples are keyed on the exchange's trade date, never the wall clock; EOD is 16:00 IST.
-- Expiry rules live only in `scripts/expiry_calendar.py` (JS copy `EXPIRY_RULES`, checked by `check_expiry_calendar.py`); a holiday moves expiry to the previous trading day.
+- Expiry rules live only in `scripts/expiry_calendar.py` (JS copies `EXPIRY_RULES`, checked by `check_expiry_calendar.py` and `tests/test_pulse_api.py`); a holiday moves expiry to the previous trading day.
 - Activity counts (contracts, trades) ride along for downstream users; a count not published is `null`, never 0.
 - Delivery % is Σ delivered ÷ Σ traded over a period (NSE: EQ series only), never a mean of daily %; a missing day is `null`.
 - A known-wrong stored NSE cash turnover is fixed through `NSE_CASH_CORRECTIONS`, never by hand.

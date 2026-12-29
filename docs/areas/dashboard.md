@@ -9,12 +9,12 @@ Dashboard: `dashboard/index.html` + `js/*.js` (vanilla JS, Chart.js; one file pe
 `dashboard/api/pulse.js` (token, reads, per-section failures) and `dashboard/api/_pulse-core.js` (the figures, pure functions). OctoTusk's server calls it with `PULSE_READ_TOKEN` (`docs/AUTH.md`); nothing on this dashboard reads it. The figures are worked out here so the two sites cannot disagree. Source files come from `main` on GitHub, like `/api/live`, so a close can show on Pulse before the `[deploy]` commit puts it on this dashboard.
 
 - **The day on show**: the live session until its official close is in `daily`, then the last finished session. NSE and BSE only: MCX publishes no live revenue. The projection is the live card's headline (`liveCardModel`).
-- **Usual day**: mean of the last 8 sessions of the same weekday before that day. **5D**: the latest session of each weekday, so a holiday falls back a week. **10D / 20D / 45D**: the last n finished sessions. Weekend sessions are left out of all of them, which the dashboard's own windows do not do.
+- **Usual day**: mean of the last 8 sessions of the same weekday before that day, without expiries that a holiday moved onto that weekday (NSE: Mon 9 and 23 Nov 2026); older sessions take their place and `usual.skipped` lists them. The levels' weekday usuals follow the same rule. **5D**: the latest session of each weekday, so a holiday falls back a week. **10D / 20D / 45D**: the last n finished sessions. Weekend sessions are left out of all of them, which the dashboard's own windows do not do.
 - **Trend**: the Logic Tree's check 1 (20D against 45D, bands from `logic_tree`). **Levels**: the pace that, held for the next 20 sessions, puts 20D exactly 5 % above or below 45D (1.05 × S25 ÷ 24, 0.95 × S25 ÷ 26, S25 = the last 25 sessions), × that weekday's usual ÷ the mean of the five weekdays' usuals.
 - **`fee_change`** names the figures that reach back past a fee change (`fee_pricing.changes`; BSE from 1 Jan 2027).
 - **Brokers**: 5D consolidated ADR against the five sessions before, over days with every segment the broker publishes.
 
-`tests/test_pulse_api.py` holds the figures agreed for 24 Dec 2026 and checks the copied rules against the originals in `15-live-predictor.js` and `26-logic-tree.js`: change them together.
+`tests/test_pulse_api.py` holds the figures agreed for 24 Dec 2026 and checks the copied rules against the originals in `15-live-predictor.js`, `26-logic-tree.js`, `10-revenue-summary.js` and `scripts/expiry_calendar.py`: change them together.
 
 ## JS files
 
