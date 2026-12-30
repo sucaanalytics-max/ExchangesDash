@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-29T20:19:37Z",
+ "updated_at": "2026-12-30T19:51:54Z",
  "source": {
   "key": "bse_fo_vol",
   "name": "BSE Derivatives - Participant wise Trading Volume",
@@ -812,6 +812,7 @@
  ],
  "unavailable": {
   "2024-07-01": "not published (empty reply)",
-  "2026-09-10": "not published (empty reply)"
+  "2026-09-10": "not published (empty reply)",
+  "2026-12-30": "unreadable file: JSONDecodeError: Expecting value: line 3 column 1 (char 4)"
  }
 }
