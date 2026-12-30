@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-30T12:32:42Z",
+ "updated_at": "2026-12-30T15:32:29Z",
  "source": {
   "key": "nse_fiidii",
   "name": "NSE - FII/FPI & DII trading activity (provisional)",
@@ -40,6 +40,6 @@
   {"date": "2026-12-24", "tables": {"NSE, BSE and MSEI": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [14492.91, 12281.71, 2211.2], "FII/FPI": [7177.25, 9032.4, -1855.15]}}, "NSE": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [12775.99, 11139.35, 1636.64], "FII/FPI": [6586.07, 8449.04, -1862.97]}}}, "fetched_at": "2026-12-24T12:32:48Z", "parser": 1},
   {"date": "2026-12-28", "tables": {"NSE, BSE and MSEI": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [10670.94, 11112.79, -441.85], "FII/FPI": [7639.89, 6341.95, 1297.94]}}, "NSE": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [9450.43, 10124.47, -674.04], "FII/FPI": [7244.24, 6183.54, 1060.7]}}}, "fetched_at": "2026-12-28T12:32:33Z", "parser": 1},
   {"date": "2026-12-29", "tables": {"NSE, BSE and MSEI": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [14085.27, 16179.36, -2094.09], "FII/FPI": [13090.16, 8359.14, 4731.02]}}, "NSE": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [12520.91, 14573.84, -2052.93], "FII/FPI": [12541.36, 7970.86, 4570.5]}}}, "fetched_at": "2026-12-29T15:32:47Z", "parser": 1},
-  {"date": "2026-12-30", "tables": {"NSE": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [41377.99, 39084.23, 2293.76], "FII/FPI": [12978.05, 13305.62, -327.57]}}}, "fetched_at": "2026-12-30T12:32:42Z", "parser": 1}
+  {"date": "2026-12-30", "tables": {"NSE": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [41377.99, 39084.23, 2293.76], "FII/FPI": [12978.05, 13305.62, -327.57]}}, "NSE, BSE and MSEI": {"fields": ["Buy Value (₹ Cr)", "Sell Value (₹ Cr)", "Net Value (₹ Cr)"], "rows": {"DII": [43576.54, 41097.16, 2479.38], "FII/FPI": [13379.39, 13748.47, -369.08]}}}, "fetched_at": "2026-12-30T15:32:29Z", "parser": 1}
  ]
 }
