@@ -43,19 +43,21 @@
 }
 @media (max-width: 1280px) { .brk-grid { grid-template-columns: minmax(0, 1fr); } }
 
-.brk-panel .xl-period-table { flex: 0 0 57%; width: 57%; }
+.brk-panel .xl-period-table { flex: 0 0 59%; width: 59%; }
 .brk-panel .xl-main-row > .wire-table-scroll { padding-right: 0; border-right: 0; }
-.brk-panel .xl-col-period { width: 43%; }
-.brk-panel .xl-col-val    { width: 23%; }
+.brk-panel .xl-col-period { width: 41%; }
+.brk-panel .xl-col-val    { width: 20%; }
 .brk-panel .xl-col-chg1,
-.brk-panel .xl-col-chg2   { width: 17%; }
+.brk-panel .xl-col-chg2   { width: 14%; }
+.brk-panel .xl-col-exp    { width: 11%; }
+.brk-avg6 { color: var(--color-text-secondary); cursor: help; }
 .brk-panel .xl-period-table tr:not(.xl-col-hdr) td:first-child { white-space: normal; line-height: 1.25; }
 .brk-panel .xl-period-table tr.xl-col-hdr td { padding-left: 3px; padding-right: 3px; }
 .brk-panel .weekday-wire-table { font-size: 12px; }
-.brk-panel .weekday-wire-table col:nth-child(1) { width: 38%; }
-.brk-panel .weekday-wire-table col:nth-child(2) { width: 28%; }
-.brk-panel .weekday-wire-table col:nth-child(3),
-.brk-panel .weekday-wire-table col:nth-child(4) { width: 17%; }
+.brk-panel .weekday-wire-table col:nth-child(1) { width: 36%; }
+.brk-panel .weekday-wire-table col:nth-child(2) { width: 26%; }
+.brk-panel .weekday-wire-table col:nth-child(3) { width: 18%; }
+.brk-panel .weekday-wire-table col:nth-child(4) { width: 20%; }
 .brk-panel .weekday-wire-table th { padding: 3px 2px; }
 .brk-panel .weekday-wire-table td.wire-value { white-space: nowrap; padding-right: 4px; }
 .brk-panel .weekday-wire-table td.wire-delta { padding: 3px 2px; font-size: 11.5px; }
@@ -65,11 +67,13 @@
 /* Phones: narrower period column, so both comparison columns fit */
 @media (max-width: 480px) {
   .brk-panel .xl-period-table { min-width: 0; }
-  .brk-panel .xl-col-period { width: 34%; }
-  .brk-panel .xl-col-val    { width: 24%; }
+  .brk-panel .xl-col-period { width: 48%; }   /* "FY 2027 September" at the phones' 16px select */
+  .brk-panel .xl-col-val    { width: 17%; }
   .brk-panel .xl-col-chg1,
-  .brk-panel .xl-col-chg2   { width: 21%; }
+  .brk-panel .xl-col-chg2   { width: 13%; }
+  .brk-panel .xl-col-exp    { width: 9%; }
   .brk-panel .xl-period-table tr:not(.xl-col-hdr) td:first-child { font-size: 12px; }
+  .brk-panel .xl-period-table tr.xl-col-hdr td { font-size: 11px; padding-left: 2px; padding-right: 2px; }
 }
 
 /* Actual / Estimate tags beside each value */

@@ -17,18 +17,20 @@ const BRK_FO_EXP_COLOR = '#D39A6E';   // RX.above: expiry-day dots
 
 // win: trading days in the rolling A ÷ B; days: which days count ('all' | 'exp' | 'non'); dots: draw single days
 BRK.foView = { period: '6m', win: 20, days: 'all', dots: false };
-let BRK_FO_EXCH = null;   // { nse: Map(date → row), bse: Map, exp: Set of NSE or BSE expiry dates, eff } once loaded; shared by every broker
+let BRK_FO_EXCH = null;   // { nse: Map(date → row), bse: Map, nseExp, bseExp, exp: Sets of NSE's, BSE's and either's expiry dates, special: Set of Muhurat / DR-test dates, eff } once loaded; shared by every broker
 
 async function brkFoLoadExchanges() {
   if (BRK_FO_EXCH) return BRK_FO_EXCH;
   const load = async ex => {
-    try { return { rows: (await fetchDataFile(`/data/${ex}_dashboard_data_eff.json`)).json.daily_all, eff: true }; }
-    catch (err) { return { rows: (await fetchDataFile(`/data/${ex}_dashboard_data.json`)).json.daily_all, eff: false }; }
+    const read = async (file, eff) => { const { json } = await fetchDataFile(`/data/${file}`); return { rows: json.daily_all, special: json.special_sessions || [], eff }; };
+    try { return await read(`${ex}_dashboard_data_eff.json`, true); }
+    catch (err) { return await read(`${ex}_dashboard_data.json`, false); }
   };
   const [nse, bse] = await Promise.all([load('nse'), load('bse')]);
   // Expiry days: each exchange's weekly benchmark expiry (Nifty, Sensex), as Revenue Summary counts them
-  const exp = new Set([...expiryDateSet(nse.rows, 'nse'), ...expiryDateSet(bse.rows, 'bse')]);
-  BRK_FO_EXCH = { nse: new Map(nse.rows.map(r => [r.date, r])), bse: new Map(bse.rows.map(r => [r.date, r])), exp, eff: nse.eff && bse.eff };
+  const nseExp = expiryDateSet(nse.rows, 'nse'), bseExp = expiryDateSet(bse.rows, 'bse');
+  BRK_FO_EXCH = { nse: new Map(nse.rows.map(r => [r.date, r])), bse: new Map(bse.rows.map(r => [r.date, r])), nseExp, bseExp,
+    exp: new Set([...nseExp, ...bseExp]), special: new Set([...nse.special, ...bse.special].map(r => r.date)), eff: nse.eff && bse.eff };
   return BRK_FO_EXCH;
 }
 

@@ -64,8 +64,7 @@ class OpenPeriods(unittest.TestCase):
                    "brkOpenNote('M', 'FY 2027 October')]", summary(1))
         self.assertEqual(out[:3], [" (1 day)", " (22 days)", ""])
         self.assertEqual(out[3], "FY 2027 November is still open: this run is as of 2026-11-02, 1 trading day into it. "
-                                 "Its figures are averages over the days published so far; the periods it is compared "
-                                 "with are complete.")
+                                 "Its figures are averages over the days published so far.")
         self.assertIsNone(out[4])
 
 
