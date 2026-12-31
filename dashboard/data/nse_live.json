@@ -1,15 +1,15 @@
 {
-  "updated_at": "2026-12-31T06:20:30Z",
+  "updated_at": "2026-12-31T06:25:25Z",
   "market_status": {
     "marketState": [
       {
         "market": "Capital Market",
         "marketStatus": "Open",
-        "tradeDate": "31-Dec-2026 11:49",
+        "tradeDate": "31-Dec-2026 11:55",
         "index": "NIFTY 50",
-        "last": 25080.35,
-        "variation": 1.6999999999970896,
-        "percentChange": 0.01,
+        "last": 25087.85,
+        "variation": 9.19999999999709,
+        "percentChange": 0.04,
         "marketStatusMessage": "Normal Market is Open"
       },
       {
@@ -44,24 +44,24 @@
       },
       {
         "index": "NIFTY50 USD",
-        "last": 9270.85,
-        "change": -4.399999999999636,
-        "percentChange": -0.04,
-        "timestamp": "31-Dec-2026 11:49"
+        "last": 9270.25,
+        "change": -5,
+        "percentChange": -0.05,
+        "timestamp": "31-Dec-2026 11:55"
       },
       {
         "market": "currencyfuture",
         "marketStatus": "Open",
         "tradeDate": "31-Dec-2026",
         "index": "",
-        "last": "93.9250",
+        "last": "93.9550",
         "variation": "",
         "percentChange": "",
         "marketStatusMessage": "Market is Open",
         "expiryDate": "27-Jan-2027",
         "underlying": "USDINR",
-        "updated_time": "31-Dec-2026 11:49",
-        "tradeDateFormatted": "31-Dec-2026 11:49",
+        "updated_time": "31-Dec-2026 11:55",
+        "tradeDateFormatted": "31-Dec-2026 11:55",
         "slickclass": "slick-item"
       }
     ],
@@ -75,51 +75,51 @@
       "underlying": "Market Cap"
     },
     "giftnifty": {
-      "CONTRACTSTRADED": 18683,
-      "DAYCHANGE": -61,
+      "CONTRACTSTRADED": 18928,
+      "DAYCHANGE": -64.5,
       "EXPIRYDATE": "25-Jan-2027",
       "INSTRUMENTTYPE": "FUTIDX",
-      "LASTPRICE": 25196.5,
+      "LASTPRICE": 25193,
       "OPTIONTYPE": "-",
-      "PERCHANGE": -0.24,
+      "PERCHANGE": -0.26,
       "STRIKEPRICE": 0,
       "SYMBOL": "NIFTY",
-      "TIMESTMP": "31-Dec-2026 11:47",
+      "TIMESTMP": "31-Dec-2026 11:53",
       "id": "0/NIFTYFUTIDX25-Jan-2027--"
     },
     "niftyusd": {
       "index": "NIFTY50 USD",
-      "last": 9270.85,
-      "change": -4.399999999999636,
-      "percentChange": -0.04,
-      "timestamp": "31-Dec-2026 11:49"
+      "last": 9270.25,
+      "change": -5,
+      "percentChange": -0.05,
+      "timestamp": "31-Dec-2026 11:55"
     }
   },
   "revenue": {
     "trade_date": "2026-12-31",
-    "index_futures_turnover": 4307.3,
-    "stock_futures_turnover": 24341.34,
-    "futures_turnover": 28648.64,
-    "index_options_premium": 16400.14,
-    "stock_options_premium": 3099.08,
-    "options_premium": 19499.22,
-    "cash_traded_value": 39701.22,
+    "index_futures_turnover": 4324.71,
+    "stock_futures_turnover": 24590.82,
+    "futures_turnover": 28915.53,
+    "index_options_premium": 16533.38,
+    "stock_options_premium": 3125.79,
+    "options_premium": 19659.17,
+    "cash_traded_value": 40238.79,
     "take_rate_futures": 3.66e-05,
     "take_rate_options": 0.0007106,
     "take_rate_cash": 6.14e-05,
-    "futures_revenue": 1.0485,
-    "options_revenue": 13.8561,
-    "cash_revenue": 2.4377,
-    "total_revenue": 17.3423,
+    "futures_revenue": 1.0583,
+    "options_revenue": 13.9698,
+    "cash_revenue": 2.4707,
+    "total_revenue": 17.4988,
     "has_data": true,
     "source": "live",
-    "if_contracts": 25455,
-    "sf_contracts": 375855,
-    "io_contracts": 27061209,
-    "so_contracts": 2104761,
-    "opt_contracts": 29165970,
-    "fut_contracts": 401310,
-    "fo_contracts": 29567280
+    "if_contracts": 25554,
+    "sf_contracts": 379882,
+    "io_contracts": 27277539,
+    "so_contracts": 2124608,
+    "opt_contracts": 29402147,
+    "fut_contracts": 405436,
+    "fo_contracts": 29807583
   },
   "history": [
     {
@@ -392,29 +392,29 @@
       "timestamp": "2026-12-31",
       "revenue": {
         "trade_date": "2026-12-31",
-        "index_futures_turnover": 4307.3,
-        "stock_futures_turnover": 24341.34,
-        "futures_turnover": 28648.64,
-        "index_options_premium": 16400.14,
-        "stock_options_premium": 3099.08,
-        "options_premium": 19499.22,
-        "cash_traded_value": 39701.22,
+        "index_futures_turnover": 4324.71,
+        "stock_futures_turnover": 24590.82,
+        "futures_turnover": 28915.53,
+        "index_options_premium": 16533.38,
+        "stock_options_premium": 3125.79,
+        "options_premium": 19659.17,
+        "cash_traded_value": 40238.79,
         "take_rate_futures": 3.66e-05,
         "take_rate_options": 0.0007106,
         "take_rate_cash": 6.14e-05,
-        "futures_revenue": 1.0485,
-        "options_revenue": 13.8561,
-        "cash_revenue": 2.4377,
-        "total_revenue": 17.3423,
+        "futures_revenue": 1.0583,
+        "options_revenue": 13.9698,
+        "cash_revenue": 2.4707,
+        "total_revenue": 17.4988,
         "has_data": true,
         "source": "live",
-        "if_contracts": 25455,
-        "sf_contracts": 375855,
-        "io_contracts": 27061209,
-        "so_contracts": 2104761,
-        "opt_contracts": 29165970,
-        "fut_contracts": 401310,
-        "fo_contracts": 29567280
+        "if_contracts": 25554,
+        "sf_contracts": 379882,
+        "io_contracts": 27277539,
+        "so_contracts": 2124608,
+        "opt_contracts": 29402147,
+        "fut_contracts": 405436,
+        "fo_contracts": 29807583
       }
     },
     {
@@ -552,19 +552,19 @@
     }
   ],
   "stock_price": {
-    "last_price": 2540.4,
+    "last_price": 2540.95,
     "previous_close": 2541.6,
     "open": 2540.0,
     "day_high": 2557.0,
     "day_low": 2530.0,
-    "pct_change": -0.05
+    "pct_change": -0.03
   },
   "india_vix": {
-    "last": 13.57,
+    "last": 13.56,
     "previous_close": 13.39,
-    "change": 0.18,
-    "pct_change": 1.36,
-    "as_of": "2026-12-31T06:20:30Z",
+    "change": 0.17,
+    "pct_change": 1.25,
+    "as_of": "2026-12-31T06:25:25Z",
     "source": "nse",
     "trade_date": "2026-12-31"
   }
