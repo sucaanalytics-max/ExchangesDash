@@ -1,16 +1,16 @@
 {
-  "updated_at": "2026-12-31T03:30:32Z",
+  "updated_at": "2026-12-31T03:35:48Z",
   "market_status": {
     "marketState": [
       {
         "market": "Capital Market",
         "marketStatus": "Open",
-        "tradeDate": "30-Dec-2026 15:40",
+        "tradeDate": "31-Dec-2026 09:05",
         "index": "NIFTY 50",
-        "last": 25078.65,
-        "variation": -196.1999999999971,
-        "percentChange": -0.78,
-        "marketStatusMessage": "Normal Market has Closed"
+        "last": 25159.65,
+        "variation": 81,
+        "percentChange": 0.32,
+        "marketStatusMessage": "Market in Pre-Open session"
       },
       {
         "market": "Currency",
@@ -20,7 +20,7 @@
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Closed"
+        "marketStatusMessage": "Market is Open"
       },
       {
         "market": "Commodity",
@@ -30,7 +30,7 @@
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Closed"
+        "marketStatusMessage": "Market is Open"
       },
       {
         "market": "Debt",
@@ -40,28 +40,28 @@
         "last": "",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Closed"
+        "marketStatusMessage": "Market is Open"
       },
       {
         "index": "NIFTY50 USD",
-        "last": 9300.5,
-        "change": -58.55999999999949,
-        "percentChange": -0.62,
-        "timestamp": "30-Dec-2026 15:50"
+        "last": 9286.55,
+        "change": 11.299999999999272,
+        "percentChange": 0.12,
+        "timestamp": "31-Dec-2026 09:05"
       },
       {
         "market": "currencyfuture",
         "marketStatus": "Open",
         "tradeDate": "31-Dec-2026",
         "index": "",
-        "last": "93.9000",
+        "last": "94.0350",
         "variation": "",
         "percentChange": "",
-        "marketStatusMessage": "Market is Closed",
+        "marketStatusMessage": "Market is Open",
         "expiryDate": "27-Jan-2027",
         "underlying": "USDINR",
-        "updated_time": "30-Dec-2026 17:00",
-        "tradeDateFormatted": "30-Dec-2026 17:00",
+        "updated_time": "31-Dec-2026 09:05",
+        "tradeDateFormatted": "31-Dec-2026 09:05",
         "slickclass": "slick-item"
       }
     ],
@@ -75,24 +75,24 @@
       "underlying": "Market Cap"
     },
     "giftnifty": {
-      "CONTRACTSTRADED": 1594,
-      "DAYCHANGE": -121,
+      "CONTRACTSTRADED": 1753,
+      "DAYCHANGE": -112.5,
       "EXPIRYDATE": "25-Jan-2027",
       "INSTRUMENTTYPE": "FUTIDX",
-      "LASTPRICE": 25136.5,
+      "LASTPRICE": 25145,
       "OPTIONTYPE": "-",
-      "PERCHANGE": -0.48,
+      "PERCHANGE": -0.45,
       "STRIKEPRICE": 0,
       "SYMBOL": "NIFTY",
-      "TIMESTMP": "31-Dec-2026 08:57",
+      "TIMESTMP": "31-Dec-2026 09:03",
       "id": "0/NIFTYFUTIDX25-Jan-2027--"
     },
     "niftyusd": {
       "index": "NIFTY50 USD",
-      "last": 9300.5,
-      "change": -58.55999999999949,
-      "percentChange": -0.62,
-      "timestamp": "30-Dec-2026 15:50"
+      "last": 9286.55,
+      "change": 11.299999999999272,
+      "percentChange": 0.12,
+      "timestamp": "31-Dec-2026 09:05"
     }
   },
   "revenue": {
@@ -564,8 +564,8 @@
     "previous_close": 13.39,
     "change": 0.0,
     "pct_change": 2.21,
-    "as_of": "2026-12-31T03:30:32Z",
+    "as_of": "2026-12-31T03:35:48Z",
     "source": "nse",
-    "trade_date": "2026-12-30"
+    "trade_date": "2026-12-31"
   }
 }
