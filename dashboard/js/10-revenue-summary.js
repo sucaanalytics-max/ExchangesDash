@@ -37,7 +37,7 @@ function rsEnriched() { const v = rsView(); return v ? v.enriched : ENRICHED_DAT
 // Whole numbers, beside each period row.
 const RS_RATIO_TITLE = 'Contracts per ₹ 1 Cr of option premium: Σ option contracts ÷ Σ option premium (₹ Cr) over the period\'s days';
 
-function rsRatioShown(segKey) { return !!rsView() && (segKey === 'total' || segKey === 'options'); }
+function rsRatioShown(segKey) { return !!rsView() && !rsView().no_premium && (segKey === 'total' || segKey === 'options'); }
 function rsRatioRows() { const v = rsView(); return v ? contractsViewRows(v) : []; }
 function rsRatioHTML(v) { return `<span class="xl-num">${v == null ? '—' : fmtNum(v, 0)}</span>`; }
 function rsRatioWhere(filter) { return contractsRatio(rsRatioRows(), filter); }
@@ -1149,6 +1149,12 @@ function buildRevenueSummary() {
   ].forEach(({ key, data, label }) => {
     const el = document.getElementById('subtab-rev-' + key);
     if (!el) return;
+    // MCX's file before its first run with the options / futures split (scripts/mcx_pipeline.py)
+    if (!data && u.key !== 'adr' && currentExchange === 'mcx' && key !== 'cash') {
+      el.innerHTML = `<div class="xl-segment"><div class="xl-seg-header">${label} <span class="xl-seg-unit">${u.unit} · daily avg</span></div>
+        <p class="rs-unit-empty">— The options and futures split arrives with MCX's next daily update. Total has every contract.</p></div>`;
+      return;
+    }
     // BSE's one F&O contract count is all under Options: "—" rather than an empty tab (Cash is hidden in Contracts)
     if (!data && u.key !== 'adr' && key === 'futures') {
       el.innerHTML = `<div class="xl-segment"><div class="xl-seg-header">${label} <span class="xl-seg-unit">${u.unit} · daily avg</span></div>

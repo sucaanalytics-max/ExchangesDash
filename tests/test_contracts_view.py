@@ -71,6 +71,11 @@ def bse_row(d, contracts, premium=0.0):
             "opt_rev": 50.0, "fut_rev": 0.0, "cash_rev": 2.0, "total_rev": 52.0}
 
 
+def mcx_row(d, total, opt=None, fut=None):
+    return {**labels(date.fromisoformat(d)), "total_rev": 5.0, "modelled": True, "total_contracts": total,
+            "opt_contracts": opt, "fut_contracts": fut}
+
+
 def run(expr, data=None):
     return js_eval(CV_JS, expr, data)
 
@@ -229,8 +234,20 @@ class DailyRows(unittest.TestCase):
                 nse_row("2026-07-06", 0, 0, 0, 0)]
         self.assertEqual(run("contractsDailyRows(DATA, 'nse').map(r => r.date)", rows), ["2026-07-01"])
 
+    def test_mcx_total_with_its_split(self):
+        rows = [mcx_row("2026-07-01", 2e7, 1.8e7, 2e6), mcx_row("2026-07-02", 3e7, 2.5e7, None), mcx_row("2026-07-03", None)]
+        got = run("contractsDailyRows(DATA, 'mcx').map(r => [r.date, r.total_rev, r.opt_rev, r.fut_rev, r.modelled])", rows)
+        # the side a day lacks is its total less the other; a day without a count is left out; no modelled mark
+        self.assertEqual(got, [["2026-07-01", 2, 1.8, 0.2, None], ["2026-07-02", 3, 2.5, 0.5, None]])
+
+    def test_mcx_split_only_when_every_day_has_it(self):
+        rows = [mcx_row("2026-07-01", 2e7), mcx_row("2026-07-02", 3e7, 2.5e7, 5e6)]
+        v = run("(v => [v.data.daily_all.map(r => [r.total_rev, r.opt_rev, r.fut_rev]), v.enriched.seg_options, v.enriched.seg_futures,"
+                " v.enriched.summary_total.weekly.last5.value, v.no_premium])(contractsView({ daily_all: DATA }, 'mcx'))", rows)
+        self.assertEqual(v, [[[2, None, None], [3, None, None]], None, None, 2.5, True])
+
     def test_other_exchanges_have_no_contracts_view(self):
-        self.assertEqual(run("contractsDailyRows(DATA, 'mcx')", [bse_row("2026-07-01", 2e7)]), [])
+        self.assertEqual(run("contractsDailyRows(DATA, 'ncdex')", [bse_row("2026-07-01", 2e7)]), [])
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -380,8 +397,8 @@ class Toggle(unittest.TestCase):
         body = "return DATA.map(ex => { globalThis.currentExchange = ex; return contractsModeActive(); });"
         return js_eval(MODE_JS, with_storage(stored, body, throws), views)
 
-    def test_mode_active_only_in_nse_bse_views(self):
-        self.assertEqual(self.active("contracts"), [True, True, True, False, False, False, False])
+    def test_mode_active_in_every_exchange_view_but_all(self):
+        self.assertEqual(self.active("contracts"), [True, True, True, True, False, False, False])
 
     def test_mode_defaults_to_adr(self):
         self.assertEqual(self.active(None), [False] * len(VIEWS))
@@ -392,8 +409,8 @@ class Toggle(unittest.TestCase):
         self.assertEqual(self.active("contracts", throws=True), [False] * len(VIEWS))
 
     def test_switching_back_restores_contracts(self):
-        # Contracts in NSE, revenue in MCX (toggle hidden), Contracts again back in NSE
-        self.assertEqual(self.active("contracts", ["nse", "mcx", "all", "nse", "nsebse"]), [True, False, False, True, True])
+        # Contracts in NSE and MCX, revenue in All (toggle hidden), Contracts again back in NSE
+        self.assertEqual(self.active("contracts", ["nse", "mcx", "all", "nse", "nsebse"]), [True, True, False, True, True])
 
     def test_set_mode_persists_and_rebuilds(self):
         body = """globalThis.currentExchange = 'bse';
@@ -427,7 +444,7 @@ class Toggle(unittest.TestCase):
         self.assertEqual(con, {"key": "contracts", "unit": "Cr contracts", "short": "Cr ctr", "noun": "Contracts",
                                "wireDp": 2, "amount": "1,234.50 Cr contracts"})
         # Forced to ADR where the toggle is hidden
-        self.assertEqual(js_eval(UNIT_JS, with_storage("contracts", body), "mcx")["key"], "adr")
+        self.assertEqual(js_eval(UNIT_JS, with_storage("contracts", body), "all")["key"], "adr")
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -732,18 +749,33 @@ class Page(unittest.TestCase):
         self.assertIn("₹ Cr · daily avg", snap["html"]["subtab-rev-total"])
         self.assertNotIn("xl-has-ratio", snap["html"]["subtab-rev-total"])
 
-    def test_contracts_stored_but_mcx_view_renders_revenue(self):
-        # A single-exchange view without contracts (MCX; NSE's files stand in for its own)
+    def mcx(self, split):
         fx = copy.deepcopy(page_fixture()[0])
-        fx["raw"]["mcx"], fx["enr"]["mcx"] = fx["raw"]["nse"], fx["enr"]["nse"]
-        snap = render("mcx", "contracts", fx=fx)[0]
-        self.assertTrue(snap["toggleHidden"])
+        rows = [{k: r[k] for k in ("date", "day", "fy", "fy_quarter", "fy_month")} for r in fx["raw"]["nse"]["daily_all"]]
+        for i, r in enumerate(rows):
+            fut, opt = 2_000_000 + i * 1000, 20_000_000 + i * 50_000
+            r.update(total_rev=10.0, opt_rev=8.0, fut_rev=2.0, modelled=False, total_contracts=fut + opt)
+            r.update({"fut_contracts": fut, "opt_contracts": opt} if split else {})
+        fx["raw"]["mcx"], fx["enr"]["mcx"] = {**fx["raw"]["nse"], "daily_all": rows}, fx["enr"]["nse"]
+        return render("mcx", "contracts", fx=fx)[0], rows
+
+    def test_mcx_contracts(self):
+        snap, rows = self.mcx(True)
+        self.assertFalse(snap["toggleHidden"])
         self.assertTrue(snap["cashHidden"])                 # MCX has no cash segment; an open Cash tab falls back to Total
         self.assertFalse(snap["cashActive"])
-        self.assertIn("₹ Cr · daily avg", snap["html"]["subtab-rev-total"])
-        self.assertIn("xlQVal0-total", snap["html"])
-        self.assertNotIn("xl-has-ratio", snap["html"]["subtab-rev-total"])
-        self.assertNotIn("Contracts", snap["html"]["subtab-rev-total"])
+        qr = quarter_rows(rows, rows[-1]["fy_quarter"])
+        for seg, key in (("total", "total_contracts"), ("options", "opt_contracts"), ("futures", "fut_contracts")):
+            html = snap["html"]
+            self.assertIn("Cr contracts · daily avg", html["subtab-rev-" + seg])
+            self.assertNotIn("xl-has-ratio", html["subtab-rev-" + seg])      # no option premium in MCX's file
+            self.assertAlmostEqual(float(num(html["xlQVal0-" + seg])), sum(r[key] for r in qr) / len(qr) / 1e7, places=2)
+
+    def test_mcx_contracts_before_the_split_is_published(self):
+        snap, _ = self.mcx(False)
+        self.assertIn("Cr contracts · daily avg", snap["html"]["subtab-rev-total"])
+        for seg in ("options", "futures"):
+            self.assertIn("arrives with MCX's next daily update", snap["html"]["subtab-rev-" + seg])
 
 
 if __name__ == "__main__":
