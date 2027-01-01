@@ -14,8 +14,8 @@
 //
 // COMMODITY VIX (MCX and All views): CBOE's gold (GVZ), silver (VXSLV) and crude oil
 // (OVX) volatility indices from data/commodity_vix_history.json (scripts/commodity_vix.py:
-// FRED, CBOE); natural gas has no live free index (CBOE's VXUNG
-// stopped on 3 Dec 2026). Each with its 10-year mean ± σ, MCX's
+// FRED, CBOE), and natural gas's realised volatility, our own from the UNG ETF, as it has
+// no live free index (CBOE's VXUNG stopped on 3 Dec 2026). Each with its 10-year mean ± σ, MCX's
 // elasticity to each beside its India VIX one, and the same low-VIX test for MCX.
 // Each MCX session is paired with the previous US close (a day's lag).
 // ========================
@@ -68,10 +68,10 @@ function vixHistZ(z) {
   return z == null || !isFinite(z) ? '—' : `${z >= 0 ? '+' : '−'}${fmtNum(Math.abs(z), 2)}σ`;
 }
 
-function vixHistLegend(m, name = 'India VIX') {
+function vixHistLegend(m, name = 'India VIX', what = 'daily close') {
   const b = m.bands, f = v => fmtNum(v, 2);
   return rxLegend([
-    { label: `${escHtml(name)} (daily close)`, color: 'var(--vix-accent)', kind: 'line' },
+    { label: `${escHtml(name)}${what ? ` (${what})` : ''}`, color: 'var(--vix-accent)', kind: 'line' },
     { label: `10-year mean ${f(m.mean)}`, color: RX.ink, kind: 'dash' },
     { label: `±1σ ${f(b.m1)}–${f(b.p1)}`, color: RX.modelBand },
     { label: `±2σ ${f(b.m2)}–${f(b.p2)} (σ ${f(m.sd)})`, color: RX.modelBand2, style: `outline:1px solid ${RX.modelBand}` },
@@ -240,16 +240,17 @@ async function buildVixHistoryPanel() {
 
 // ── Commodity VIX (MCX and All views) ───────────────────────────────────────
 const CVIX_URL = './data/commodity_vix_history.json';
-// [key, label, column in the file's daily rows], in the commodity tables' order; a series the
-// file lacks (silver, until the first run that has it) is not shown
-const CVIX_SERIES = [['vxslv', 'VXSLV (silver)', 3], ['gvz', 'GVZ (gold)', 2], ['ovx', 'OVX (crude oil)', 1]];
+// [key, label, short name], in the commodity tables' order; a series the file lacks (natural
+// gas, until the first run that has it) is not shown
+const CVIX_SERIES = [['vxslv', 'VXSLV (silver)', 'VXSLV'], ['gvz', 'GVZ (gold)', 'GVZ'], ['ovx', 'OVX (crude oil)', 'OVX'],
+  ['ngrv', 'Nat gas (realised)', 'Nat gas realised']];
 let cvixBuildSeq = 0;
 let CVIX = { doc: null, rowsByEx: null, key: 'ovx', range: '10y' };
 
 // One series of the commodity file in the India VIX file's shape, for vixHistModel
 function cvixSeriesDoc(doc, key) {
-  const col = (CVIX_SERIES.find(x => x[0] === key) || [])[2];
   const s = doc && doc.series && doc.series[key];
+  const col = s ? Object.keys(doc.series).indexOf(key) + 1 : 0;   // the daily rows' columns follow `series`
   if (!col || !s || !Array.isArray(doc.daily)) return null;
   return { stats: s.stats, daily: doc.daily.filter(r => Array.isArray(r) && r[col] > 0).map(r => [r[0], r[col]]) };
 }
@@ -301,31 +302,31 @@ function renderCommodityVixPanel(el) {
     el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>No commodity VIX history yet</b>The file is written by the NSE job; it appears after its first run.</div>' });
     return;
   }
-  const latest = shown.map(([k, label]) => {
+  const latest = shown.map(([k, , short]) => {
     const mm = vixHistModel(cvixSeriesDoc(CVIX.doc, k), 10);
-    return mm ? rxChip(`${label.split(' ')[0]} ${fmtNum(mm.latest.vix, 2)} · z ${vixHistZ(mm.latest.z)}`, Math.abs(mm.latest.z) >= 1 ? 'warn' : '') : '';
+    return mm ? rxChip(`${short} ${fmtNum(mm.latest.vix, 2)} · z ${vixHistZ(mm.latest.z)}`, Math.abs(mm.latest.z) >= 1 ? 'warn' : '') : '';
   }).join(' ');
   const mcx = CVIX.rowsByEx && CVIX.rowsByEx.mcx;
   const fits = mcx ? cvixMcxFits(mcx, CVIX.rowsByEx.nse, CVIX.doc) : null;
   const dates = mcx ? mcx.filter(r => r && !r.modelled).map(r => r.date) : [];
-  const tests = mcx ? shown.map(([k, label]) => {
+  const tests = mcx ? shown.map(([k, , short]) => {
     const sd = cvixSeriesDoc(CVIX.doc, k), mm = sd && vixHistModel(sd, 10);
-    return [`MCX · ${label.split(' ')[0]}`, mm ? vixLowRising(mcx, cvixLagMap(dates, sd.daily), mm.mean, mm.sd) : null];
+    return [`MCX · ${short}`, mm ? vixLowRising(mcx, cvixLagMap(dates, sd.daily), mm.mean, mm.sd) : null];
   }) : null;
   el.innerHTML = rxPanel({
     title,
-    meta: `CBOE, daily US closes · mean and σ over ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
+    meta: `${series[0] === 'ngrv' ? 'Our own figure, not an index: UNG ETF\'s last 21 daily returns, annualised, %' : 'CBOE, daily US closes'} · mean and σ over ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
     right: latest + ' ' + rxSeg('cvixKey', shown.map(([k, label]) => [k, label]), series[0], 'Series')
       + rxSeg('cvixRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), CVIX.range, 'Years shown'),
-    body: `<div class="rx-pb">${vixHistLegend(m, series[1])}${rxCanvas('cvixChart')}</div>
+    body: `<div class="rx-pb">${(series[0] === 'ngrv' ? vixHistLegend(m, 'Nat gas realised volatility, %', '') : vixHistLegend(m, series[1]))}${rxCanvas('cvixChart')}</div>
       ${fits ? `<div class="rx-pb"><h3 class="cvix-h">MCX's sensitivity to each VIX</h3>${cvixFitsHTML(fits)}</div>` : ''}
       ${tests ? `<div class="rx-pb"><h3 class="cvix-h">Low commodity VIX and rising MCX ADR</h3>${vixLowRisingHTML(tests, 'that VIX')}</div>` : ''}`,
-    foot: `MCX's revenue is mostly crude and bullion options, so these are its VIX. ${shown.some(x => x[0] === 'vxslv') ? 'Silver is CBOE\'s file, with Yahoo\'s closes for Feb 2022 to May 2025, which it lacks. ' : ''}Natural gas is not shown: CBOE\'s index for it (VXUNG) stopped in Dec 2026 and CME\'s (NGVL) is licensed. Each MCX session (it trades to 23:30 IST, into the US session) is paired with the previous US close. Elasticity: ln(revenue ÷ its 45-session average) on ln(VIX ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. The low-VIX test is the India VIX one with that VIX: descriptive, as z uses today's 10-year mean and σ.`,
+    foot: `MCX's revenue is mostly crude and bullion options, so these are its VIX. ${shown.some(x => x[0] === 'vxslv') ? 'Silver is CBOE\'s file, with Yahoo\'s closes for Feb 2022 to May 2025, which it lacks. ' : ''}${shown.some(x => x[0] === 'ngrv') ? 'Natural gas is our own realised volatility, as CBOE\'s index for it (VXUNG) stopped in Dec 2026 and CME\'s (NGVL) is licensed: the standard deviation of the UNG ETF\'s last 21 daily returns, annualised. It measures moves already made, where the CBOE indices are what options price for the next 30 days, so compare its z, not its level, with theirs. ' : ''}Each MCX session (it trades to 23:30 IST, into the US session) is paired with the previous US close. Elasticity: ln(revenue ÷ its 45-session average) on ln(VIX ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. The low-VIX test is the India VIX one with that VIX: descriptive, as z uses today's 10-year mean and σ.`,
     attrs: 'id="commodityVixInner"',
   });
   rxOnSeg(el, 'cvixKey', v => { CVIX.key = v; renderCommodityVixPanel(el); });
   rxOnSeg(el, 'cvixRange', v => { CVIX.range = v; renderCommodityVixPanel(el); });
-  vixHistDraw('cvix', 'cvixChart', m, yrs, series[1].split(' ')[0]);
+  vixHistDraw('cvix', 'cvixChart', m, yrs, series[2]);
 }
 
 async function buildCommodityVixPanel() {
