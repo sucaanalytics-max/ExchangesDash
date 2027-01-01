@@ -137,11 +137,11 @@
   ],
   "india_vix": {
     "last": 13.45,
-    "previous_close": 13.37,
-    "change": 0.08,
-    "pct_change": 0.59,
-    "as_of": "2027-01-01T04:30:34Z",
-    "source": "nse",
-    "trade_date": "2027-01-01"
+    "previous_close": 13.43,
+    "change": 0.02,
+    "pct_change": 0.17,
+    "as_of": "2027-01-01T04:35:51Z",
+    "source": "yfinance",
+    "trade_date": null
   }
 }
