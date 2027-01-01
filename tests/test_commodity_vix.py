@@ -5,6 +5,7 @@ stale or failed fetch never replaces the file), the workflow step, the previous-
 pairing for MCX sessions, and the low-VIX + rising-ADR test."""
 
 import json
+import math
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -35,7 +36,11 @@ def ten_years(f, end=date(2026, 12, 8)):
     return weekday_closes(date(2016, 11, 1), end, f)
 
 
-def no_silver(old):
+def doc_rows(v):
+    return vh.trim_window(ten_years(lambda i: v))
+
+
+def nothing(old):
     return []
 
 
@@ -73,25 +78,25 @@ class Document(unittest.TestCase):
         good = {"OVXCLS": ten_years(lambda i: 30 + i % 23), "GVZCLS": ten_years(lambda i: 14 + i % 7)}
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "cvix.json"
-            cv.main(out, fetch=lambda sid: good[sid], silver=no_silver)
+            cv.main(out, fetch=lambda sid: good[sid], silver=nothing, natgas=nothing)
             first = out.read_text()
             self.assertEqual(json.loads(first)["to"], "2026-12-08")
             with mock.patch.object(Path, "write_text") as w:       # unchanged: left alone
-                cv.main(out, fetch=lambda sid: good[sid], silver=no_silver)
+                cv.main(out, fetch=lambda sid: good[sid], silver=nothing, natgas=nothing)
                 w.assert_not_called()
             short = dict(good, GVZCLS=dict(list(good["GVZCLS"].items())[-100:]))
-            cv.main(out, fetch=lambda sid: short[sid], silver=no_silver)            # a partial history
+            cv.main(out, fetch=lambda sid: short[sid], silver=nothing, natgas=nothing)            # a partial history
             self.assertEqual(out.read_text(), first)
             stale = dict(good, OVXCLS={d: v for d, v in good["OVXCLS"].items() if d < "2026-12-01"})
-            cv.main(out, fetch=lambda sid: stale[sid], silver=no_silver)            # OVX older than the file's
+            cv.main(out, fetch=lambda sid: stale[sid], silver=nothing, natgas=nothing)            # OVX older than the file's
             self.assertEqual(out.read_text(), first)
 
             def down(sid):
                 raise RuntimeError("FRED down")
-            self.assertEqual(cv.main(out, fetch=down, silver=no_silver), 0)         # never fails the job
+            self.assertEqual(cv.main(out, fetch=down, silver=nothing, natgas=nothing), 0)         # never fails the job
             self.assertEqual(out.read_text(), first)
             newer = {k: dict(v, **{"2026-12-09": 33.0}) for k, v in good.items()}
-            cv.main(out, fetch=lambda sid: newer[sid], silver=no_silver)
+            cv.main(out, fetch=lambda sid: newer[sid], silver=nothing, natgas=nothing)
             self.assertEqual(json.loads(out.read_text())["to"], "2026-12-09")
 
 
@@ -132,6 +137,37 @@ class Silver(unittest.TestCase):
         self.assertEqual((list(without["series"]), len(without["daily"][-1])), (["ovx", "gvz"], 3))
 
 
+class NatGas(unittest.TestCase):
+    """Realised volatility from UNG's closes: ours, never holding the indices back."""
+
+    def setUp(self):
+        self.ung = ten_years(lambda i: 20 * (1.03 if i % 2 else 1))
+
+    def test_realised_vol_by_hand(self):
+        closes = {"2026-01-0%d" % (i + 1): v for i, v in enumerate([100, 110, 99, 108.9])}
+        up, down = math.log(1.1), math.log(0.9)
+        rets = [up, down, up]
+        mean = sum(rets) / 3
+        want = 100 * math.sqrt(252 * sum((r - mean) ** 2 for r in rets) / 2)
+        self.assertEqual(cv.realised_vol(closes, 3), {"2026-01-04": round(want, 2)})
+        self.assertEqual(cv.realised_vol({d: v * 4 for d, v in closes.items()}, 3), {"2026-01-04": round(want, 2)})
+        self.assertEqual(cv.realised_vol(closes, 4), {})
+
+    def test_a_failed_or_short_fetch_keeps_the_stored_values(self):
+        def down():
+            raise RuntimeError("down")
+        rows = cv.natgas_window(None, lambda: self.ung)
+        fred = {k: vh.trim_window(ten_years(lambda i: 30 + i % 23)) for k in cv.SERIES}
+        # no silver: natural gas is then column 3, as `series` says
+        old = json.loads(vh.dumps_doc(cv.build_doc({**fred, "vxslv": [], "ngrv": rows})))
+        self.assertEqual(list(old["series"]), ["ovx", "gvz", "ngrv"])
+        self.assertTrue(old["series"]["ngrv"]["realised"])
+        self.assertEqual(cv.natgas_window(old, down), rows)
+        short = dict(list(self.ung.items())[::5])
+        self.assertEqual(cv.natgas_window(old, lambda: short), rows)
+        self.assertEqual(cv.natgas_window(None, down), [])
+
+
 class Workflow(unittest.TestCase):
     def test_nse_job_runs_it_after_india_vix_and_commits_it(self):
         wf = WORKFLOW.read_text()
@@ -156,6 +192,10 @@ class DashboardPieces(unittest.TestCase):
         self.assertEqual(js_eval(CVIX_JS, shown, doc), ["gvz", "ovx"])
         doc = cv.build_doc({k: vh.trim_window(ten_years(lambda i: 14 + i % 7)) for k in ("ovx", "gvz", "vxslv")})
         self.assertEqual(js_eval(CVIX_JS, shown, doc), ["vxslv", "gvz", "ovx"])
+        # without silver, natural gas is the third column: read by the order of `series`
+        doc = cv.build_doc({"ovx": doc_rows(30), "gvz": doc_rows(15), "ngrv": doc_rows(60)})
+        self.assertEqual(js_eval(CVIX_JS, shown, doc), ["gvz", "ovx", "ngrv"])
+        self.assertEqual(js_eval(CVIX_JS, "cvixSeriesDoc(DATA, 'ngrv').daily[0][1]", doc), 60)
 
     def test_each_session_takes_the_previous_us_close(self):
         closes = [["2026-12-04", 41.45], ["2026-12-07", 40.92], ["2026-12-08", 38.65]]

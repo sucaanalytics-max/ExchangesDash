@@ -186,8 +186,8 @@ class Fixture(unittest.TestCase):
 
     def test_commodity_vix_rows_and_series_meta(self):
         ds = self.snap().load("commodity_vix_history")
-        self.assertEqual(ds.rows, [{"date": "2016-01-04", "ovx": 30.0, "gvz": 15.0, "vxslv": None},
-                                   {"date": "2025-12-31", "ovx": 40.0, "gvz": None, "vxslv": None}])
+        self.assertEqual(ds.rows, [{"date": "2016-01-04", "ovx": 30.0, "gvz": 15.0, "vxslv": None, "ngrv": None},
+                                   {"date": "2025-12-31", "ovx": 40.0, "gvz": None, "vxslv": None, "ngrv": None}])
         self.assertEqual(ds.meta["series"]["ovx"]["stats"]["latest"]["z"], 0.7071)
         self.assertEqual(ds.meta["window"]["years"], 10)
         self.assertTrue(any("previous US close" in c for c in ds.meta["caveats"]))
