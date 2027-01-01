@@ -475,7 +475,7 @@ function rebuildAll() {
              () => buildLivePredictor('nse'), buildTradedVolume, buildContractsPremium, () => buildParticipants('nse')],
     bse:    [() => buildAdrBridge('bse'), () => buildRevenuePredictor('bse'), () => buildShareAnalysis('bse'), () => buildValuation('bse'), () => buildLogicTree('bse'),
              () => buildLivePredictor('bse'), buildTradedVolume, buildContractsPremium, () => buildParticipants('bse')],
-    mcx:    [() => buildRevenuePredictor('mcx'), () => buildShareAnalysis('mcx'), () => buildValuation('mcx'), () => buildLogicTree('mcx'),
+    mcx:    [buildMcxCommodityLedgers, () => buildRevenuePredictor('mcx'), () => buildShareAnalysis('mcx'), () => buildValuation('mcx'), () => buildLogicTree('mcx'),
              buildMcxCompetition],
   };
   runSections(common.concat(byExchange[currentExchange] || []));
