@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T10:40:40Z",
+  "updated_at": "2027-01-01T10:45:28Z",
   "market_status": {
     "marketState": [
       {
@@ -54,14 +54,14 @@
         "marketStatus": "Open",
         "tradeDate": "01-Jan-2027",
         "index": "",
-        "last": "93.8025",
+        "last": "93.8100",
         "variation": "",
         "percentChange": "",
         "marketStatusMessage": "Market is Open",
         "expiryDate": "27-Jan-2027",
         "underlying": "USDINR",
-        "updated_time": "01-Jan-2027 16:09",
-        "tradeDateFormatted": "01-Jan-2027 16:09",
+        "updated_time": "01-Jan-2027 16:12",
+        "tradeDateFormatted": "01-Jan-2027 16:12",
         "slickclass": "slick-item"
       }
     ],
@@ -601,7 +601,7 @@
     "previous_close": 13.37,
     "change": -0.09,
     "pct_change": -0.61,
-    "as_of": "2027-01-01T10:40:40Z",
+    "as_of": "2027-01-01T10:45:28Z",
     "source": "nse",
     "trade_date": "2027-01-01"
   }
