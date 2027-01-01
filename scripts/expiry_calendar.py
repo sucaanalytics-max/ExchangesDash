@@ -40,6 +40,46 @@ EXPIRY_RULES = [
                "NSE's move to Tuesday. First Thursday expiry 2025-09-04."},
 ]
 
+# MCX options expiry dates per commodity (the full-size contracts: SILVER, GOLD, CRUDEOIL,
+# NATURALGAS), from Sep 2024, for the MCX Commodities tab's expiry-cycle comparison. MCX has no
+# weekday rule, so they are listed. Crude, gold and silver are mcx-vercel's lists
+# (lib/calendar.py), read from MCX's Bhavcopy on 9 Dec 2026. Crude from Apr 2027 and all of natural gas
+# are two MCX business days before the futures expiry (crude's from the same file, natural gas's
+# from MCXCCL's margin file, known from Jan 2026). That rule gives every listed crude date since
+# 2024, and natural gas's options notional peaked on the date it gives in all 12 months of 2026.
+# Extend each December with the holiday lists. dashboard/js keeps a copy
+# (const MCX_OPTIONS_EXPIRIES), checked by check_expiry_calendar.py; past the last date
+# the tab shows no comparison for that commodity.
+MCX_OPTIONS_EXPIRIES = {
+    "silver": (
+        "2024-11-26", "2025-02-24", "2025-04-24", "2025-06-25", "2025-07-28", "2025-08-27", "2025-09-25",
+        "2025-10-28", "2025-11-26", "2025-12-24", "2026-01-27", "2026-02-24", "2026-03-26", "2026-04-24",
+        "2026-05-26", "2026-06-24", "2026-07-28", "2026-08-28", "2026-09-24", "2026-10-27", "2026-11-27",
+        "2026-12-28", "2027-01-25", "2027-02-26", "2027-03-25", "2027-04-28", "2027-05-26", "2027-06-28",
+        "2027-07-27", "2027-08-27", "2027-09-27", "2027-10-25", "2027-11-26",
+    ),
+    "gold": (
+        "2024-09-24", "2024-11-26", "2024-12-31", "2025-01-27", "2025-02-28", "2025-03-26", "2025-04-30",
+        "2025-05-27", "2025-06-30", "2025-07-25", "2025-08-29", "2025-09-23", "2025-10-31", "2025-11-26",
+        "2025-12-31", "2026-01-27", "2026-02-27", "2026-03-24", "2026-04-30", "2026-05-27", "2026-06-30",
+        "2026-07-29", "2026-08-31", "2026-09-25", "2026-10-30", "2026-11-27", "2026-12-31", "2027-01-29",
+        "2027-02-26", "2027-03-29", "2027-04-30", "2027-05-28", "2027-06-30", "2027-07-29", "2027-08-31",
+        "2027-09-28", "2027-10-28", "2027-11-26",
+    ),
+    "crude": (
+        "2024-09-17", "2024-10-17", "2024-11-15", "2024-12-16", "2025-01-15", "2025-02-17", "2025-03-17",
+        "2025-04-16", "2025-05-15", "2025-06-16", "2025-07-17", "2025-08-14", "2025-09-17", "2025-10-16",
+        "2025-11-17", "2025-12-16", "2026-01-14", "2026-02-17", "2026-03-17", "2026-04-16", "2026-05-14",
+        "2026-06-16", "2026-07-16", "2026-08-17", "2026-09-17", "2026-10-15", "2026-11-17", "2026-12-16",
+        "2027-01-15", "2027-02-17", "2027-03-17", "2027-04-15", "2027-05-17", "2027-06-17",
+    ),
+    "natgas": (
+        "2026-01-22", "2026-02-20", "2026-03-24", "2026-04-23", "2026-05-22", "2026-06-23", "2026-07-24",
+        "2026-08-24", "2026-09-23", "2026-10-23", "2026-11-20", "2026-12-23", "2027-01-21", "2027-02-19",
+        "2027-03-23", "2027-04-23", "2027-05-21",
+    ),
+}
+
 
 def _iso(d) -> str:
     return d if isinstance(d, str) else d.strftime("%Y-%m-%d")

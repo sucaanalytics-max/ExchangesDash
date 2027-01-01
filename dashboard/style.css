@@ -3909,20 +3909,44 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   --wadr-hol-bg: #3F3216;
   --wadr-hol-rule: #B8913F;
 }
-/* MCX's commodities (js/19-mcx-commodity-ledger.js): four .xl-period-table side by side, two by two
-   when narrower or on touch screens (16px selects), one under the other on phones */
-.mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panel below it */
-.mcl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-bottom: var(--space-2); }
-.mcl-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.mcl-head span { font-size: 12px; color: var(--color-text-muted); }
-.mcl-seg { margin-left: auto; }
+/* MCX's Commodities tab (js/19-mcx-commodity-overview.js, 19-mcx-commodity-ledger.js). One commodity's
+   .xl-period-table beside its charts, or the four tables side by side: two by two when narrower or on
+   touch screens (16px selects), one under the other on phones */
+.mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panels around it */
+#mcxCommodityOverview:not(:empty) + .mcl { margin-top: var(--space-4); }
 .mcl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
 .mcl-scroll { overflow-x: auto; }
 .mcl .xl-period-table { width: 100%; border-right: 0; }
 .mcl-avg6 { color: var(--color-text-secondary); font-size: 11.5px; }
+.mco-detail { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.mco-h2 { margin-top: 18px; }
 @container mcl (max-width: 1279px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (pointer: coarse) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container mcl (max-width: 859px) { .mco-detail { grid-template-columns: minmax(0, 1fr); } }
 @container mcl (max-width: 719px) { .mcl-grid { grid-template-columns: minmax(0, 1fr); } }
+.mco-read { margin: 0; font-size: 13px; line-height: 1.55; color: var(--rx-ink-2); max-width: 100ch; }
+.mco-read b { color: var(--rx-ink); font-weight: 600; }
+/* A second header row's first column is a number: right-aligned like the figures under it */
+.rx-table.mco-t thead tr + tr th:first-child { text-align: right; }
+.rx-table.mco-t .mco-g { border-left: 1px solid var(--rx-rule); }
+.rx-table.mco-t .mco-up { color: var(--rx-pos); font-weight: 600; }
+.rx-table.mco-t .mco-dn { color: var(--rx-neg); font-weight: 600; }
+.rx-table.mco-t td.mco-when { color: var(--rx-muted); font-size: 12px; }
+.rx-table.mco-t tr.mco-on td:first-child { box-shadow: inset 3px 0 0 var(--rx-model); }
+.mco-open { font: inherit; color: var(--rx-model); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.mco-open:hover { text-decoration-color: currentColor; }
+.mco-open[aria-pressed="true"] { font-weight: 600; }
+.mco-open:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 2px; }
+.mco-spark { display: block; margin-left: auto; }
+@media (max-width: 640px) {
+  .rx-table.mco-t .mco-nar { display: none; }
+  .rx-table.mco-t th, .rx-table.mco-t td { padding-left: 5px; padding-right: 5px; }
+  #mcxCommodityLedger .rx-pb { padding-left: 6px; padding-right: 6px; }
+}
+@media (pointer: coarse) {
+  #mcxCommodityOverview .mco-t tbody td { height: 40px; padding-top: 0; padding-bottom: 0; }
+  .mco-open { min-height: 40px; }
+}
 /* Early vs late in the month, the full panel (js/29-month-phase.js) */
 #monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
 #monthPhasePanel .mp-detail-h h3, #monthPhasePanel .mp-sub-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
