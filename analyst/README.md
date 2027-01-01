@@ -92,7 +92,7 @@ Units: ₹ Cr unless stated; dates are IST trading dates (`YYYY-MM-DD`); FY is I
 |---|---|---|
 | `nse_daily` | one per trading day from 2023-04-03 | `if_` / `sf_` (index / stock futures) `turnover`, `io_` / `so_` (index / stock options) `notional`, `premium`, `*_contracts`; `*_rev` per product, `fut_rev`, `opt_rev`, `fo_rev`, `cash_traded_value`, `cash_rev`, `total_rev`; `vix`; activity counts `cash_trades`, `cash_securities`, `cash_quantity` (shares) |
 | `bse_daily` | one per trading day from 2023-04-03 | `futures_turnover`, `options_notional_turnover`, `options_premium_turnover`, `total_contracts`, `fut_rev`, `opt_rev`, `cash_*`, `total_rev` |
-| `mcx_daily` | one per trading day from 2022-01-03 | `fut_rev`, `opt_rev`, `total_rev` (= fut + opt), `total_contracts`, `modelled` |
+| `mcx_daily` | one per trading day from 2022-01-03 | `fut_rev`, `opt_rev`, `total_rev` (= fut + opt), `total_contracts`, `fut_contracts`, `opt_contracts`, `modelled` |
 | `*_special_sessions` | Muhurat / DR-test sessions | the daily fields plus `session`, `session_note` |
 | `*_monthly`, `*_quarterly`, `*_weekly` | the same rows summed | `days` (sessions), revenue by segment; MCX: `modelled_days` |
 | `nse_daily_eff`, `bse_daily_eff` (+ monthly / quarterly) | as `*_daily`, re-priced at the rule in force each day | `fee_basis`, `fee_basis_by_product` (`flat`, `slab_estimate`, `calibrated`, `calibrated_provisional`) |

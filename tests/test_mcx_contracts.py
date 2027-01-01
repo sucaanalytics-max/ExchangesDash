@@ -18,13 +18,16 @@ def rev_row(d, fut=3.0, opt=5.0):
 
 class Contracts(unittest.TestCase):
     def test_sums_every_commodity_and_instrument(self):
-        rows = [{"trading_date": "2026-10-21", "contracts": 18_000_000},
-                {"trading_date": "2026-10-21", "contracts": 289_605},
-                {"trading_date": "2026-10-19", "contracts": 12_615_403},
-                {"trading_date": "2026-05-27", "contracts": 0},
-                {"trading_date": "2026-05-27", "contracts": None}]
-        self.assertEqual(mcx.contracts_by_date(rows),
-                         {"2026-10-21": 18_289_605, "2026-10-19": 12_615_403})   # zero day left out
+        def row(d, kind, c):
+            return {"trading_date": d, "instrument_type": kind, "contracts": c}
+        rows = [row("2026-10-21", "OPTFUT", 18_000_000), row("2026-10-21", "FUTCOM", 289_605),
+                row("2026-10-21", "OPTIDX", 1_000), row("2026-10-21", "FUTIDX", 500),
+                row("2026-10-19", "FUTCOM", 12_615_403), row("2026-10-19", "OPTNEW", 7),
+                row("2026-05-27", "OPTFUT", 0), row("2026-05-27", "FUTCOM", None)]
+        self.assertEqual(mcx.contracts_by_date(rows), {
+            "2026-10-21": {"total_contracts": 18_291_105, "opt_contracts": 18_001_000, "fut_contracts": 290_105},
+            # no options row: no options figure, never 0; an unknown instrument is in the total only
+            "2026-10-19": {"total_contracts": 12_615_410, "fut_contracts": 12_615_403}})   # zero day left out
 
     def test_fetch_pages_on_the_primary_key(self):
         seen = {}
@@ -35,21 +38,23 @@ class Contracts(unittest.TestCase):
         finally:
             mcx._sb_get = orig
         self.assertIn("order=trading_date.asc,commodity.asc,instrument_type.asc", seen["path"])
-        self.assertIn("select=trading_date,contracts", seen["path"])
+        self.assertIn("select=trading_date,instrument_type,contracts", seen["path"])
         self.assertGreater(seen["max_rows"], 100_000)
 
     def test_rows_without_a_count_get_none(self):
         daily = mcx.attach_contracts(mcx.transform_rows([rev_row("2026-10-19"), rev_row("2026-10-20")]),
-                                     {"2026-10-19": 12_615_403})
-        self.assertEqual([d["total_contracts"] for d in daily], [12_615_403, None])
+                                     {"2026-10-19": {"total_contracts": 12_615_403, "fut_contracts": 403}})
+        self.assertEqual([[d[k] for k in mcx.CONTRACT_KEYS] for d in daily], [[12_615_403, 403, None], [None] * 3])
 
     def test_previous_file_fallback(self):
         tmp = Path(tempfile.mkdtemp()) / "mcx_dashboard_data.json"
         tmp.write_text(json.dumps({
-            "daily_all": [{"date": "2026-10-19", "total_contracts": 12_615_403},
+            "daily_all": [{"date": "2026-10-19", "total_contracts": 12_615_403, "opt_contracts": 12_000_000, "fut_contracts": 615_403},
                           {"date": "2026-10-20", "total_contracts": None}],
             "special_sessions": [{"date": "2025-10-21", "total_contracts": 900_000}]}))
-        self.assertEqual(mcx.previous_contracts(tmp), {"2026-10-19": 12_615_403, "2025-10-21": 900_000})
+        self.assertEqual(mcx.previous_contracts(tmp), {
+            "2026-10-19": {"total_contracts": 12_615_403, "opt_contracts": 12_000_000, "fut_contracts": 615_403},
+            "2025-10-21": {"total_contracts": 900_000}})          # a file from before the split
         self.assertEqual(mcx.previous_contracts(tmp.parent / "missing.json"), {})
 
 

@@ -149,6 +149,9 @@ class Notes(unittest.TestCase):
         self.assertEqual(list(self.notes(exs=["bse"])), ["Fees", "Expiries", "Special sessions"])
         self.assertEqual(list(self.notes(exs=["mcx"], hasDr=False)), ["Revenue", "History", "Special sessions"])
         self.assertEqual(list(self.notes(contracts=True)), ["Contracts", "Expiries", "Special sessions"])
+        mcx = self.notes(exs=["mcx"], contracts=True, hasDr=False)
+        self.assertEqual(list(mcx), ["Contracts", "History", "Special sessions"])
+        self.assertNotIn("Cash", mcx["Contracts"])
 
     def test_fee_change_and_latest_special_session(self):
         n = self.notes(exs=["bse"], feeFrom=[{"ex": "bse", "from": "2027-01-01"}],
