@@ -104,7 +104,10 @@ class PublishedFile(unittest.TestCase):
         for i, m in enumerate(d["months"]):
             listed = sum(b["clients"][i] or 0 for b in d["brokers"])
             self.assertEqual(listed, m["listed"], m["month"])
-            if m["total"] is None:
+            if m["source"] == "tradingqna":
+                self.assertEqual((m["basis"], m["total"]), ("list", None))
+                self.assertNotIn("total_rows_only", m)
+            elif m["total"] is None:
                 self.assertEqual(m["total_rows_only"], listed)
             else:
                 self.assertTrue(0.8 * m["total"] < listed < m["total"] * 1.001, m["month"])

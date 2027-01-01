@@ -30,6 +30,10 @@ What the file does and does not say, and how it is stored:
     FY23 and FY24 carried the exchange total of the month they were saved in.
   - The file has no member code. A broker's rows are joined on its name without case, punctuation
     and company suffixes, plus RENAMES, a hand-kept list of renamed companies. Nothing else is merged.
+  - Months NSE's file could not be had for come from data/active_clients_lists.csv: the lists members
+    of the TradingQnA forum copied from NSE's file each month (source "tradingqna", basis "list").
+    They leave out the smallest brokers and have no exchange total, so `total` is null. NSE's own
+    file, or an archived copy of it, always replaces one.
   - Proven mistakes in NSE's file (one member's count on another's row) are in NOT_ITS_COUNT.
 
 Output: dashboard/data/active_clients.json
@@ -45,6 +49,7 @@ months goes to $GITHUB_OUTPUT (new_days) and the latest month to the job summary
 """
 import argparse
 import calendar
+import csv
 import json
 import os
 import re
@@ -56,6 +61,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = ROOT / "dashboard" / "data" / "active_clients.json"
+LISTS_PATH = ROOT / "data" / "active_clients_lists.csv"
 
 NSE_URL = "https://nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_{fy}.xls"
 NSE_REFERER = "https://www.nseindia.com/"
@@ -441,6 +447,24 @@ def add_missing(store, r):
     return sorted(new)
 
 
+def add_lists(store, path=LISTS_PATH):
+    """Fill the months the store lacks from the copied lists (see the docstring); the months filled."""
+    months = {}
+    with open(path, newline="") as fh:
+        for r in csv.DictReader(fh):
+            months.setdefault(r["month"], []).append(r)
+    added = []
+    for month, rows in sorted(months.items()):
+        if month in store:
+            continue
+        y, m = map(int, month.split("-"))
+        add_reading(store, {"month": month, "as_of": month_end(y, m).isoformat(), "basis": "list", "total": None,
+                            "members": [(r["member"], int(r["clients"])) for r in rows], "source": "tradingqna",
+                            "url": rows[0]["url"], "modified": rows[0]["posted"]})
+        added.append(month)
+    return added
+
+
 def document(store, now):
     months = [store[m] for m in sorted(store)]
     names, keys = {}, set()
@@ -513,6 +537,10 @@ def main(argv=None):
         before = len(store)
         backfill(session, store, today)
         changed += len(store) - before
+    filled = add_lists(store)
+    changed += len(filled)
+    if filled:
+        print(f"From the copied lists: {', '.join(filled)}")
     # April to June: last year's file still gets March; this year's first file comes out in May
     fys = [fy_of(today)] if today.month not in (4, 5, 6) else [fy_of(today) - 1, fy_of(today)]
     failed = None
@@ -531,7 +559,7 @@ def main(argv=None):
         changed += new
         print(f"FY{fy % 100}: {r['month']} ({r['basis']}), {r['total']:,} active clients as filed, "
               f"{len(r['members'])} members listed{', new or revised' if new else ''}")
-    if not store:
+    if not any(m["source"] != "tradingqna" for m in store.values()):
         raise SourceError("no month read")
     latest = store[max(store)]
     age = (today - date.fromisoformat(latest["as_of"])).days
