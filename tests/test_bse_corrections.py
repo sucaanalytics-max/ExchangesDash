@@ -70,7 +70,7 @@ class IncompleteDays(unittest.TestCase):
         self.assertEqual(len(merged), 1)                     # complete day untouched
         m = merged[0]
         self.assertEqual(m["cash_trades"], 4083815)
-        self.assertEqual(m["cash_rev"], bse.cash_revenue(9000.5))
+        self.assertEqual(m["cash_rev"], bse.cash_revenue(9000.5, bse.standard_rates("2026-06-15")["cash"]))
         self.assertEqual(m["total_rev"], round(fo["fo_rev"] + m["cash_rev"], 4))
         for k in ("options_premium_turnover", "opt_rev", "fo_rev", "total_contracts"):
             self.assertEqual(m[k], stored_row[k])
@@ -237,7 +237,7 @@ class ShadowModeRun(unittest.TestCase):
 
         out = {r["date"]: r for r in json.loads((tmp / "data" / "bse_dashboard_data.json").read_text())["daily_all"]}
         fixed = out[old_gap]
-        self.assertEqual(fixed["cash_rev"], bse.cash_revenue(8000))
+        self.assertEqual(fixed["cash_rev"], bse.cash_revenue(8000, bse.standard_rates(old_gap)["cash"]))
         self.assertEqual(fixed["cash_trades"], 3)
         self.assertEqual(fixed["fo_rev"], before[old_gap]["fo_rev"])
         self.assertEqual(fixed["total_rev"], round(fixed["fo_rev"] + fixed["cash_rev"], 4))
