@@ -9,7 +9,7 @@
 
 const CC_URL = './data/nse_commodity_daily.json';
 const CC_MAX_AGE_MS = 15 * 60 * 1000;   // re-fetch when the tab is built after this long
-const CC_DATA = { doc: null, at: 0 };
+const CC_DATA = { doc: null, at: 0, loading: null };   // loading: the fetch under way, shared by its callers
 const CC_VIEW = { win: '20d', und: 'all', metric: 'prem', range: '1y', top: 'prem', topMonth: null, grow: 'prem' };   // topMonth null = the latest
 const CC_WINDOWS = [['day', 'Latest day'], ['20d', '20 sessions'], ['mtd', 'Month'], ['qtd', 'Quarter'], ['fytd', 'FY']];
 const CC_METRICS = [['prem', 'Options premium'], ['onot', 'Options notional'], ['fut', 'Futures notional']];
@@ -27,8 +27,11 @@ let ccBuildSeq = 0;
 
 async function ccLoad() {
   if (CC_DATA.doc && Date.now() - CC_DATA.at < CC_MAX_AGE_MS) return;
-  CC_DATA.doc = (await fetchDataFile(CC_URL)).json;
-  CC_DATA.at = Date.now();
+  CC_DATA.loading = CC_DATA.loading || fetchDataFile(CC_URL).then(({ json }) => {
+    CC_DATA.doc = json;
+    CC_DATA.at = Date.now();
+  }).finally(() => { CC_DATA.loading = null; });
+  await CC_DATA.loading;
 }
 
 // One metric of one underlying ('all' = every underlying) in a compact day or period:
