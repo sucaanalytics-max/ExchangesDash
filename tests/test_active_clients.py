@@ -1,11 +1,14 @@
 """scripts/active_clients.py: reading NSE's Report 1C, dating it, joining brokers, the store."""
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
-import helpers  # noqa: F401  (puts scripts/ on the path)
+from helpers import ROOT
 import active_clients as ac
 
 OLD = [  # to FY26: active clients in the fourth column
@@ -138,6 +141,54 @@ class Store(unittest.TestCase):
         self.assertFalse(ac.add_reading(store, r, replace=False))
         self.assertTrue(ac.add_reading(store, r))
         self.assertEqual(store["2026-11"]["clients"]["ANGEL ONE"][1], 655)
+
+
+class Fake:
+    """A session that answers every address with one status and body."""
+    def __init__(self, status, content=b"", headers=None):
+        self.status_code, self.content, self.headers, self.asked = status, content, headers or {}, []
+
+    def get(self, url, **_):
+        self.asked.append(url)
+        return self
+
+
+class Run(unittest.TestCase):
+    def run_main(self, as_of, today, status=403):
+        import sys
+        import types
+        store = {}
+        ac.add_reading(store, reading(NEW, "", as_of, 2027))
+        fake = Fake(status)
+        mod = types.ModuleType("curl_cffi")
+        mod.requests = types.SimpleNamespace(Session=lambda: fake)
+
+        class Now(ac.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(today.year, today.month, today.day, 12, tzinfo=tz)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"curl_cffi": mod}), \
+                mock.patch.object(ac, "datetime", Now), mock.patch.object(ac.time, "sleep"), \
+                mock.patch.dict("os.environ", clear=True), contextlib.redirect_stdout(io.StringIO()):
+            p = Path(tmp) / "a.json"
+            ac.write_if_changed(p, ac.document(store, "x"))
+            return ac.main(["--out", str(p)]), fake.asked
+
+    def test_a_refusal_fails_the_run_only_when_a_month_is_overdue(self):
+        self.assertEqual(self.run_main(date(2026, 12, 7), date(2027, 1, 5))[0], 0)
+        self.assertEqual(self.run_main(date(2026, 12, 7), date(2027, 1, 20))[0], 1)
+
+    def test_april_to_june_also_reads_the_year_just_ended(self):
+        asked = self.run_main(date(2027, 3, 8), date(2027, 4, 9), status=404)[1]
+        self.assertEqual([u[-8:-4] for u in asked], ["2627", "2728"])
+
+
+class Wiring(unittest.TestCase):
+    def test_the_daily_update_runs_it_commits_it_and_deploys_after_it(self):
+        yml = (ROOT / ".github/workflows/exchange-update.yml").read_text()
+        self.assertIn("python scripts/active_clients.py", yml)
+        self.assertIn("git add dashboard/data/active_clients.json", yml)
+        self.assertEqual(yml.count("delivery-update, clients-update,"), 2)
 
 
 if __name__ == "__main__":

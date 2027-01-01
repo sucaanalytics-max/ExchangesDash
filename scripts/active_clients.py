@@ -65,7 +65,7 @@ WAYBACK_URL = "https://web.archive.org/web/{ts}id_/{original}"
 FIRST_FY = 2014              # FY14: the first report with active clients (before: registered codes)
 MONTHLY_FROM_FY = 2021       # monthly copies exist from FY21
 FIRST_SAVE_DAY = 5           # a month's file has never been saved before the 5th of the next
-STALE_DAYS = 51              # the latest month end is never older than this (20th of the month after next)
+DUE_DAYS = 45                # by then (about the 15th) the next month end's file is out: latest older = overdue
 PAUSE_S = 1.0                # between Internet Archive requests
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -264,7 +264,11 @@ def archived_readings(session, fy):
     """Every distinct copy of a year's file in the Internet Archive, oldest first."""
     seen, out = set(), []
     for path in ARCHIVED_PATHS:
-        r = _get(session, CDX_URL.format(url=path.format(fy=fy_code(fy))), tries=5)
+        try:
+            r = _get(session, CDX_URL.format(url=path.format(fy=fy_code(fy))), tries=4)
+        except SourceError as e:
+            print(f"::warning::FY{fy % 100}: no list of copies: {e}")
+            continue
         rows = json.loads(r.content or b"[]") if r.status_code == 200 else []
         time.sleep(PAUSE_S)
         print(f"  FY{fy % 100}: {max(0, len(rows) - 1)} copies under {path.format(fy=fy_code(fy))}")
@@ -382,7 +386,11 @@ def backfill(session, store, today):
                 new = add_reading(store, r, replace=False)
                 print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
                       f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} {r['url']}")
-        r = fetch_nse(session, fy)
+        try:
+            r = fetch_nse(session, fy)
+        except SourceError as e:
+            print(f"::warning::FY{fy % 100}: NSE's own file not read: {e}")
+            continue
         if r:
             new = add_reading(store, r, replace=r["basis"] != "year_end")
             print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
@@ -406,12 +414,19 @@ def main(argv=None):
         changed += len(store) - before
     # April to June: last year's file still gets March; this year's first file comes out in May
     fys = [fy_of(today)] if today.month not in (4, 5, 6) else [fy_of(today) - 1, fy_of(today)]
+    failed = None
     for fy in fys:
-        r = fetch_nse(session, fy)
+        try:
+            r = fetch_nse(session, fy)
+        except SourceError as e:
+            failed = str(e)
+            print(f"::warning::{e}")
+            continue
         if r is None:
             print(f"FY{fy % 100}: no file yet")
             continue
-        new = add_reading(store, r)
+        # a finished year's re-saved file adds March only if it was missed
+        new = add_reading(store, r, replace=r["basis"] != "year_end")
         changed += new
         print(f"FY{fy % 100}: {r['month']} ({r['basis']}), {r['total']:,} active clients, "
               f"{len(r['members'])} members listed{', new or revised' if new else ''}")
@@ -419,7 +434,8 @@ def main(argv=None):
         raise SourceError("no month read")
     latest = store[max(store)]
     age = (today - date.fromisoformat(latest["as_of"])).days
-    if age > STALE_DAYS:
+    overdue = age > DUE_DAYS
+    if overdue:
         print(f"::warning::NSE active clients stop at {latest['as_of']}, {age} days ago; has the file moved?")
     if not args.check:
         written = write_if_changed(args.out, document(store, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
@@ -430,7 +446,8 @@ def main(argv=None):
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
             fh.write(f"NSE active clients: {latest['total']:,} at {latest['as_of']}; {changed} new or revised month(s)\n")
-    return 0
+    # NSE refuses a runner now and then; that matters only once a month is missing
+    return 1 if failed and (overdue or args.check) else 0
 
 
 if __name__ == "__main__":
