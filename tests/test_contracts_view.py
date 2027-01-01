@@ -658,8 +658,11 @@ class Page(unittest.TestCase):
         self.assertIn("F&amp;O contracts", panel)
         self.assertNotIn("today's rates", panel)
         # BSE has no futures: the Futures share table is left out, never 0 %
-        self.assertNotIn('ms-seg-label">Futures', panel)
-        self.assertIn('ms-seg-label">Options', panel)
+        self.assertNotIn('>Futures</th>', panel)
+        self.assertIn('>Options</th>', panel)
+        self.assertNotIn("– means", panel)                               # no dash, no footnote
+        # Each period is listed once, with a block of shares per segment beside it
+        self.assertEqual(panel.count(">Last 45 Days</th>"), 1)
         # Ratio over the dates both exchanges traded options (BSE's start here)
         _, nse_rows, bse_rows = page_fixture()
         fy = nse_rows[-1]["fy"]
@@ -680,7 +683,7 @@ class Page(unittest.TestCase):
             fx["raw"]["bse"], fx["enr"]["bse"] = out["dashboard"], out["enriched"]
             html = render("nsebse", fx=fx)[0]["html"]["marketSharePanel"]
             # Quarter and month rows; the full-year row does count the extra day
-            return [r for r in re.findall(r"<tr[^>]*>(<td>.*?)</tr>", html) if re.match(r"<td>(Q\d FY \d{4}|FY \d{4} [A-Z])", r)]
+            return [r for r in re.findall(r'<tr[^>]*>(<th scope="row">.*?)</tr>', html) if re.match(r'<th scope="row">(Q\d FY \d{4}|FY \d{4} [A-Z])', r)]
         _, _, rows = page_fixture()
         last = date.fromisoformat(rows[-1]["date"])
         ahead = next(r for r in revenue_rows(last.isoformat(), 70) if r["fy_quarter"] != rows[-1]["fy_quarter"])
