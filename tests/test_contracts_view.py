@@ -648,8 +648,6 @@ class Page(unittest.TestCase):
         label = bse_rows[-1]["fy_quarter"]
         q = [r for r in quarter_rows(bse_rows, label) if r["total_contracts"] > 0]
         self.assertEqual(num(h["xlQVal0-options"]), f"{sum(r['total_contracts'] for r in q) / 1e7 / len(q):.2f}")
-        # The expiry blocks render contracts too
-        self.assertIn("Cr contracts", h["subtab-rev-options"].split("Month-End Expiry Comparison", 1)[1])
 
     def test_nsebse_contracts_panel_note_and_ratio(self):
         snap = render("nsebse", "contracts")[0]
@@ -719,7 +717,8 @@ class Page(unittest.TestCase):
         fx["raw"]["mcx"], fx["enr"]["mcx"] = fx["raw"]["nse"], fx["enr"]["nse"]
         snap = render("mcx", "contracts", fx=fx)[0]
         self.assertTrue(snap["toggleHidden"])
-        self.assertFalse(snap["cashHidden"])
+        self.assertTrue(snap["cashHidden"])                 # MCX has no cash segment; an open Cash tab falls back to Total
+        self.assertFalse(snap["cashActive"])
         self.assertIn("₹ Cr · daily avg", snap["html"]["subtab-rev-total"])
         self.assertIn("xlQVal0-total", snap["html"])
         self.assertNotIn("xl-has-ratio", snap["html"]["subtab-rev-total"])

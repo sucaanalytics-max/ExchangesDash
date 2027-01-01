@@ -339,8 +339,8 @@ function contractsCombined(viewNse, viewBse) {
 // for the next NSE / BSE view. The choice lives in sessionStorage (every access
 // guarded: blocked storage means ADR, and a switch still applies in memory).
 // Contracts mode swaps what the Revenue Summary renders from (RS_VIEW in
-// 10-revenue-summary.js) and turns the live NSE / BSE cards beside its sub-tabs
-// to F&O contracts booked → predicted close (liveContractsCardFor): DATA,
+// 10-revenue-summary.js) and turns the live NSE / BSE line beside its sub-tabs
+// to F&O contracts so far → predicted close (liveContractsCardFor): DATA,
 // rawFor, MARKET_RAW / MARKET_DATA, every other tab, the banner and the phone
 // glance card stay in revenue.
 // ========================
@@ -367,8 +367,8 @@ function setContractsMode(on) {
   CONTRACTS_STATE.mode = on ? 'contracts' : 'adr';
   try { sessionStorage.setItem(CONTRACTS_MODE_KEY, CONTRACTS_STATE.mode); } catch (e) { /* kept in memory */ }
   rebuildRevenueSummaryPage();
-  // The live cards follow the unit (from the last reading: no fetch)
-  try { renderLiveCards(); } catch (e) { console.warn('Live cards failed', e); }
+  // The live line follows the unit (from the last reading: no fetch)
+  try { renderLiveCards(); } catch (e) { console.warn('Live line failed', e); }
 }
 
 // The unit the Revenue Summary's labels use. ADR keeps the page's texts as
@@ -412,7 +412,7 @@ function contractsPageView() {
 }
 
 // The toggle (shown in NSE / BSE / NSE+BSE) and the Cash sub-tab (hidden in
-// Contracts: F&O only; an open Cash tab falls back to Total). Every other
+// Contracts, F&O only, and in the MCX view; an open Cash tab falls back to Total). Every other
 // sub-tab stays open across a switch.
 function syncRevUnitControls() {
   const box = document.getElementById('revUnitToggle');
@@ -423,7 +423,7 @@ function syncRevUnitControls() {
     const hadFocus = !!(box.contains && document.activeElement && box.contains(document.activeElement));
     box.hidden = !shown;
     box.innerHTML = shown ? rxSeg('revunit', [['adr', '₹ ADR'], ['contracts', 'Contracts']], on ? 'contracts' : 'adr',
-      'Revenue Summary and live cards in revenue or F&O contracts') : '';
+      'Revenue Summary and the live line in revenue or F&O contracts') : '';
     if (shown) rxOnSeg(box, 'revunit', v => setContractsMode(v === 'contracts'));
     const pressed = hadFocus && box.querySelector('button[aria-pressed="true"]');
     if (pressed) pressed.focus();
@@ -431,8 +431,10 @@ function syncRevUnitControls() {
   const tabs = document.getElementById('revSubTabs');
   const cash = tabs && tabs.querySelector('[data-subtab="rev-cash"]');
   if (!cash) return;
-  cash.hidden = on;
-  if (on && cash.classList.contains('active')) {
+  // MCX has no cash segment
+  const off = on || currentExchange === 'mcx';
+  cash.hidden = off;
+  if (off && cash.classList.contains('active')) {
     const total = tabs.querySelector('[data-subtab="rev-total"]');
     if (total) total.click();
   }

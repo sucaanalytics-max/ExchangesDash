@@ -3,7 +3,8 @@
 
 // ========================
 // WEEK-ON-WEEK ADR — NSE, BSE, MCX and Total on total revenue (NSE/BSE at standard rates, MCX source values),
-// whatever the exchange switcher shows. Weeks are Monday-keyed (cpWeekStart).
+// whatever the exchange switcher shows, for the open segment and unit (revPatternRows,
+// 29-revenue-patterns.js). Weeks are Monday-keyed (cpWeekStart).
 // A holiday week is a complete week with fewer than 5 sessions. A week is
 // complete when the exchange's data reaches its Friday or, given a reference
 // calendar (NSE's trading dates) and today's date, when every weekday after the
@@ -206,8 +207,8 @@ function weeklyAdrTable(byEx, weeks, mode) {
 }
 
 // ========================
-// WEEK-ON-WEEK ADR PANEL — #weeklyAdrPanel, above the VIX panel below the
-// Revenue Summary sub-tabs. The same in every exchange view: NSE, BSE and MCX
+// WEEK-ON-WEEK ADR PANEL — #weeklyAdrPanel, opened from the "Week by week" card's
+// "All weeks, 5-day basis" link (29-revenue-patterns.js). The same in every exchange view: NSE, BSE and MCX
 // are loaded whatever the switcher shows (loadCrossExchangeRows, 01-data.js, as
 // for buildVixPanel), and the panel re-draws itself when the cached files move.
 // ========================
@@ -254,7 +255,7 @@ function weeklyAdrRulesText(exchange) {
 function weeklyAdrCellHTML(c, mode, rowNum) {
   if (!c) return '<td class="wadr-c"><span class="wadr-v">—</span></td>';
   const lines = [`<span class="wadr-v${c.normalised ? ' wadr-v--norm' : ''}">${fmtNum(c.avg, 2)}</span>`,
-    `<span class="wadr-s">₹${fmtNum(c.total, 1)} Cr${c.inProgress ? '' : ` · ${c.sessions} session${c.sessions === 1 ? '' : 's'}`}</span>`];
+    `<span class="wadr-s">${revPatternUnit().amt(c.total, 1)}${c.inProgress ? '' : ` · ${c.sessions} session${c.sessions === 1 ? '' : 's'}`}</span>`];
   if (c.alt != null) lines.push(`<span class="wadr-alt">${mode === 'normalised' ? 'actual' : 'normalised'} ${fmtNum(c.alt, 2)}</span>`);
   if (rowNum > 0) lines.push(`<span class="wadr-pct${c.pct == null ? '' : c.pct >= 0 ? ' rx-up' : ' rx-dn'}">${rxSignedPct(c.pct)}</span>`);
   if (c.inProgress) lines.push(rxChip(`in progress · ${c.sessions} session${c.sessions === 1 ? '' : 's'}`));
@@ -264,7 +265,7 @@ function weeklyAdrCellHTML(c, mode, rowNum) {
 
 function weeklyAdrTotalHTML(t, mode, rowNum) {
   if (t.avg == null) return '<td class="wadr-c wadr-tot"><span class="wadr-v">—</span></td>';
-  const lines = [`<span class="wadr-v">${fmtNum(t.avg, 2)}</span>`, `<span class="wadr-s">₹${fmtNum(t.total, 1)} Cr</span>`];
+  const lines = [`<span class="wadr-v">${fmtNum(t.avg, 2)}</span>`, `<span class="wadr-s">${revPatternUnit().amt(t.total, 1)}</span>`];
   if (t.excl.length) lines.push(`<span class="wadr-excl" title="No such week in ${t.excl.map(e => e.toUpperCase()).join(' or ')}'s data: Total leaves it out, and its % change is shown only against a Total of the same exchanges">excl. ${t.excl.map(e => e.toUpperCase()).join(', ')}</span>`);
   if (t.alt != null) lines.push(`<span class="wadr-alt">${mode === 'normalised' ? 'actual' : 'normalised'} ${fmtNum(t.alt, 2)}</span>`);
   if (rowNum > 0) lines.push(`<span class="wadr-pct${t.pct == null ? '' : t.pct >= 0 ? ' rx-up' : ' rx-dn'}">${rxSignedPct(t.pct)}</span>`);
@@ -280,7 +281,7 @@ function weeklyAdrPairNow(exchange) {
 
 function weeklyAdrHowHTML() {
   return rxHow('How this is worked out', `<ul>
-    <li><b>Weeks:</b> Monday to Sunday, from each exchange's daily rows; each cell is the average revenue per session that week (₹ Cr/day, total revenue at standard rates for NSE and BSE; MCX as reported, fut + opt, source values not re-priced), with the week's revenue and session count below.${feeStepCaveat(['nse', 'bse'])} Total adds the three exchanges' averages. Muhurat and DR-test sessions are not counted; full weekend sessions (Budget days) are.</li>
+    <li><b>Weeks:</b> Monday to Sunday, from each exchange's daily rows; each cell is the average revenue per session that week (₹ Cr/day, of the open segment, at standard rates for NSE and BSE; MCX as reported, source values not re-priced; or crore of F&O contracts under the Contracts toggle), with the week's revenue and session count below.${feeStepCaveat(['nse', 'bse'])} Total adds the three exchanges' averages. Muhurat and DR-test sessions are not counted; full weekend sessions (Budget days) are.</li>
     <li><b>Holiday week:</b> a complete week with fewer than 5 sessions, shaded amber and with the missing weekdays named. A week is complete once that exchange's data reaches its Friday, or once every weekday after its last session that week has passed with no NSE session (a Friday holiday, say: the week is complete on Saturday). Until then it is "in progress" and never normalised, and its % change is left blank; BSE's file often runs a day behind NSE's, so its count can differ, and a day BSE lacks only because its file lags is not taken for a holiday. Row 1 defaults to the latest complete week; the current week stays in the dropdown.</li>
     <li><b>Expiry pair:</b> the week's weekly expiry day, moved to the previous session when it falls on a holiday, plus the session on the scheduled pre-expiry weekday (the expiry weekday's eve) when it traded before the expiry. A holiday on the pre-expiry day leaves the expiry alone in the pair (no other day takes its place), and when a holiday moved the expiry onto that day the pair is just the expiry. The expiry weekday follows the rule in force that week: NSE ${escHtml(weeklyAdrRulesText('nse'))}; BSE ${escHtml(weeklyAdrRulesText('bse'))}. Today that makes the pair NSE ${weeklyAdrPairNow('nse')} and BSE ${weeklyAdrPairNow('bse')}.</li>
     <li><b>Normalised:</b> NSE and BSE weeks with other than 5 sessions are rebuilt as a 5-day week: normalised total = expiry-pair revenue + (average of the week's other sessions) × (5 − pair sessions), and the normalised average is that total ÷ 5. With no session outside the pair there is no normalised figure. Under <i>Actual</i> the normalised figure is shown below the actual one; under <i>Normalised</i> it replaces it (and the % changes use it) and the actual figure is shown below.</li>
@@ -291,6 +292,7 @@ function weeklyAdrHowHTML() {
 
 function renderWeeklyAdrPanel(el) {
   const { byEx, opts, last } = WEEKLY_ADR;
+  const u = revPatternUnit();
   const mode = weeklyAdrMode();
   const known = new Set(opts.map(o => o.week));
   const defaults = weeklyAdrDefaultWeeks(byEx, opts);
@@ -311,7 +313,7 @@ function renderWeeklyAdrPanel(el) {
   const behind = dates.filter(ex => last[ex] < newest);
   el.innerHTML = rxPanel({
     title: 'Week-on-week average daily revenue',
-    meta: `₹ Cr per session · ${feeUnitLabelFor(WEEKLY_ADR_EXCHANGES)} · NSE, BSE, MCX and Total${newest ? ` · to ${escHtml(rxDate(newest))}` : ''}`,
+    meta: `${u.what} · ${u.unit} per session${u.contracts ? '' : ` · ${feeUnitLabelFor(WEEKLY_ADR_EXCHANGES)}`} · NSE, BSE, MCX and Total${newest ? ` · to ${escHtml(rxDate(newest))}` : ''}`,
     right: rxSeg('wadrMode', [['actual', 'Actual'], ['normalised', 'Normalised']], mode, 'Holiday weeks: actual or normalised'),
     body: `<div class="rx-scroll"><table class="rx-table wadr">
       <thead><tr><th>Week</th><th>NSE</th><th>BSE</th><th>MCX</th><th>Total</th></tr></thead>
@@ -369,7 +371,7 @@ async function buildWeeklyAdrPanel() {
   const ctx = weeklyAdrContext(rowsByEx.nse);
   const byEx = {}, last = {};
   WEEKLY_ADR_EXCHANGES.forEach(ex => {
-    const rows = rowsByEx[ex] || [];
+    const rows = (rowsByEx[ex] && revPatternRows(ex)) || [];   // the open segment and unit
     byEx[ex] = weeklyAdrWeeks(rows, ex, ctx);
     last[ex] = rows.filter(r => r && r.date && !r.modelled).reduce((mx, r) => (r.date > mx ? r.date : mx), '') || null;
   });

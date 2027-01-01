@@ -133,7 +133,7 @@ async function updateLatestRevBanner() {
       '<span class="rev-banner-label">' + label + '</span>' +
       liveTag +
       '<span class="rev-banner-value"' + (partial ? ' title="Options premium not yet posted — cash revenue only"' : '') + '>₹ ' + Number(info.total_revenue).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' Cr</span>' +
-      '<span class="rev-banner-date"' + (info.time ? ' title="Latest live poll, the figure the Revenue Summary live cards show"' : '') + '>' + formatDate(info.trade_date) + asOf + '</span>' +
+      '<span class="rev-banner-date"' + (info.time ? ' title="Latest live poll, the figure the Revenue Summary live line shows"' : '') + '>' + formatDate(info.trade_date) + asOf + '</span>' +
       '</span>';
   }
 

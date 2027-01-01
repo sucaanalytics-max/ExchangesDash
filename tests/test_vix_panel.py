@@ -703,7 +703,9 @@ LIVE_CARDS_HARNESS = r"""(() => {
   globalThis.liveCardFor = ex => ex;
   globalThis.liveContractsCardFor = ex => `ctr-${ex}`;
   globalThis.contractsModeActive = () => !!DATA.contracts;
-  globalThis.liveCardHTML = (ex, m) => `<card ${m}>`;
+  globalThis.viewExchanges = () => DATA.view || ['nse', 'bse'];
+  globalThis.revSegment = () => 'total';
+  globalThis.liveLineHTML = (ex, m) => `<card ${m}>`;
   globalThis.vixTickerNow = () => { if (DATA.throwNow) throw new Error('no VIX'); return {}; };
   globalThis.vixTickerHTML = () => { if (DATA.throwHtml) throw new Error('bad VIX'); return '<vix>'; };
   globalThis.vixPanelSyncToday = () => { if (DATA.throwSync) throw new Error('bad panel'); };
@@ -728,6 +730,10 @@ class LiveCardsSurviveVix(unittest.TestCase):
         # the Revenue Summary's Contracts toggle turns the cards to contracts; the banner refresh is unchanged
         out = self.run_cards(contracts=True)
         self.assertEqual((out["html"], out["banner"], out["warned"]), ("<card ctr-nse><card ctr-bse><vix>", 1, []))
+
+    def test_only_the_view_s_exchanges(self):
+        self.assertEqual(self.run_cards(view=["bse"])["html"], "<card bse><vix>")
+        self.assertEqual(self.run_cards(view=["mcx"])["html"], "<vix>")       # MCX has no live poll
 
     def test_cards_and_banner_when_vix_throws(self):
         for throws in ({"throwNow": True}, {"throwHtml": True}, {"throwSync": True},

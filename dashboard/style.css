@@ -833,147 +833,53 @@ span.neutral {
   box-shadow: inset 0 -3px 0 #ffffff;
 }
 
-/* Revenue Summary: the segment sub-tabs, with the NSE / BSE live cards on the right */
+/* Revenue Summary: the segment sub-tabs, the unit toggle and, on the right, today's live line */
 .rev-subtab-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  margin-bottom: var(--space-4);
+  gap: 8px 16px;
+  margin-bottom: var(--space-2);
 }
 .rev-subtab-row > .sub-tabs { margin-bottom: 0; }
 
+/* NSE / BSE so far → predicted close, then India VIX: text, one line on a wide screen */
 .live-cards {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  flex: 1 1 100%;   /* the full row under the sub-tabs, so the cards line up with the tables below */
+  align-items: center;
+  gap: 4px 22px;
+  margin-left: auto;
+  font: 13px/1.5 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  color: #16181D;
 }
 .live-cards:empty { display: none; }
-.lvc {
-  flex: 1 1 300px;   /* the cards share the row; one that wraps (VIX on tablets) takes it whole */
-  min-width: 0;
-  box-sizing: border-box;
-  background: #fff;
-  border: 1px solid var(--color-border);
-  border-top: 3px solid var(--color-ink);
-  padding: 7px 11px 8px;
-  font-family: var(--font-body);
-  color: var(--color-ink);
-}
-.lvc--nse { border-top-color: #2563eb; }
-.lvc--bse { border-top-color: #c0392b; }
-.lvc-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 3px;
-}
-.lvc-name {
-  font: 700 12px/1 var(--font-display);
-  letter-spacing: 0.05em;
-}
-/* The unit beside the name when the cards follow the Contracts toggle */
-.lvc-unit {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-.lvc-side {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-.lvc-pill {
+.lvl-sub { color: #62656D; }
+.lvl .vix-chg { font-weight: 400; }
+.lvl .vix-chg--up { color: #176C2E; }
+.lvl .vix-chg--dn { color: #A01822; }
+.lvl-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 7px;
+  margin-left: 8px;
+  padding: 1px 7px;
   border-radius: 2px;
-  background: #eceeef;
-  color: #5b5f66;
-  font: 700 11px/1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  background: #ECEEEF;
+  color: #5B5F66;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
 }
-.lvc-pill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #9aa0a6;
-}
-.lvc-pill--live { background: #e8f3eb; color: var(--color-success); }
-.lvc-pill--live i { background: #1f9d47; }
-.lvc-pill--stale { background: var(--color-warning-bg); color: var(--color-warning); }
-.lvc-pill--stale i { background: var(--color-warning); }
-.lvc-nums {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  font-variant-numeric: tabular-nums;
-}
-.lvc-big { font-size: 17px; font-weight: 700; }
-.lvc-lbl { font-size: 11px; color: var(--color-text-muted); }
-.lvc-arrow { color: #9aa0a6; }
-/* Booked (dark fill), typical range (hatched band), predicted close (red mark) */
-.lvc-bar {
-  position: relative;
-  height: 10px;
-  margin: 7px 0 5px;
-  background: #f0f1f2;
-}
-.lvc-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--color-ink);
-}
-.lvc-band {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  background: repeating-linear-gradient(135deg, rgba(189, 17, 23, 0.22) 0 3px, rgba(189, 17, 23, 0.08) 3px 6px);
-  border-left: 1px solid rgba(189, 17, 23, 0.6);
-  border-right: 1px solid rgba(189, 17, 23, 0.6);
-}
-.lvc-mark {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--color-primary);
-}
-.lvc-mark::after {
-  content: '▲';
-  position: absolute;
-  top: 13px;
-  left: -4px;
-  font-size: 8px;
-  color: var(--color-primary);
-}
-.lvc-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-.lvc-foot > span:last-child { white-space: nowrap; }
-.lvc-warn { color: var(--color-warning); font-weight: 600; white-space: nowrap; }
-.lvc-empty {
-  padding: 6px 0 4px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
+.lvl-pill i { width: 6px; height: 6px; border-radius: 50%; background: #9AA0A6; }
+.lvl-pill--live { background: #E8F3EB; color: var(--color-success); }
+.lvl-pill--live i { background: #1F9D47; }
+.lvl-pill--stale { background: var(--color-warning-bg); color: var(--color-warning); }
+.lvl-pill--stale i { background: var(--color-warning); }
 @media (max-width: 640px) {
-  .rev-subtab-row { align-items: stretch; }
-  .live-cards { width: 100%; }
-  .lvc { flex: 1 1 100%; width: auto; }
+  .live-cards { width: 100%; margin-left: 0; }
 }
 
 .sub-content {
@@ -3904,7 +3810,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   --rev-unit-note: #F0C27A;
 }
 .rev-unit {
-  margin-right: auto;   /* beside the sub-tabs; the live cards keep the right edge */
+  margin-right: auto;   /* beside the sub-tabs; the live line keeps the right edge */
   --rx-ink: var(--rev-unit-ink);
   --rx-ink-2: var(--rev-unit-ink-2);
   --rx-rule-2: var(--rev-unit-rule);
@@ -3970,7 +3876,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .xl-has-ratio tr:not(.xl-col-hdr) td:nth-child(n+2):not(:has(> .xl-chg)):not(.xl-exp) { padding-left: 2px; padding-right: 4px; }
 }
 
-/* India VIX (js/21-vix.js): the ticker after the live cards (.lvc above) and the
+/* India VIX (js/21-vix.js): the ticker after the live line (.lvl above) and the
    VIX panel below the Revenue Summary sub-tabs. Dark values for any theme but
    data-theme="light", under the OS setting and an explicit dark theme. */
 :root {
@@ -4002,8 +3908,6 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   --vix-base-bg: #26282D;
   --vix-outside-ink: #6E7178;
 }
-.lvc--vix { flex: 1 1 180px; border-top-color: var(--vix-accent); }
-.lvc--vix .lvc-nums { gap: 0 8px; }
 .vix-chg { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .vix-chg--up { color: var(--vix-up); }
 .vix-chg--dn { color: var(--vix-dn); }
@@ -4115,7 +4019,6 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .vix-tag { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--rx-muted); }
 .rx-table.vix-weekly .rx-chip { margin-left: 6px; font-size: 10.5px; }
 @media (max-width: 640px) {
-  .lvc--vix { flex: 1 1 100%; width: auto; }
   /* Phones: Total in view without scrolling. Drop the columns the rest implies
      (% vs average VIX; sessions and points change), stack labels and units */
   .vix-wi { grid-template-columns: minmax(0, 1fr); }
@@ -4153,8 +4056,6 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   --wadr-hol-bg: #3F3216;
   --wadr-hol-rule: #B8913F;
 }
-#weeklyAdrPanel { margin-top: var(--space-4); }
-#weeklyAdrPanel:empty { display: none; }
 /* MCX's commodities (js/19-mcx-commodity-ledger.js): four .xl-period-table side by side, two by two
    when narrower or on touch screens (16px selects), one under the other on phones */
 .mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panel below it */
@@ -4169,9 +4070,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 @container mcl (max-width: 1279px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (pointer: coarse) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container mcl (max-width: 719px) { .mcl-grid { grid-template-columns: minmax(0, 1fr); } }
-/* Early vs late in the month (js/29-month-phase.js), below #weeklyAdrPanel */
-#monthPhasePanel { margin-top: var(--space-4); }
-#monthPhasePanel:empty { display: none; }
+/* Early vs late in the month, the full panel (js/29-month-phase.js) */
 #monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
 #monthPhasePanel .mp-detail-h h3, #monthPhasePanel .mp-sub-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
 #monthPhasePanel .mp-sub-h { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rx-rule); }
@@ -4227,21 +4126,80 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .ms-pin tr.exp-diff-row td:first-child { background: #FBF3E6; }
 }
 
-/* Revenue tab: the sub-tab row, the panels and notes under the Revenue Summary
-   share its side padding (#subtab-rev-*), so every block starts on one edge */
+/* Revenue tab: the sub-tab row and the cards under the table share the table's side
+   padding (#subtab-rev-*), so every block starts and ends on one edge */
 #tab-revenue > .rev-subtab-row,
-#weeklyAdrPanel,
-#tab-revenue > .fee-note { margin-left: var(--space-2); margin-right: var(--space-2); }
+#tab-revenue > .rp { margin-left: var(--space-2); margin-right: var(--space-2); }
+#tab-revenue > .sub-content { padding-bottom: 0; }
+#tab-revenue > .rp { max-width: none; margin-top: 12px; }
+#tab-revenue > .rp[hidden], #tab-revenue > .rp:empty { display: none; }
 @media (pointer: coarse) and (max-width: 640px) {
   #tab-revenue > .rev-subtab-row,
-  #weeklyAdrPanel,
-  #tab-revenue > .fee-note { margin-left: 0; margin-right: 0; }
+  #tab-revenue > .rp { margin-left: 0; margin-right: 0; }
 }
 
-/* Notes under the Revenue Summary: the fee basis in view, the reference notes folded */
-#feeModeNote > p { margin: 0; }
-#feeModeNote .fee-note-more { border-top: 0; padding: 6px 0 0; font-size: inherit; }
-#feeModeNote .fee-note-more p { margin: 6px 0 0; max-width: none; }
+/* The Revenue Summary table, lighter: no red box round the % cells (the fill and the text
+   carry the sign), softer row lines, room after the last column, one-line day labels */
+#tab-revenue .xl-chg { border-color: transparent; }
+#tab-revenue .wire-delta { border-color: transparent !important; }
+#tab-revenue .xl-segment .xl-period-table tr:not(.xl-col-hdr) td { border-bottom-color: #ECECE8; }
+#tab-revenue .xl-segment .xl-has-exp:not(.xl-exp-multi) td:last-child { padding-right: 12px; }
+@media (min-width: 1200px) { #tab-revenue .xl-segment .wire-table td:first-child { white-space: nowrap; } }
+
+/* The cards under the table (js/29-revenue-patterns.js) */
+.rp-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.rp-2--in { gap: 0 8px; }
+.rp-card { display: flex; flex-direction: column; }
+.rp-h { padding: 12px 16px 4px; }
+.rp-ht { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.rp-ht h2 { margin: 0; font: 600 13px/1.3 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
+.rp-ht .rx-seg { flex: none; }
+.rp-h p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--rx-ink-2); }
+.rp-h p b { color: var(--rx-ink); }
+.rp-c { padding: 6px 16px 0; margin-top: auto; min-width: 0; }
+.rp-tw { padding: 10px 16px 0; min-width: 0; overflow-x: auto; }
+.rp-f { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 8px 16px 12px; font-size: 12px; color: var(--rx-muted); }
+.rp-f i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+.rp-f i.rp-stripes { background: repeating-linear-gradient(135deg, #2B5CC8 0 2px, #DCE5F7 2px 5px); }
+.rp-more { margin-left: auto; font-weight: 600; min-height: 24px; }
+.rp-t { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rp-t th { padding: 6px; border-bottom: 1px solid var(--rx-rule-2); font-size: 12px; font-weight: 600; color: var(--rx-muted); text-align: right; }
+.rp-t td { padding: 7px 6px; border-bottom: 1px solid #ECECE8; text-align: right; white-space: nowrap; }
+.rp-t th:first-child, .rp-t td:first-child { padding-left: 0; text-align: left; white-space: nowrap; }
+.rp-t abbr { text-decoration: none; }
+.rp-t small { color: var(--rx-muted); }
+.rp-t sup { margin-left: 1px; font-size: 9px; line-height: 0; color: var(--rx-muted); }
+.rp-t .rp-sum td { font-weight: 600; }
+.rp-t tbody .rp-sum:last-child td { border-bottom: 0; }
+.rp-card > .rp-f { margin-top: auto; }
+.rp-p { margin: 0; padding: 10px 16px 0; font-size: 13px; color: var(--rx-ink-2); }
+.rp-tw .rp-p { padding-left: 0; padding-right: 0; }
+.rp-scroll { max-height: 420px; overflow: auto; padding: 0 16px; min-width: 0; }
+.rp-scroll thead th { position: sticky; top: 0; background: var(--rx-surface); }
+.rp-scroll:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.rp-d > summary { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 13px 16px; cursor: pointer; list-style: none; color: var(--rx-muted); }
+.rp-d > summary::-webkit-details-marker { display: none; }
+.rp-d > summary::before { content: '›'; width: 8px; font-weight: 700; color: var(--rx-ink); transition: transform 0.12s; }
+.rp-d[open] > summary::before { transform: rotate(90deg); }
+.rp-d > summary:hover { background: var(--rx-sunk); }
+.rp-d > summary:focus-visible, .rp-full > summary:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.rp-d > summary b { font-weight: 600; color: var(--rx-ink); }
+#revNotes[open] > summary span { display: none; }
+.rp-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px 28px; margin: 0; padding: 4px 16px; }
+.rp-dl dt { font-weight: 600; color: var(--rx-ink); }
+.rp-dl dd { margin: 2px 0 0; line-height: 1.45; color: var(--rx-ink-2); }
+.rp-full { padding: 8px 16px 14px; }
+.rp-full > summary { width: fit-content; margin-left: auto; list-style: none; font-size: 12px; font-weight: 600; color: var(--rx-model); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.rp-full > summary::-webkit-details-marker { display: none; }
+.rp-full .fee-note { margin: 8px 0 0; }
+.rp-full .fee-note p { margin: 0 0 8px; }
+@media (max-width: 640px) {
+  .rp-d > summary span { flex-basis: 100%; padding-left: 22px; }
+  .rp-t { font-size: 12px; }
+  .rp-t th, .rp-t td { padding-left: 2px; padding-right: 2px; }
+  .rp-t small { display: none; }
+  .rp-t--wide { min-width: 460px; }
+}
 
 /* Phones: a segmented control stays one row and scrolls sideways when it is
    wider than the screen (wrapped rows broke its borders); Competition's

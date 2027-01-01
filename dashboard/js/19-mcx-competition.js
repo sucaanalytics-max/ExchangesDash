@@ -880,6 +880,7 @@ async function buildNseCommodityMemo() {
   const el = document.getElementById('nseCommodityMemo');
   if (!el) return;
   el.hidden = true;
+  el.dataset.short = '';
   if (currentExchange !== 'nse') return;
   try {
     await ccLoad();
@@ -898,4 +899,8 @@ async function buildNseCommodityMemo() {
     + `₹${fmtNum(rev * 100, 1)} lakh over ${q.length} session${q.length === 1 ? '' : 's'} (₹${fmtNum(rev * 100 / q.length, 2)} lakh a session), at standard rates. `
     + 'NSE\'s share of commodity volume against MCX is on the MCX view\'s Competition tab.';
   el.hidden = false;
+  // The same figure in the short notes (renderRevNotes)
+  el.dataset.short = `: ₹${fmtNum(rev * 100, 1)} lakh in ${ccQuarterLabel(qk)}`;
+  const short = document.getElementById('nseCommodityMemoShort');
+  if (short) short.textContent = el.dataset.short;
 }

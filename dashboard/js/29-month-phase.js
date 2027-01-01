@@ -4,8 +4,9 @@
 // ========================
 // EARLY VS LATE IN THE MONTH — does a month's first ten sessions' revenue run below
 // the next ten to fifteen? (Investment team, 9 Dec 2026, for MCX and BSE; NSE too.)
-// BSE, MCX and NSE in every exchange view, on total revenue (NSE / BSE at today's
-// rates, MCX as reported, fut + opt).
+// BSE, MCX and NSE in every exchange view, on the open segment's revenue (NSE / BSE at
+// standard rates, MCX as reported) or F&O contracts (revPatternRows,
+// 29-revenue-patterns.js, whose "Early vs late" card or fold links here).
 // - Sessions are numbered within each calendar month from daily_all (Muhurat and
 //   DR-test sessions are already kept out of it; MCX's modelled rows are dropped).
 //   Early = sessions 1–10, late = 11–25.
@@ -253,6 +254,7 @@ function mpModel(rowsByEx, curMonth = mpMonthOf()) {
 let monthPhaseBuildSeq = 0;
 let MONTH_PHASE = null;
 let monthPhaseEx = null;
+let monthPhaseView = null;   // the exchange view that pick was made in
 // The month-by-month table and chart: 'month' or 'quarter'
 let monthPhasePeriod = 'month';
 // Each grain's changes, in table order, and its row label
@@ -296,7 +298,7 @@ const mpPeriodLabel = x => x.label || mpMonthLabel(x.month);
 // whole month, the ADR with its session count and its change (MoM and YoY, or QoQ and YoY),
 // then early ÷ late − 1; periods not counted are greyed with the reason.
 function mpPeriodTableHTML(m, per) {
-  const P = MP_PERIODS[per] || MP_PERIODS.month;
+  const P = MP_PERIODS[per] || MP_PERIODS.month, u = revPatternUnit();
   const list = per === 'quarter' ? m.quarters : m.months;
   const v = (x, n) => (x == null ? '—' : `${fmtNum(x, 2)} <span class="rx-foot">(${n})</span>`);
   const rows = list.slice().reverse().map(x => {
@@ -309,9 +311,9 @@ function mpPeriodTableHTML(m, per) {
   const span = 1 + P.chg.length;
   return `<div class="rx-scroll mp-months"><table class="rx-table mp-month-table">
     <thead><tr><th scope="col" rowspan="2" class="rx-l">${P.label}</th>${MP_MEASURES.map(([, , h]) => `<th scope="colgroup" colspan="${span}" class="mp-g">${h(per)}</th>`).join('')}<th scope="col" rowspan="2" class="mp-g">Early ÷ late − 1</th><th scope="col" rowspan="2" class="rx-l"></th></tr>
-    <tr>${MP_MEASURES.map(() => `<th scope="col" class="mp-g">₹ Cr/day</th>${P.chg.map(([, h]) => `<th scope="col">${h}</th>`).join('')}`).join('')}</tr></thead>
+    <tr>${MP_MEASURES.map(() => `<th scope="col" class="mp-g">${u.unit}/day</th>${P.chg.map(([, h]) => `<th scope="col">${h}</th>`).join('')}`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="rx-foot">₹ Cr per session (average daily revenue), sessions in brackets; ${P.chg.map(([, h]) => h).join(' and ')} compare the same sessions${per === 'quarter' ? ' (1–10 of each month, and so on)' : ''} with the ${per === 'quarter' ? 'previous quarter' : 'previous month'} and the same ${per} a year earlier. The running ${per} is to date. Newest first.</p>`;
+    <p class="rx-foot">${u.unit} per session (${u.what}), sessions in brackets; ${P.chg.map(([, h]) => h).join(' and ')} compare the same sessions${per === 'quarter' ? ' (1–10 of each month, and so on)' : ''} with the ${per === 'quarter' ? 'previous quarter' : 'previous month'} and the same ${per} a year earlier. The running ${per} is to date. Newest first.</p>`;
 }
 
 // The month (or quarter) table as CSV, oldest first. Blank = none.
@@ -387,7 +389,7 @@ function mpLedgerHTML(m) {
   }).join('');
   return `<div class="rx-scroll mp-ledger-wrap"><table class="xl-period-table mp-ledger">
     <colgroup><col class="mp-l-per"><col span="7"></colgroup>${sections}</table></div>
-    <p class="rx-foot">₹ Cr per session over sessions 1–${MP_EARLY}, ${MP_EARLY + 1}–${MP_LATE_TO} and the whole period (hover a figure for its sessions). As in Revenue Summary's table, % chg is the top row of each section against that row: by default the period before (MoM, QoQ) and the same period a year back (YoY, and the previous FY). Pick any period in a row's list. The running month, quarter and year are to date.</p>`;
+    <p class="rx-foot">${revPatternUnit().unit} per session over sessions 1–${MP_EARLY}, ${MP_EARLY + 1}–${MP_LATE_TO} and the whole period (hover a figure for its sessions). As in Revenue Summary's table, % chg is the top row of each section against that row: by default the period before (MoM, QoQ) and the same period a year back (YoY, and the previous FY). Pick any period in a row's list. The running month, quarter and year are to date.</p>`;
 }
 
 function mpDetailHTML(m, ex) {
@@ -400,7 +402,7 @@ function mpDetailHTML(m, ex) {
 
 function mpHowHTML() {
   return rxHow('How this is worked out', `<ul>
-    <li><b>Sessions:</b> numbered within each calendar month from the exchange's daily rows; Muhurat and DR-test sessions are not in them, and MCX's modelled days (before 2 Sep 2024) are dropped. Early = sessions 1–${MP_EARLY}, late = ${MP_EARLY + 1}–${MP_LATE_TO}. Revenue is total revenue per session, NSE and BSE at standard rates, MCX as reported (fut + opt).${feeStepCaveat(['nse', 'bse'])}</li>
+    <li><b>Sessions:</b> numbered within each calendar month from the exchange's daily rows; Muhurat and DR-test sessions are not in them, and MCX's modelled days (before 2 Sep 2024) are dropped. Early = sessions 1–${MP_EARLY}, late = ${MP_EARLY + 1}–${MP_LATE_TO}. Revenue is the open segment's per session, NSE and BSE at standard rates, MCX as reported (fut + opt).${feeStepCaveat(['nse', 'bse'])}</li>
     <li><b>Months counted:</b> complete months with all ${MP_EARLY} early sessions and at least ${MP_MIN_LATE} late ones. The running month is shown, not counted, and so is a first month the data start partway through (its numbering would be off).</li>
     <li><b>Raw:</b> each month's early and late averages, paired by month. "Early below late" counts the months where early was lower; the average is the geometric mean of early ÷ late, and t the paired t-test of the log ratios (|t| ≥ 2 is about the 5 % level at these month counts). A rising trend alone puts late a little above early (half a month of growth), so read small gaps with that in mind.</li>
     <li><b>After expiry and weekday:</b> each session's revenue ÷ the mean of its ${MP_MA} sessions before (which takes the trend out), in logs, regressed on weekday, expiry-day, pre-expiry and month-end-expiry dummies and an early-month dummy; the early coefficient, as a %, is early against late with the expiry calendar held fixed. Its t is plain OLS and ignores day-to-day correlation, so it overstates significance. The expiry calendar is NSE's and BSE's (EXPIRY_RULES, holiday-shifted); MCX has none there, so its fit holds weekdays only, and MCX's monthly options expire in the second half of the month, inside the late window.</li>
@@ -410,10 +412,10 @@ function mpHowHTML() {
 
 function renderMonthPhasePanel(el) {
   const { model } = MONTH_PHASE;
-  const ex = monthPhaseEx;
+  const ex = monthPhaseEx, u = revPatternUnit();
   el.innerHTML = rxPanel({
     title: 'Early vs late in the month',
-    meta: `sessions 1–${MP_EARLY} against ${MP_EARLY + 1}–${MP_LATE_TO} · ₹ Cr per session · ${feeUnitLabelFor(MONTH_PHASE_EXCHANGES)}`,
+    meta: `sessions 1–${MP_EARLY} against ${MP_EARLY + 1}–${MP_LATE_TO} · ${u.what} · ${u.unit} per session${u.contracts ? '' : ` · ${feeUnitLabelFor(MONTH_PHASE_EXCHANGES)}`}`,
     body: `<div class="rx-scroll"><table class="rx-table mp-table">
       <thead><tr><th scope="col" class="rx-l">Exchange</th><th scope="col" class="rx-l">Window</th><th scope="col">Months</th><th scope="col">Early below late</th><th scope="col">Early ÷ late − 1</th><th scope="col">Paired t</th><th scope="col">After expiry and weekday</th><th scope="col">t</th><th scope="col">Sessions</th></tr></thead>
       <tbody>${mpSummaryRows(model)}</tbody></table></div>
@@ -428,6 +430,7 @@ function renderMonthPhasePanel(el) {
 
 function mpDrawChart(el, m, ex) {
   if (!m) return;
+  const u = revPatternUnit();
   const months = monthPhasePeriod === 'quarter' ? m.quarters : m.months;
   const labels = months.map(mpPeriodLabel);
   const col = (x, c) => (x.counted ? c : RX.light);
@@ -440,12 +443,12 @@ function mpDrawChart(el, m, ex) {
     options: {
       interaction: { mode: 'index', intersect: false },
       plugins: { tooltip: { callbacks: {
-        label: ctx => ` ${ctx.dataset.label}: ₹${fmtNum(ctx.raw, 2)} Cr/day`,
+        label: ctx => ` ${ctx.dataset.label}: ${u.amt(ctx.raw)} a day`,
         footer: items => { const x = months[items[0].dataIndex]; return `Early ÷ late − 1: ${rxSignedPct(x.ratio)}${x.counted ? '' : ' · not counted'}`; },
       } } },
       scales: {
         x: { grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0, autoSkip: true } },
-        y: { beginAtZero: true, ticks: { callback: v => '₹' + fmtNum(v, 0) } },
+        y: { beginAtZero: true, ticks: { callback: v => (u.contracts ? '' : '₹') + fmtNum(v, 0) } },
       },
     },
   });
@@ -453,7 +456,7 @@ function mpDrawChart(el, m, ex) {
     { label: `Early, sessions 1–${MP_EARLY}`, color: RX.seq[1] },
     { label: `Late, sessions ${MP_EARLY + 1}–${MP_LATE_TO}`, color: RX.seq[4] },
     { label: `Not counted (running ${monthPhasePeriod}, partial)`, color: RX.light },
-  ]) + `<p class="rx-foot">${SHARE_EXCHANGE_NAMES[ex]}, ₹ Cr per session, by ${monthPhasePeriod}.</p>`;
+  ]) + `<p class="rx-foot">${SHARE_EXCHANGE_NAMES[ex]}, ${u.unit} per session, by ${monthPhasePeriod}.</p>`;
 }
 
 // The exchange toggle re-renders only this panel; wired once on the container
@@ -482,7 +485,7 @@ function monthPhaseWire(el) {
       const url = URL.createObjectURL(new Blob([mpCsv(m, monthPhasePeriod)], { type: 'text/csv' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `early-vs-late-${monthPhaseEx}-by-${monthPhasePeriod}-${m.last}.csv`;
+      a.download = `early-vs-late-${monthPhaseEx}-${revPatternUnit().what.replace(/&/g, 'n').replace(/ /g, '-').toLowerCase()}-by-${monthPhasePeriod}-${m.last}.csv`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       return;
@@ -507,13 +510,15 @@ async function buildMonthPhasePanel() {
   });
   if (seq !== monthPhaseBuildSeq) return;   // a later build took over while loading
   registerCrossPanel('monthPhase', sigs, buildMonthPhasePanel, 'monthPhasePanel');
-  const model = mpModel(rowsByEx);
+  const model = mpModel(Object.fromEntries(MONTH_PHASE_EXCHANGES.map(ex => [ex, rowsByEx[ex] && revPatternRows(ex)])));   // the open segment and unit
   if (!MONTH_PHASE_EXCHANGES.some(ex => model[ex])) {
     el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>Couldn\'t load BSE, MCX or NSE data</b>Try again in a moment.</div>' });
     MONTH_PHASE = null;
     return;
   }
-  if (!monthPhaseEx) monthPhaseEx = MONTH_PHASE_EXCHANGES.includes(currentExchange) ? currentExchange : 'bse';
+  // Opens on the view's own exchange; a pick in the panel holds until the view changes
+  if (!monthPhaseEx || monthPhaseView !== currentExchange) monthPhaseEx = MONTH_PHASE_EXCHANGES.includes(currentExchange) ? currentExchange : viewExchanges()[0];
+  monthPhaseView = currentExchange;
   if (!model[monthPhaseEx]) monthPhaseEx = MONTH_PHASE_EXCHANGES.find(ex => model[ex]);
   MONTH_PHASE = { model };
   monthPhaseWire(el);
