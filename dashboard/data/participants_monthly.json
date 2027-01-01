@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-01T11:25:22Z",
+ "updated_at": "2027-01-01T12:34:10Z",
  "notes": ["Monthly views of the participants stores (scripts/participants_report.py). Aggregation: mean = average per day of the month, sum = month total, last = month end.", "Market Pulse categories are aliased across editions (FPI → Foreign Investors, DII → DIIs, PRO → Prop, Individual investors → Individuals)."],
  "views": {
   "nse_fo_vol": {
@@ -4764,16 +4764,19 @@
    "total_row": null,
    "days": {
     "2026-11": 13,
-    "2026-12": 22
+    "2026-12": 22,
+    "2027-01": 1
    },
    "series": {
     "DII": {
      "2026-11": -25690.32,
-     "2026-12": 39389.6
+     "2026-12": 39389.6,
+     "2027-01": -1215.61
     },
     "FII/FPI": {
      "2026-11": 82712.25,
-     "2026-12": 2487.79
+     "2026-12": 2487.79,
+     "2027-01": -683.65
     }
    },
    "shares": {}
