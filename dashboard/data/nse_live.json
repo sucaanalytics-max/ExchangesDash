@@ -1,16 +1,16 @@
 {
-  "updated_at": "2027-01-01T03:40:42Z",
+  "updated_at": "2027-01-01T03:45:26Z",
   "market_status": {
     "marketState": [
       {
         "market": "Capital Market",
         "marketStatus": "Open",
-        "tradeDate": "01-Jan-2027 09:10",
+        "tradeDate": "01-Jan-2027 09:15",
         "index": "NIFTY 50",
-        "last": 25206.3,
-        "variation": -103.60000000000218,
-        "percentChange": -0.41,
-        "marketStatusMessage": "Pre-Open Session Closed \u2013 Normal Market will begin shortly"
+        "last": 25172.8,
+        "variation": -137.10000000000218,
+        "percentChange": -0.54,
+        "marketStatusMessage": "Normal Market is Open"
       },
       {
         "market": "Currency",
@@ -44,24 +44,24 @@
       },
       {
         "index": "NIFTY50 USD",
-        "last": 9324.45,
-        "change": -57.349999999998545,
-        "percentChange": -0.61,
-        "timestamp": "01-Jan-2027 09:10"
+        "last": 9307.55,
+        "change": -74.25,
+        "percentChange": -0.79,
+        "timestamp": "01-Jan-2027 09:15"
       },
       {
         "market": "currencyfuture",
         "marketStatus": "Open",
         "tradeDate": "01-Jan-2027",
         "index": "",
-        "last": "93.8800",
+        "last": "93.8750",
         "variation": "",
         "percentChange": "",
         "marketStatusMessage": "Market is Open",
         "expiryDate": "27-Jan-2027",
         "underlying": "USDINR",
-        "updated_time": "01-Jan-2027 09:10",
-        "tradeDateFormatted": "01-Jan-2027 09:10",
+        "updated_time": "01-Jan-2027 09:15",
+        "tradeDateFormatted": "01-Jan-2027 09:15",
         "slickclass": "slick-item"
       }
     ],
@@ -75,24 +75,24 @@
       "underlying": "Market Cap"
     },
     "giftnifty": {
-      "CONTRACTSTRADED": 206,
-      "DAYCHANGE": 10.5,
+      "CONTRACTSTRADED": 259,
+      "DAYCHANGE": 15,
       "EXPIRYDATE": "25-Jan-2027",
       "INSTRUMENTTYPE": "FUTIDX",
-      "LASTPRICE": 25218,
+      "LASTPRICE": 25222.5,
       "OPTIONTYPE": "-",
-      "PERCHANGE": 0.04,
+      "PERCHANGE": 0.06,
       "STRIKEPRICE": 0,
       "SYMBOL": "NIFTY",
-      "TIMESTMP": "01-Jan-2027 09:09",
+      "TIMESTMP": "01-Jan-2027 09:10",
       "id": "0/NIFTYFUTIDX25-Jan-2027--"
     },
     "niftyusd": {
       "index": "NIFTY50 USD",
-      "last": 9324.45,
-      "change": -57.349999999998545,
-      "percentChange": -0.61,
-      "timestamp": "01-Jan-2027 09:10"
+      "last": 9307.55,
+      "change": -74.25,
+      "percentChange": -0.79,
+      "timestamp": "01-Jan-2027 09:15"
     }
   },
   "revenue": {
@@ -573,9 +573,9 @@
   "stock_price": {
     "last_price": 2547.55,
     "previous_close": 2541.6,
-    "open": 2540.0,
-    "day_high": 2557.0,
-    "day_low": 2519.0,
+    "open": null,
+    "day_high": null,
+    "day_low": null,
     "pct_change": 0.23
   },
   "india_vix": {
@@ -583,7 +583,7 @@
     "previous_close": 13.37,
     "change": 0.0,
     "pct_change": -0.16,
-    "as_of": "2027-01-01T03:40:42Z",
+    "as_of": "2027-01-01T03:45:26Z",
     "source": "nse",
     "trade_date": "2027-01-01"
   }
