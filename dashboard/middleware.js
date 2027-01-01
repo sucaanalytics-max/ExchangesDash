@@ -32,6 +32,7 @@
  * A signed-out page view is redirected to sign in; anything else (data files,
  * /api, non-GET) gets 401, so the dashboard's fetches never follow a redirect
  * to Microsoft.
+ * A link-preview robot asking for a page gets a card with the name and logo only.
  *
  * Tested by tests/test_auth_middleware.py (Node, mocked token endpoint).
  */
@@ -55,6 +56,11 @@ const PUBLIC_PATHS = new Set([
   '/apple-touch-icon.png',
   '/og-image.png',
 ]);
+
+// Slack, Teams, WhatsApp and the like cannot sign in, so a shared link gives them a card with the
+// dashboard's name and logo. Anyone can claim to be one of them: never put anything else on it.
+const PREVIEW_ROBOT = /Slackbot|SkypeUriPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|TelegramBot|Discordbot/i;
+const PREVIEW = { title: 'Exchange Analytics', image: '/og-image.png' };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -173,6 +179,15 @@ function page(title, message) {
     + `</head><body><main><h1>${title}</h1><p>${message}</p></main></body></html>`;
 }
 
+function previewCard(baseUrl) {
+  const text = 'Tusk Investments dashboard. Sign in to open it.';
+  const tags = { 'og:type': 'website', 'og:title': PREVIEW.title, 'og:description': text, 'og:image': baseUrl + PREVIEW.image, 'og:image:width': '1200', 'og:image:height': '630' };
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${PREVIEW.title}</title><meta name="robots" content="noindex">`
+    + `<meta name="description" content="${text}"><meta name="twitter:card" content="summary_large_image">`
+    + Object.entries(tags).map(([k, v]) => `<meta property="${k}" content="${v}">`).join('')
+    + `</head><body><p>${text} <a href="/auth/login">Sign in</a></p></body></html>`;
+}
+
 function decodeJwtPayload(jwt) {
   if (typeof jwt !== 'string' || jwt.length > 16384) return null;
   const parts = jwt.split('.');
@@ -278,8 +293,12 @@ export async function handle(request, env, nowMs, fetchImpl) {
   const session = await unseal(getCookie(request, SESSION_COOKIE), cfg.secret, 's', nowS);
   if (session && isAllowed(session.email, cfg.domain)) return next();
 
-  const isPage = (request.method === 'GET' || request.method === 'HEAD')
-    && (request.headers.get('accept') || '').includes('text/html');
+  const reads = request.method === 'GET' || request.method === 'HEAD';
+  const isPreview = reads && !path.startsWith('/api/') && !/\.\w+$/.test(path)
+    && PREVIEW_ROBOT.test(request.headers.get('user-agent') || '');
+  if (isPreview) return respond(200, previewCard(cfg.baseUrl), 'text/html; charset=utf-8');
+
+  const isPage = reads && (request.headers.get('accept') || '').includes('text/html');
   if (isPage) return redirect(`${cfg.baseUrl}/auth/login?next=${encodeURIComponent(path + url.search)}`);
   return respond(401, JSON.stringify({ error: 'sign_in_required' }), 'application/json');
 }
