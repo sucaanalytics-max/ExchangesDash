@@ -161,11 +161,11 @@ function ccPpText(d) {
   return { text: `${d > 0 ? '+' : '−'}${t} pp`, moved: true };
 }
 
-// Change in percentage points, coloured; `cls` adds a class to the cell
+// Change in NSE's share in percentage points: on MCX's view a gain for NSE is red, a loss green. `cls` adds a class to the cell
 function ccPp(cur, prev, cls = '') {
   if (cur == null || prev == null) return `<td${cls ? ` class="${cls}"` : ''}>—</td>`;
   const d = (cur - prev) * 100, t = ccPpText(d);
-  const c = [cls, t.moved ? (d > 0 ? 'rx-up' : 'rx-dn') : ''].filter(Boolean).join(' ');
+  const c = [cls, t.moved ? (d > 0 ? 'rx-dn' : 'rx-up') : ''].filter(Boolean).join(' ');
   return `<td${c ? ` class="${c}"` : ''}>${t.text}</td>`;
 }
 
