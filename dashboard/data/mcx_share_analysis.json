@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T12:33:43Z",
+  "updated_at": "2027-01-01T12:52:45Z",
   "ticker": "MCX.NS",
   "ma_window": 45,
   "regression_start": "2025-01-01",
@@ -832,7 +832,7 @@
       "date": "2022-07-25",
       "revenue_cr": 2.016,
       "rev_ma": 2.2925,
-      "price": 271.67,
+      "price": 271.68,
       "price_pred": 826.4,
       "modelled": true
     },
@@ -3001,7 +3001,7 @@
       "revenue_cr": 2.3956,
       "rev_ma": 2.1528,
       "price": 315.79,
-      "price_pred": 794.66,
+      "price_pred": 794.65,
       "modelled": true
     },
     {
@@ -3073,7 +3073,7 @@
       "revenue_cr": 1.8572,
       "rev_ma": 2.1745,
       "price": 350.86,
-      "price_pred": 799.58,
+      "price_pred": 799.57,
       "modelled": true
     },
     {
@@ -4392,7 +4392,7 @@
       "date": "2024-05-17",
       "revenue_cr": 4.1256,
       "rev_ma": 3.0889,
-      "price": 798.87,
+      "price": 798.86,
       "price_pred": 1007.31,
       "modelled": true
     },
@@ -6137,7 +6137,7 @@
       "revenue_cr": 7.6926,
       "rev_ma": 3.7579,
       "price": 1060.26,
-      "price_pred": 1159.29,
+      "price_pred": 1159.28,
       "modelled": false
     },
     {
@@ -6728,7 +6728,7 @@
       "date": "2025-07-22",
       "revenue_cr": 4.8264,
       "rev_ma": 4.9718,
-      "price": 1620.53,
+      "price": 1620.52,
       "price_pred": 1435.05,
       "modelled": false
     },
