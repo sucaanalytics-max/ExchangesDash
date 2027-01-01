@@ -13,6 +13,8 @@ the code changes nothing on its own.
   (`openssl rand -hex 32`), the same value in the ExchangesDash and OctoTusk Vercel projects, Production. Unset, too
   short or wrong, they answer `401`. To revoke, change it in both and redeploy both.
 - The favicons, `apple-touch-icon.png` and `og-image.png` (browser tabs and link previews).
+- A link-preview robot (Slack, Teams, WhatsApp) asking for a page: it gets a card with the dashboard's name and logo, nothing
+  from the site. Anyone can claim to be one, so nothing else may go on that card.
 - Everything read from `raw.githubusercontent.com` (Tusk's broker tracker, the brokers engine, `analyst/`): that is
   GitHub, not this site, so it is not affected. Making the repository private is a separate decision.
 

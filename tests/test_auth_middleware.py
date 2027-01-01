@@ -95,6 +95,19 @@ out.targetsSubpath = await run(req('/api/house-targets/x', { accept: 'applicatio
 out.pulseSubpath = await run(req('/api/pulse/x', { accept: 'application/json' }));
 out.publicCronMisconfigured = await run(req('/api/trigger-scheduled'), { ...ENV, AUTH_SESSION_SECRET: '' });
 out.publicIcon = await run(req('/favicon-32.png'));
+const robot = (p, ua, o = {}) => { const r = req(p, { accept: '*/*', ...o }); r.headers.set('user-agent', ua); return run(r, o.env); };
+const SLACK = 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)';
+out.previews = [];
+for (const ua of [SLACK, 'WhatsApp/2.23.20.0', 'Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com',
+  'facebookexternalhit/1.1 Facebot Twitterbot/1.0', 'LinkedInBot/1.0', 'TelegramBot (like TwitterBot)'])
+  out.previews.push(await robot('/some/page?x=secret', ua));
+out.previewPicture = await run(req('/og-image.png', { accept: '*/*' }));
+out.otherRobot = await robot('/b', 'WhatsApp/2 someone');
+out.robotRefused = [];
+for (const p of ['/api/live?ex=nse', '/data/nse_dashboard_data.json', '/js/00-core.js']) out.robotRefused.push(await robot(p, SLACK));
+out.robotRefused.push(await robot('/', SLACK, { method: 'POST' }));
+out.robotMisconfigured = await robot('/', SLACK, { env: { ...ENV, AUTH_SESSION_SECRET: 'short' } });
+out.browser = await robot('/', 'Mozilla/5.0 (Macintosh) Safari/605.1.15', { accept: 'text/html' });
 out.pageSignedOut = await run(req('/live.html?ex=nse'));
 out.dataSignedOut = await run(req('/data/nse_dashboard_data.json', { accept: '*/*' }));
 out.apiSignedOut = await run(req('/api/live?ex=nse', { accept: 'application/json' }));
@@ -104,6 +117,7 @@ out.loginOtherHost = await run(req('/auth/login?next=/x', { origin: 'https://ed-
 const ok = await flow();
 out.flow = { ...ok, cb: ok.cb, session: cookieVal(ok.cb.cookies, 'ed_session') };
 out.withSession = await run(req('/data/x.json', { accept: '*/*', cookie: `ed_session=${out.flow.session}` }));
+out.robotWithSession = await robot('/', 'WhatsApp/2', { cookie: `ed_session=${out.flow.session}` });
 out.sessionLater = await run(req('/', { cookie: `ed_session=${out.flow.session}` }), ENV, noFetch, NOW + 13 * 3600 * 1000);
 out.sessionOtherSecret = await run(req('/', { cookie: `ed_session=${out.flow.session}` }), { ...ENV, AUTH_SESSION_SECRET: 't'.repeat(40) });
 out.oauthAsSession = await run(req('/', { cookie: `ed_session=${ok.oauth}` }));
@@ -171,6 +185,27 @@ class AuthMiddleware(unittest.TestCase):
     def test_nothing_enforced_unless_switched_on(self):
         self.assertNext(self.r["disabled"])
         self.assertNext(self.r["disabledFlag"])
+
+    def test_a_preview_robot_sees_the_name_and_the_logo_only(self):
+        for res in self.r["previews"]:
+            self.assertEqual(res["status"], 200, res)
+            self.assertIsNone(res["next"], res)
+            self.assertIn('property="og:image" content="https://ed.example.com/og-image.png"', res["body"])
+            self.assertIn('property="og:title"', res["body"])
+            self.assertNotIn("secret", res["body"])
+            self.assertNotIn("some/page", res["body"])
+            self.assertEqual(res["cache"], "private, no-store")
+            self.assertEqual(res["cookies"], [])
+            self.assertEqual(res["body"], self.r["otherRobot"]["body"])
+        self.assertNext(self.r["previewPicture"])
+        self.assertNext(self.r["robotWithSession"])      # someone signed in never gets the card
+        self.assertTrue((ROOT / "dashboard" / "og-image.png").exists())
+
+    def test_a_preview_robot_gets_no_data(self):
+        for res in self.r["robotRefused"]:
+            self.assertEqual(res["status"], 401, res)
+        self.assertEqual(self.r["robotMisconfigured"]["status"], 503)
+        self.assertSignedOut(self.r["browser"])
 
     def test_bad_config_fails_closed(self):
         for k in ("misconfigured", "misconfiguredTenant", "misconfiguredUrl"):
