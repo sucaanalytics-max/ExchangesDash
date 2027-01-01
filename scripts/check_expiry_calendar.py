@@ -76,15 +76,17 @@ def main():
             if g != w:
                 bad.append(f"  rule {i}: dashboard/js {g} vs python {w}")
     js = "\n".join(p.read_text() for p in sorted(JS_DIR.glob("*.js")))
-    m = re.search(r"const EQUITY_HOLIDAYS\s*=\s*\[(.*?)\];", js, re.S)
-    if not m:
-        bad.append("const EQUITY_HOLIDAYS not found in dashboard/js/*.js")
-    else:
+    for name in ("EQUITY_HOLIDAYS", "MCX_HOLIDAYS"):
+        days = getattr(tc, name)
+        m = re.search(rf"const {name}\s*=\s*\[(.*?)\];", js, re.S)
+        if not m:
+            bad.append(f"const {name} not found in dashboard/js/*.js")
+            continue
         js_days = re.findall(r"'(\d{4}-\d{2}-\d{2})'", m.group(1))
-        if js_days != list(tc.EQUITY_HOLIDAYS):
-            missing = sorted(set(tc.EQUITY_HOLIDAYS) - set(js_days))
-            extra = sorted(set(js_days) - set(tc.EQUITY_HOLIDAYS))
-            bad.append(f"dashboard/js EQUITY_HOLIDAYS != trading_calendar.EQUITY_HOLIDAYS "
+        if js_days != list(days):
+            missing = sorted(set(days) - set(js_days))
+            extra = sorted(set(js_days) - set(days))
+            bad.append(f"dashboard/js {name} != trading_calendar.{name} "
                        f"(missing {missing}, extra {extra}{', order differs' if not (missing or extra) else ''})")
     if tc.HOLIDAYS["nse"] != tc.HOLIDAYS["bse"]:
         bad.append("trading_calendar: NSE and BSE holidays differ, but the dashboard keeps one equity list")

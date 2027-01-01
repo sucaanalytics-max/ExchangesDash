@@ -151,6 +151,8 @@
       <!-- The order below is NSE's and BSE's; MCX's view puts its commodities first (vixPanelOrder in js/25-vix-history.js) -->
       <!-- India VIX now, its place in 10 years and what it means for the view's revenue (renderVixNow in js/21-vix.js) -->
       <div id="vixNowPanel" class="rx"></div>
+      <!-- What if India VIX moves: a slider to daily revenue and the quarter (renderVixWhatIf in js/23-vix-whatif.js) -->
+      <div id="vixWhatIfPanel" class="rx"></div>
       <!-- Revenue at each India VIX level, and India VIX week by week (buildVixPanel in js/21-vix.js) -->
       <div id="vixPanel" class="rx"></div>
       <!-- What moved ADR: contracts or India VIX, by week, NSE or BSE; not on MCX's view (buildAdrDriversPanel in js/28-adr-drivers.js) -->
@@ -320,6 +322,7 @@
 <script src="./js/22-weekly-adr.js"></script>
 <script src="./js/23-contracts-view.js"></script>
 <script src="./js/23-traded-volume.js"></script>
+<script src="./js/23-vix-whatif.js"></script>
 <script src="./js/24-signals.js"></script>
 <script src="./js/25-vix-history.js"></script>
 <script src="./js/26-logic-tree.js"></script>

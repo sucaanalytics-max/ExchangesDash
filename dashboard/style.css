@@ -3899,7 +3899,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .vix-split > .rx-pb + .rx-pb { border-left: 0; border-top: 1px solid var(--rx-rule); }
 }
 /* Row names read as text, on the same hairline as their cells */
-.rx-table.vix-fits tbody th, .rx-table.vix-lr tbody th {
+.rx-table.vix-fits tbody th, .rx-table.vix-lr tbody th, .rx-table.vix-wi-t tbody th {
   font: 500 12.5px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--rx-ink);
   border-bottom-color: var(--rx-rule); vertical-align: middle;
 }
@@ -3916,6 +3916,36 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .vix-lr-why { display: block; margin: 2px 0 0; max-width: 200px; white-space: normal; font-size: 12px; }
   .vix-lr-n { display: block; margin-left: 0; }
 }
+/* What if India VIX moves (js/23-vix-whatif.js): the level, the slider with the fitted
+   range shaded behind it, the named levels, then the figures */
+.vix-wi { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; align-items: center; padding: 14px 14px 12px; }
+.vix-wi-pick { display: grid; gap: 4px; }
+.rx-in.vix-wi-num { width: 104px; padding: 5px 8px; font-size: 22px; font-weight: 600; text-align: left; }
+.vix-wi-track { position: relative; height: 44px; }
+.vix-wi-track::before, .vix-wi-fit { content: ""; position: absolute; top: 19px; height: 6px; }
+.vix-wi-track::before { left: 0; right: 0; background: var(--rx-rule); }
+.vix-wi-fit { background: var(--vix-accent); opacity: 0.35; }
+.vix-wi-now { position: absolute; top: 9px; width: 2px; height: 26px; margin-left: -1px; background: var(--rx-ink); }
+.vix-wi-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
+.vix-wi-track input::-webkit-slider-runnable-track { height: 44px; background: none; }
+.vix-wi-track input::-moz-range-track { height: 44px; background: none; }
+.vix-wi-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: 12px; border: 3px solid var(--rx-surface); border-radius: 50%; background: var(--vix-accent); box-shadow: 0 0 0 1px var(--vix-accent); }
+.vix-wi-track input::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 3px solid var(--rx-surface); border-radius: 50%; background: var(--vix-accent); box-shadow: 0 0 0 1px var(--vix-accent); }
+.vix-wi-track input:focus { outline: none; }
+.vix-wi-track input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--rx-model); outline-offset: 3px; }
+.vix-wi-track input:focus-visible::-moz-range-thumb { outline: 2px solid var(--rx-model); outline-offset: 3px; }
+.vix-wi-ticks { position: relative; height: 16px; font-size: 11px; color: var(--rx-muted); font-variant-numeric: tabular-nums; }
+.vix-wi-ticks span { position: absolute; transform: translateX(-50%); }
+.vix-wi-presets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vix-wi-presets .rx-btn small { font-size: inherit; font-weight: 400; color: var(--rx-muted); }
+.vix-wi-presets .rx-btn[aria-pressed="true"] { background: var(--rx-ink); border-color: var(--rx-ink); color: #FFFFFF; }
+.vix-wi-presets .rx-btn[aria-pressed="true"] small { color: inherit; }
+.vix-wi-note { grid-column: 1 / -1; margin-top: 4px; min-height: 18px; }
+#tab-vix .vix-wi-kpis { border-width: 1px 0; }
+.vix-wi-act .rx-foot { max-width: none; }
+.rx-table.vix-wi-t th { white-space: normal; }
+.vix-wi-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px 4px; }
+
 .vix-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #adrDriversPanel .rx-ph-right { flex-wrap: wrap; gap: 6px; }
 .rx-table.vix-sens .vix-foc { background: var(--rx-model-bg); }
@@ -3932,7 +3962,9 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .lvc--vix { flex: 1 1 100%; width: auto; }
   /* Phones: Total in view without scrolling. Drop the columns the rest implies
      (% vs average VIX; sessions and points change), stack labels and units */
-  .rx-table.vix-sens .vix-pv, .rx-table.vix-weekly .vix-nar, .rx-table.vix-fits .vix-nar,
+  .vix-wi { grid-template-columns: minmax(0, 1fr); }
+  .vix-wi-pick { display: flex; align-items: center; gap: 12px; }
+  .rx-table.vix-sens .vix-pv, .rx-table.vix-wi-t .vix-nar, .rx-table.vix-weekly .vix-nar, .rx-table.vix-fits .vix-nar,
   .rx-table.vix-lr .vix-lr-c, .rx-table.vix-lr .vix-lr-why { display: none; }
   .rx-table.vix-lr th, .rx-table.vix-fits th, .vix-split .rx-table tbody th { white-space: normal; }
   .rx-table.vix-lr th, .rx-table.vix-lr td { padding-left: 5px; padding-right: 5px; }

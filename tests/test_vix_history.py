@@ -211,7 +211,7 @@ class DashboardModel(unittest.TestCase):
     def test_mcx_view_opens_on_its_commodities(self):
         mcx, nse = js_eval(["vixPanelOrder"], "['mcx', 'nse'].map(vixPanelOrder)")
         self.assertEqual(mcx[:3], ["commodityVixPanel", "vixIndiaHead", "vixNowPanel"])
-        self.assertEqual(nse[:2], ["vixNowPanel", "vixPanel"])
+        self.assertEqual(nse[:3], ["vixNowPanel", "vixWhatIfPanel", "vixPanel"])
         self.assertEqual(sorted(mcx), sorted(nse))
         html = (ROOT / "dashboard" / "index.html").read_text()
         for el in mcx:
