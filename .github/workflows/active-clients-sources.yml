@@ -31,11 +31,11 @@ jobs:
         run: pip install curl_cffi xlrd
 
       - name: Rebuild every month
-        run: python scripts/active_clients.py --backfill --out active_clients.json
+        run: python scripts/probe_clients.py
 
       - name: Upload the rebuilt file
         uses: actions/upload-artifact@v4
         with:
           name: active-clients-rebuild
-          path: active_clients.json
+          path: probe
           retention-days: 7
