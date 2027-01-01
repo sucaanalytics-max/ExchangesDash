@@ -4,7 +4,9 @@
 // clients who traded for the first time in a year less those whose last trade fell out of the window.
 // Everything here is worked out from the published counts; a broker NSE did not list in a month is
 // null (shown —), never 0, and a change is only taken between two published counts. The exchange
-// total is null in the few months NSE printed the sum of its rows instead (total_rows_only).
+// total is null in the few months NSE printed the sum of its rows instead (total_rows_only), and in
+// the months filled from TradingQnA's copies of NSE's list (source "tradingqna", marked ‡): those
+// have the larger brokers only.
 
 const AC_URL = './data/active_clients.json';
 const AC_MAX_AGE_MS = 15 * 60 * 1000;
@@ -61,6 +63,9 @@ function acDelta(now, then) {
   if (now == null || then == null) return null;
   return { net: now - then, pct: then > 0 ? now / then - 1 : null, from: then };
 }
+
+// A month filled from the public copies of NSE's list: larger brokers only, no exchange total
+function acIsList(m) { return m.source === 'tradingqna'; }
 
 // Part of the exchange total, null when either is not published
 function acShare(v, total) { return v == null || !total ? null : v / total; }
@@ -292,7 +297,7 @@ function acKpisHTML() {
     breadth = [`<span class="rx-up">▲ ${big.filter(p => p.net > 0).length}</span> <span class="rx-dn">▼ ${big.filter(p => p.net < 0).length}</span>`, `gained / lost clients, of brokers with ${fmtNum(AC_MIN_BASE, 0)}+`];
   }
   return rxKpis([
-    rxKpi('NSE active clients', t.clients == null ? '—' : acShort(t.clients), t.clients == null ? 'NSE’s file gave no exchange-wide total' : `${acNum(t.clients)} at ${rxDate(doc.months[i].as_of)}`, { accent: true }),
+    rxKpi('NSE active clients', t.clients == null ? '—' : acShort(t.clients), t.clients == null ? (acIsList(doc.months[i]) ? 'from a public copy of NSE’s list: larger brokers only, no total' : 'NSE’s file gave no exchange-wide total') : `${acNum(t.clients)} at ${rxDate(doc.months[i].as_of)}`, { accent: true }),
     kpi('Net change, month', t.d1, streak.n > 1 ? `· ${streak.n} months ${streak.dir > 0 ? 'up' : 'down'} in a row` : 'on the month'),
     kpi('Since March', t.fy, `vs ${acMonthLong(fy)}`),
     kpi('Over a year', t.d12, `vs ${acMonthLong(acHorizons(AC.month).d12)}`),
@@ -418,7 +423,7 @@ function acBuildClients(el) {
     ${rxPanel({ title: 'Brokers', meta: '<span data-ac-el="count"></span>',
       right: `<input type="search" class="ac-find" placeholder="Find a broker" aria-label="Find a broker" value="${escHtml(AC.find)}">${rxSeg('acLimit', [['25', 'Top 25'], ['50', '50'], ['0', 'All']], AC.limit, 'Brokers shown')}`,
       body: '<div class="rx-scroll" data-ac-el="league"></div>',
-      foot: '— NSE did not list the broker in the month compared with. Sort by any column; select a broker for its month-by-month history.' })}
+      foot: '— the broker is not in the list of the month compared with. Sort by any column; select a broker for its month-by-month history.' })}
   </div>`;
   const draw = () => {
     const t = acLeagueHTML();
@@ -458,7 +463,7 @@ function acOpenBroker(key) {
     const p = acPrev(doc, i);
     if (b.clients[i] == null || p.gap > 12) continue;
     const d = acDelta(b.clients[i], b.clients[p.i]);
-    rows.push(`<tr><td class="rx-l">${acMonthLabel(doc.months[i].month)}</td><td class="rx-strong">${acNum(b.clients[i])}</td><td>${acPct(acShare(b.clients[i], doc.months[i].total), 2)}</td>
+    rows.push(`<tr><td class="rx-l">${acMonthLabel(doc.months[i].month)}${acListMark(doc.months[i])}</td><td class="rx-strong">${acNum(b.clients[i])}</td><td>${acPct(acShare(b.clients[i], doc.months[i].total), 2)}</td>
       <td class="${d ? acCls(d.net) : 'ac-none'}">${d ? acSigned(d.net) : '—'}${d && p.gap > 1 ? acGapMark(p.gap) : ''}</td><td class="${d ? acCls(d.net) : 'ac-none'}">${d ? acSignedPct(d.pct) : '—'}</td></tr>`);
   }
   openRxDrawer({ title: escHtml(b.name), body: `<div class="rx ac-drawer">
@@ -466,12 +471,14 @@ function acOpenBroker(key) {
     <div class="rx-lbl">Active clients</div>${rxCanvas('acOneChart')}
     <div class="rx-lbl">Net additions by month</div>${rxCanvas('acOneNet')}
     <div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col" class="rx-l">Month</th><th scope="col">Clients</th><th scope="col">Share</th><th scope="col">Net</th><th scope="col">%</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
-    <p class="rx-foot">† change over more than one month: NSE’s files for the months between were not kept.</p></div>`,
+    <p class="rx-foot">† change over more than one month: NSE’s files for the months between were not kept. ${AC_LIST_NOTE}</p></div>`,
     onClose: () => ['brk-all-one-level', 'brk-all-one-net'].forEach(k => { if (charts[k]) { charts[k].destroy(); delete charts[k]; } }) });
   acDrawTotals('brk-all-one', ['acOneChart', 'acOneNet'], i => b.clients[i]);
 }
 
-function acGapMark(gap) { return `<span class="ac-dag" title="Over ${gap} months: NSE’s files for the months between were not kept">†</span>`; }
+function acGapMark(gap, why = 'NSE’s files for the months between were not kept') { return `<span class="ac-dag" title="Over ${gap} months: ${why}">†</span>`; }
+const AC_LIST_NOTE = '‡ from TradingQnA members’ copy of NSE’s list: larger brokers only, no exchange total. ';
+function acListMark(m) { return acIsList(m) ? '<span class="ac-dag" title="From a public copy of NSE’s list: larger brokers only, no exchange total">‡</span>' : ''; }
 
 // ═══════════════════════════════════════════════════════════════
 // TAB 2: MONTH BY MONTH
@@ -509,18 +516,22 @@ function acMatrixHTML() {
     return v == null ? '<td class="ac-none ac-sum">—</td>'
       : `<td class="ac-sum ${acCls(v)}">${measure === 'share' ? acPp(v) : measure === 'pct' ? acSignedPct(v) : acSigned(v)}</td>`;
   };
-  const row = (name, f, { cls = '', key = '', tint = true } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
-    <td class="rx-l ac-name">${key ? `<button type="button" class="ac-open">${escHtml(name)}</button>` : name}</td>${sum(f)}${cols.map(c => {
+  // `back`: the months changes are measured from, where that is not the month before
+  const row = (name, f, { cls = '', key = '', tint = true, back = () => null } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
+    <td class="rx-l ac-name">${key ? `<button type="button" class="ac-open">${escHtml(name)}</button>` : name}</td>${sum(f)}${cols.map(col => {
+      const p = back(col), c = p ? { ...col, j: p.i } : col;
       const v = val(f, c), mv = moved(f, c.at, c.j), { now, was } = f(c.at, c.j);
       if (v == null) return '<td class="ac-none">—</td>';
       const title = mv == null ? '' : ` title="${escHtml(`${name}, ${acMonthLong(doc.months[c.at].month)}: ${acNum(now)}, ${acSigned(now - was)} on ${acMonthLong(doc.months[c.j].month)}`)}"`;
-      return `<td${tint && mv ? ` style="${acTint(mv, max)}"` : ''}${title}>${fmt(v)}</td>`;
+      return `<td${tint && mv ? ` style="${acTint(mv, max)}"` : ''}${title}>${fmt(v)}${p && (measure === 'net' || measure === 'pct') ? acGapMark(p.gap, 'no exchange total for the months between') : ''}</td>`;
     }).join('')}</tr>`;
+  // NSE's total skips the months without one
+  const lastTotal = c => (totals[c.at] != null && totals[c.j] == null ? acBefore(doc, totals, c.at) : null);
   const html = `<table class="rx-table ac-matrix"><thead><tr><th scope="col" class="rx-l">Broker</th><th scope="col" class="ac-sum">${cols.length ? `Since ${acMonthLabel(doc.months[base].month)}` : ''}</th>${cols.map(c =>
-    `<th scope="col">${acMonthLabel(doc.months[c.at].month)}${c.gap > 1 ? acGapMark(c.gap) : ''}</th>`).join('')}</tr></thead>
+    `<th scope="col">${acMonthLabel(doc.months[c.at].month)}${acListMark(doc.months[c.at])}${c.gap > 1 ? acGapMark(c.gap) : ''}</th>`).join('')}</tr></thead>
     <tbody>${league.map(r => row(r.name, counts(series.get(r.key)), { cls: 'ac-row', key: r.key })).join('')}</tbody>
-    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', counts(totals), { cls: 'rx-sub', tint: false })}</tfoot></table>`;
-  return { html, gaps: cols.some(c => c.gap > 1) };
+    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', counts(totals), { cls: 'rx-sub', tint: false, back: lastTotal })}</tfoot></table>`;
+  return { html, gaps: cols.some(c => c.gap > 1 || (measure !== 'clients' && measure !== 'share' && lastTotal(c))), lists: cols.some(c => acIsList(doc.months[c.at])) };
 }
 
 function acMoversHTML(b) {
@@ -544,13 +555,13 @@ function acBuildMonths(el) {
     </div>
     ${rxPanel({ title: `Additions and reductions in ${acMonthLong(AC.month)}`, meta: 'net change in each broker’s active clients on the month', body: acMoversHTML(acBridge(AC.doc, AC.month, 'd1')) })}
     ${rxPanel({ title: 'Month by month', meta: 'largest brokers first · green = clients added on the month, red = reduced, deeper = larger', body: '<div class="rx-scroll" data-ac-el="matrix"></div>',
-      foot: '<span data-ac-el="gapnote"></span>— no figure: NSE did not list the broker that month (its clients are then in “All other brokers”), or gave no exchange total. Hover a cell for both counts; select a broker for its full history.' })}
+      foot: '<span data-ac-el="gapnote"></span>— no figure: the broker is not in that month’s list (its clients are then in “All other brokers”), or there is no exchange total. Hover a cell for both counts; select a broker for its full history.' })}
     <p class="rx-foot">${AC_SOURCE}</p>
   </div>`;
   const draw = () => {
     const t = acMatrixHTML();
     el.querySelector('[data-ac-el="matrix"]').innerHTML = t.html;
-    el.querySelector('[data-ac-el="gapnote"]').textContent = t.gaps ? '† change over more than one month: NSE’s files for the months between were not kept. ' : '';
+    el.querySelector('[data-ac-el="gapnote"]').textContent = `${t.gaps ? '† change over more than one month: no figure for the months between. ' : ''}${t.lists ? AC_LIST_NOTE : ''}`;
   };
   draw();
   acOnMonth(el, 'acMonth2', 'months');
@@ -626,13 +637,14 @@ function acAboutHTML() {
   const doc = AC.doc, monthly = doc.months.filter((m, i) => i > 0 && acPrev(doc, i).gap <= 6);
   const have = new Set(monthly.map(m => m.month));
   const missing = acSlots(monthly).filter(m => !have.has(m));
-  const noTotal = doc.months.filter(m => m.total == null);
+  const noTotal = doc.months.filter(m => m.total_rows_only != null), lists = doc.months.filter(acIsList);
   return `<div class="rx-pb ac-about"><ul>
     <li><b>Active client:</b> one who traded at least once in the last twelve months in cash, F&amp;O, currency or commodity. A client with two brokers counts at both.</li>
     <li><b>Net additions are not account openings.</b> They are clients whose first trade in a year came this month, less clients whose last trade is now over a year old. A fall can therefore reflect a busy month a year ago dropping out as much as weak trading now.</li>
     <li><b>Small brokers come and go.</b> NSE’s file lists members in its complaints report, not every member, so a small broker can be missing (—) for months, mostly early in a financial year. The NSE total is NSE’s own and includes members not listed.</li>
     <li><b>Renamed companies are joined</b> (RKSV and Upstox, NextBillion and Groww, Moneylicious and Raise / Dhan, Angel Broking and Angel One, and others), from a hand-kept list.</li>
-    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${noTotal.length ? `
+    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${lists.length ? `
+    <li><b>${lists.map(m => acMonthLabel(m.month)).join(', ')} (‡)</b> come from the lists TradingQnA members copied from NSE’s file each month, because no copy of the file itself survives. Every count that can be checked against the month before or after agrees; the smallest brokers and the exchange total are not in them.</li>` : ''}${noTotal.length ? `
     <li><b>No exchange total for ${noTotal.map(m => acMonthLabel(m.month)).join(', ')}.</b> NSE printed the sum of the listed brokers there instead, so the total, shares and the change in the total are left out; brokers’ own counts stand.</li>` : ''}
   </ul></div>`;
 }

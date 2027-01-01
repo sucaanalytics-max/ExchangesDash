@@ -172,6 +172,35 @@ class Store(unittest.TestCase):
         self.assertEqual((m["clients"]["ICICI SECURITIES"][1], m["listed"], m["members"]), (800, 885, 2))
 
 
+class CopiedLists(unittest.TestCase):
+    def test_a_list_fills_only_a_missing_month_and_nses_file_replaces_it(self):
+        store = {}
+        ac.add_reading(store, reading(NEW, "", date(2026, 12, 7), 2027))
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "l.csv"
+            p.write_text("month,posted,url,member,clients\n2026-10,2026-11-09,u,ANGEL BROKING LIMITED,500\n"
+                         "2026-10,2026-11-09,u,Two Ltd,7\n2026-11,2026-12-09,u,Two Ltd,9\n")
+            self.assertEqual(ac.add_lists(store, p), ["2026-10"])
+            self.assertEqual(ac.add_lists(store, p), [])
+        m = store["2026-10"]
+        self.assertEqual((m["total"], m["listed"], m["source"], m["as_of"], m["clients"]["ANGEL ONE"][1]),
+                         (None, 507, "tradingqna", "2026-10-31", 500))
+        self.assertTrue(ac.add_reading(store, {**reading(NEW, "", date(2026, 12, 7), 2027), "month": "2026-10"}))
+        self.assertNotEqual(store["2026-10"]["source"], "tradingqna")
+
+    def test_the_lists_on_file_are_whole_and_largest_first(self):
+        import csv
+        months = {}
+        with open(ac.LISTS_PATH, newline="") as fh:
+            for r in csv.DictReader(fh):
+                months.setdefault(r["month"], []).append(r)
+        for month, rows in months.items():
+            counts = [int(r["clients"]) for r in rows]
+            self.assertEqual(counts, sorted(counts, reverse=True), month)
+            self.assertEqual(len({ac.broker_key(r["member"]) for r in rows}), len(rows), month)
+            self.assertGreaterEqual(len(rows), 80, month)
+
+
 class RowsOnlyTotal(unittest.TestCase):
     def test_a_total_that_is_just_the_sum_of_the_rows_is_not_an_exchange_total(self):
         rows = [list(r) for r in NEW]

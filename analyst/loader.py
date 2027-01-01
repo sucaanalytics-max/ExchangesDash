@@ -386,7 +386,8 @@ def _active_clients(d):
             n = b["clients"][i]
             if n is not None:
                 out.append({"month": m["month"], "as_of": m["as_of"], "broker_id": b["id"], "broker": b["name"],
-                            "member": b["member"], "clients": n, "share": n / m["total"] if m["total"] else None})
+                            "member": b["member"], "clients": n, "share": n / m["total"] if m["total"] else None,
+                            "source": m["source"]})
     return out
 
 
@@ -683,15 +684,17 @@ _reg("active_clients", f"{D}active_clients.json", _active_clients,
          "A month's change is clients with a first trade in a year less clients whose last trade is now over a year "
          "old, not account openings. A client with two brokers counts at both.",
          "NSE lists mostly members with a complaint in the year: a small broker can be absent from a month (no row), "
-         "which is not zero. March only to FY20, monthly from September 2020 with a few months missing, so check "
-         "`month` before calling a difference monthly.",
+         "which is not zero. March only to FY20, monthly from September 2020 without October and November 2020, so "
+         "check `month` before calling a difference monthly.",
+         "Ten months (source 'tradingqna') come from the lists forum members copied from NSE's file: larger brokers "
+         "only and no exchange total, so share is null.",
          "Renamed companies are joined through a hand-kept list (RENAMES in scripts/active_clients.py); `member` is "
          "the latest name filed. Published 5 to 12 days after the month end: use .raw['months'][i]['modified'] for "
          "point-in-time work."))
 _reg("active_clients_total", f"{D}active_clients.json", _key("months"),
      "NSE's exchange-wide active clients at each month end", "clients", date_key="month", caveats=_static(
          "total is null where NSE printed the exact sum of the listed rows as the exchange total (kept in "
-         "total_rows_only)."))
+         "total_rows_only), and in the ten months copied from TradingQnA (source 'tradingqna')."))
 _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
      "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
      "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",
