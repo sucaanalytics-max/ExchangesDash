@@ -3598,9 +3598,22 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .cc-top-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rx-muted); }
 .cc-top-pick[hidden] { display: none; }
 .rx-in.cc-top-sel { width: auto; text-align: left; cursor: pointer; }
-/* By underlying: NSE's figures for an underlying NSE didn't trade over the window (MCX only)
-   are real zeros, shown muted so the rows NSE competes in stand out; a real move keeps its colour */
-.rx-table tr.cc-nse-none td.cc-n:not(.rx-up):not(.rx-dn) { color: var(--rx-muted); }
+/* Competition tab: the window bar, the not-like-for-like line, the by-commodity and expiry-day tables */
+.cc-win { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px; }
+.cc-win .rx-meta { font-size: 12px; color: var(--rx-muted); }
+[data-cc="kpis"] .rx-kpis { border-width: 1px 0 0; }
+/* five tiles: a wrapped row stretches to fill, rather than leaving a grey gap */
+@media (min-width: 641px) {
+  [data-cc="kpis"] .rx-kpis, [data-cc="growkpis"] .rx-kpis { display: flex; flex-wrap: wrap; }
+  [data-cc="kpis"] .rx-kpi, [data-cc="growkpis"] .rx-kpi { flex: 1 1 180px; }
+}
+.cc-gap { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--rx-muted); }
+.cc-gap[hidden] { display: none; }
+.rx-table.cc-t thead tr + tr th:first-child { text-align: right; }
+.rx-table.cc-t .cc-div { border-left: 1px solid var(--rx-rule); }
+.rx-table.cc-t tr.cc-rest td { color: var(--rx-muted); }
+.cc-rest-n { display: inline-block; max-width: 30ch; white-space: normal; margin-right: 6px; line-height: 1.35; vertical-align: middle; }
+.cc-chip .rx-chip { white-space: normal; }
 /* Revenue at risk: the reading line, the substitution inputs */
 .cc-risk-read { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--rx-ink-2); }
 .cc-risk-read b { color: var(--rx-ink); font-weight: 600; }
@@ -3618,9 +3631,10 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   /* The daily chart's underlying and measure buttons: an even 3-column grid (6 and 3 buttons)
      instead of wrapping into ragged rows; the 1px gap shows the container's rule colour */
   .cc-ctl { flex-direction: column; }
-  .cc-ctl .rx-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rx-rule-2); }
-  .cc-ctl .rx-seg button { border-right: 0; white-space: normal; padding: 4px 6px; }
-  :where(.cc-ctl) div.rx-seg button { background: var(--rx-surface); }   /* below :hover and the pressed state */
+  .cc-win .rx-seg { width: 100%; }
+  .cc-win .rx-seg, .cc-ctl .rx-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rx-rule-2); }
+  .cc-win .rx-seg button, .cc-ctl .rx-seg button { border-right: 0; white-space: normal; padding: 4px 6px; }
+  :where(.cc-win, .cc-ctl) div.rx-seg button { background: var(--rx-surface); }   /* below :hover and the pressed state */
 }
 
 /* Revenue Summary ₹ ADR | Contracts toggle (js/23-contracts-view.js) and the
