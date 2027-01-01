@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T03:25:41Z",
+  "updated_at": "2027-01-01T03:30:30Z",
   "sensex": {
     "last": 82249.19,
     "change": 702.77,
@@ -34,7 +34,8 @@
     "fo_contracts": 592826056,
     "opt_contracts": 592826056,
     "fut_contracts": null,
-    "source": "live"
+    "source": "live",
+    "stale_since": "2027-01-01T03:25:41Z"
   },
   "stock_price": {
     "last_price": 4149.9,
