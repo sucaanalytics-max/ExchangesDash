@@ -12,9 +12,10 @@
 // 20-session ADR ≥ 5 % above the 45-session ADR (the Logic Tree's Check 1), and
 // what ADR did over the next 45 sessions, against other sessions.
 //
-// COMMODITY VIX (MCX and All views): CBOE's crude oil (OVX) and gold (GVZ)
-// volatility indices from data/commodity_vix_history.json
-// (scripts/commodity_vix.py, FRED), each with its 10-year mean ± σ, MCX's
+// COMMODITY VIX (MCX and All views): CBOE's gold (GVZ), silver (VXSLV) and crude oil
+// (OVX) volatility indices from data/commodity_vix_history.json (scripts/commodity_vix.py:
+// FRED, CBOE); natural gas has no live free index (CBOE's VXUNG
+// stopped on 3 Dec 2026). Each with its 10-year mean ± σ, MCX's
 // elasticity to each beside its India VIX one, and the same low-VIX test for MCX.
 // Each MCX session is paired with the previous US close (a day's lag).
 // ========================
@@ -239,8 +240,9 @@ async function buildVixHistoryPanel() {
 
 // ── Commodity VIX (MCX and All views) ───────────────────────────────────────
 const CVIX_URL = './data/commodity_vix_history.json';
-// [key, label, column in the file's daily rows]
-const CVIX_SERIES = [['ovx', 'OVX (crude oil)', 1], ['gvz', 'GVZ (gold)', 2]];
+// [key, label, column in the file's daily rows], in the commodity tables' order; a series the
+// file lacks (silver, until the first run that has it) is not shown
+const CVIX_SERIES = [['vxslv', 'VXSLV (silver)', 3], ['gvz', 'GVZ (gold)', 2], ['ovx', 'OVX (crude oil)', 1]];
 let cvixBuildSeq = 0;
 let CVIX = { doc: null, rowsByEx: null, key: 'ovx', range: '10y' };
 
@@ -251,6 +253,9 @@ function cvixSeriesDoc(doc, key) {
   if (!col || !s || !Array.isArray(doc.daily)) return null;
   return { stats: s.stats, daily: doc.daily.filter(r => Array.isArray(r) && r[col] > 0).map(r => [r[0], r[col]]) };
 }
+
+// The series the file holds
+function cvixShown(doc) { return CVIX_SERIES.filter(([k]) => cvixSeriesDoc(doc, k)); }
 
 // { session date: the latest close dated before it } (closes: sorted [[date, close]]):
 // an MCX session on Tuesday takes Monday's US close, Monday Friday's
@@ -265,12 +270,12 @@ function cvixLagMap(dates, closes) {
 }
 
 // MCX's elasticity to each VIX (vixFit on vixFitSample from VIX_FIT_FROM, as the India VIX
-// panel fits it): India VIX on the same day, OVX and GVZ at the previous US close.
+// panel fits it): India VIX on the same day, each commodity VIX at the previous US close.
 // [{ key, label, fit }]
 function cvixMcxFits(mcxRows, nseRows, doc) {
   const dates = (mcxRows || []).filter(r => r && r.date && !r.modelled).map(r => r.date);
   const out = [{ key: 'india', label: 'India VIX, same day', fit: nseRows ? vixFit(vixFitSample(mcxRows, vixByDate(nseRows), VIX_FIT_FROM, 'mcx')) : null }];
-  CVIX_SERIES.forEach(([key, label]) => {
+  cvixShown(doc).forEach(([key, label]) => {
     const sd = cvixSeriesDoc(doc, key);
     out.push({ key, label: `${label}, previous US close`, fit: sd ? vixFit(vixFitSample(mcxRows, cvixLagMap(dates, sd.daily), VIX_FIT_FROM, 'mcx')) : null });
   });
@@ -287,34 +292,35 @@ function cvixFitsHTML(fits) {
 }
 
 function renderCommodityVixPanel(el) {
-  const title = 'Commodity VIX: OVX and GVZ, 10-year mean ± SD';   // h2 is set in capitals: σ would become Σ
+  const title = 'Commodity VIX: 10-year mean ± SD';   // h2 is set in capitals: σ would become Σ
   const yrs = (VIX_HIST_RANGES.find(r => r[0] === CVIX.range) || VIX_HIST_RANGES[0])[2];
-  const series = CVIX_SERIES.find(x => x[0] === CVIX.key) || CVIX_SERIES[0];
+  const shown = cvixShown(CVIX.doc);
+  const series = shown.find(x => x[0] === CVIX.key) || shown[0] || CVIX_SERIES[0];
   const m = vixHistModel(cvixSeriesDoc(CVIX.doc, series[0]), yrs);
   if (!m) {
-    el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>No commodity VIX history yet</b>The OVX / GVZ file is written by the NSE job; it appears after its first run.</div>' });
+    el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>No commodity VIX history yet</b>The file is written by the NSE job; it appears after its first run.</div>' });
     return;
   }
-  const latest = CVIX_SERIES.map(([k, label]) => {
+  const latest = shown.map(([k, label]) => {
     const mm = vixHistModel(cvixSeriesDoc(CVIX.doc, k), 10);
     return mm ? rxChip(`${label.split(' ')[0]} ${fmtNum(mm.latest.vix, 2)} · z ${vixHistZ(mm.latest.z)}`, Math.abs(mm.latest.z) >= 1 ? 'warn' : '') : '';
   }).join(' ');
   const mcx = CVIX.rowsByEx && CVIX.rowsByEx.mcx;
   const fits = mcx ? cvixMcxFits(mcx, CVIX.rowsByEx.nse, CVIX.doc) : null;
   const dates = mcx ? mcx.filter(r => r && !r.modelled).map(r => r.date) : [];
-  const tests = mcx ? CVIX_SERIES.map(([k, label]) => {
+  const tests = mcx ? shown.map(([k, label]) => {
     const sd = cvixSeriesDoc(CVIX.doc, k), mm = sd && vixHistModel(sd, 10);
     return [`MCX · ${label.split(' ')[0]}`, mm ? vixLowRising(mcx, cvixLagMap(dates, sd.daily), mm.mean, mm.sd) : null];
   }) : null;
   el.innerHTML = rxPanel({
     title,
-    meta: `CBOE, daily US closes from FRED · mean and σ over ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
-    right: latest + ' ' + rxSeg('cvixKey', CVIX_SERIES.map(([k, label]) => [k, label]), series[0], 'Series')
+    meta: `CBOE, daily US closes · mean and σ over ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
+    right: latest + ' ' + rxSeg('cvixKey', shown.map(([k, label]) => [k, label]), series[0], 'Series')
       + rxSeg('cvixRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), CVIX.range, 'Years shown'),
     body: `<div class="rx-pb">${vixHistLegend(m, series[1])}${rxCanvas('cvixChart')}</div>
       ${fits ? `<div class="rx-pb"><h3 class="cvix-h">MCX's sensitivity to each VIX</h3>${cvixFitsHTML(fits)}</div>` : ''}
       ${tests ? `<div class="rx-pb"><h3 class="cvix-h">Low commodity VIX and rising MCX ADR</h3>${vixLowRisingHTML(tests, 'that VIX')}</div>` : ''}`,
-    foot: `MCX's revenue is mostly crude and bullion options, so OVX and GVZ are its VIX. Each MCX session (it trades to 23:30 IST, into the US session) is paired with the previous US close. Elasticity: ln(revenue ÷ its 45-session average) on ln(VIX ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. The low-VIX test is the India VIX one with that VIX: descriptive, as z uses today's 10-year mean and σ.`,
+    foot: `MCX's revenue is mostly crude and bullion options, so these are its VIX. ${shown.some(x => x[0] === 'vxslv') ? 'Silver is CBOE\'s file, with Yahoo\'s closes for Feb 2022 to May 2025, which it lacks. ' : ''}Natural gas is not shown: CBOE\'s index for it (VXUNG) stopped in Dec 2026 and CME\'s (NGVL) is licensed. Each MCX session (it trades to 23:30 IST, into the US session) is paired with the previous US close. Elasticity: ln(revenue ÷ its 45-session average) on ln(VIX ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. The low-VIX test is the India VIX one with that VIX: descriptive, as z uses today's 10-year mean and σ.`,
     attrs: 'id="commodityVixInner"',
   });
   rxOnSeg(el, 'cvixKey', v => { CVIX.key = v; renderCommodityVixPanel(el); });

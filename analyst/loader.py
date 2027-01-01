@@ -331,7 +331,8 @@ def _india_vix_window(d):
 
 
 def _commodity_vix(d):
-    return [{"date": r[0], "ovx": r[1], "gvz": r[2]} for r in d.get("daily", []) if len(r) >= 3]
+    return [{"date": r[0], "ovx": r[1], "gvz": r[2], "vxslv": r[3] if len(r) > 3 else None}
+            for r in d.get("daily", []) if len(r) >= 3]
 
 
 def _commodity_vix_window(d):
@@ -637,7 +638,8 @@ _reg("india_vix_history", f"{D}india_vix_history.json", _india_vix,
                      "off. The window's n, mean, sample sd and the latest close's z and pct_below are "
                      "in meta['window'] (raw['stats'])."))
 _reg("commodity_vix_history", f"{D}commodity_vix_history.json", _commodity_vix,
-     "CBOE crude oil (OVX) and gold (GVZ) volatility index closes over the last 10 years (FRED), "
+     "CBOE crude oil (OVX), gold (GVZ; both FRED) and silver (VXSLV; CBOE, Yahoo for Feb 2022 to May "
+     "2025) volatility index closes over the last 10 years, "
      "the MCX view's commodity VIX panel's input", "index points", extra_meta=_commodity_vix_window,
      optional=True,
      caveats=_static("US closes, dated by the US session: the dashboard pairs each MCX session with the "
