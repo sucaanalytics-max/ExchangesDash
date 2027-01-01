@@ -684,9 +684,9 @@ _reg("active_clients", f"{D}active_clients.json", _active_clients,
          "A month's change is clients with a first trade in a year less clients whose last trade is now over a year "
          "old, not account openings. A client with two brokers counts at both.",
          "NSE lists mostly members with a complaint in the year: a small broker can be absent from a month (no row), "
-         "which is not zero. March only to FY20, monthly from September 2020 without October and November 2020, so "
-         "check `month` before calling a difference monthly.",
-         "Nine months (source 'tradingqna') come from the lists forum members copied from NSE's file: larger brokers "
+         "which is not zero. March only to FY20, monthly from September 2020, so check `month` before "
+         "calling a difference monthly.",
+         "Seven months (source 'tradingqna') come from the lists forum members copied from NSE's file: larger brokers "
          "only and no exchange total, so share is null.",
          "Renamed companies are joined through a hand-kept list (RENAMES in scripts/active_clients.py); `member` is "
          "the latest name filed. Published 5 to 12 days after the month end: use .raw['months'][i]['modified'] for "
@@ -694,7 +694,8 @@ _reg("active_clients", f"{D}active_clients.json", _active_clients,
 _reg("active_clients_total", f"{D}active_clients.json", _key("months"),
      "NSE's exchange-wide active clients at each month end", "clients", date_key="month", caveats=_static(
          "total is null where NSE printed the exact sum of the listed rows as the exchange total (kept in "
-         "total_rows_only), and in the nine months copied from TradingQnA (source 'tradingqna')."))
+         "total_rows_only), and in six of the seven months copied from TradingQnA (source 'tradingqna'). "
+         "total_about then gives a rounded total others reported, where there is one: not for shares or changes."))
 _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
      "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
      "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",
