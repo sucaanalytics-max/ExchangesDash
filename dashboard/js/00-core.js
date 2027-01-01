@@ -668,8 +668,8 @@ const NAV_ICONS = {
 // the rest of premium per contract, futures and cash, under the NSE and BSE views
 // Logic Tree (js/26-logic-tree.js): the desk's ADR momentum × valuation tree, live,
 // under each exchange's own view
-// VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX and All, the
-// commodity VIX; under every exchange view, after Regression where there is one
+// VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX (first) and All, its
+// commodities' volatility; under every exchange view, after Regression where there is one
 // Commodities (js/19-mcx-commodity-ledger.js, js/19-mcx-top-commodities.js): MCX's revenue by
 // commodity and the top commodities by month, under the MCX view
 // Traded Volume (js/23-traded-volume.js): NSE's and BSE's cash volume with delivery, and F&O
@@ -763,7 +763,7 @@ const TAB_TITLES = {
     revenue: 'Revenue Summary',
     prediction: 'Revenue Predictor',
     share: 'Regression',
-    vix: 'VIX — India VIX and commodity VIX',
+    vix: 'VIX — commodity volatility and India VIX',
     commodities: 'Commodities — silver, gold, crude oil and natural gas',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',

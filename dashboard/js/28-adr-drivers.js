@@ -31,6 +31,8 @@ const ADRD_FIT_FROM = '2025-02-01';
 const ADRD_RANGES = [['3m', '3 M', 13], ['6m', '6 M', 26], ['1y', '1 Y', 52], ['fit', 'Since Feb 25', null]];
 // [key, label, weeks in each of the two periods compared: the latest weeks against as many before]
 const ADRD_COMPARE = [['w1', '1 wk', 1], ['w4', '4 wks', 4], ['w13', '13 wks', 13]];
+// The panel's title; the ADR Drivers tab is another split
+const ADRD_TITLE = 'What moved ADR: contracts or India VIX';
 let ADRD = { ex: null, view: null, range: '1y', cmp: 'w4', rowsByEx: null };
 let adrdBuildSeq = 0;
 
@@ -178,9 +180,11 @@ function adrdModel(rowsByEx, ex, range, cmp) {
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────
+// Told apart by colour-blind readers too (contracts was the model blue, next to VIX's purple);
+// revenue per contract is a dashed grey line, so ADR's orange and it never rest on hue alone
 function adrdColors() {
   const vix = (getComputedStyle(document.documentElement).getPropertyValue('--vix-accent') || '').trim() || '#6B4FBB';
-  return { adr: RX.rev, c: RX.model, vix, rpc: RX.pos, other: RX.grey, fees: '#8E5BB5', cash: RX.above };
+  return { adr: RX.rev, c: '#1492A6', vix, rpc: RX.muted, other: RX.grey, fees: '#B8286B', cash: '#C9822B' };
 }
 
 // "4 weeks to 30 Nov" style label of a period
@@ -224,11 +228,11 @@ function renderAdrDriversPanel(el) {
   const ex = ADRD.ex;
   const name = SHARE_EXCHANGE_NAMES[ex] || ex.toUpperCase();
   const m = adrdModel(ADRD.rowsByEx, ex, ADRD.range, ADRD.cmp);
-  const title = 'ADR drivers: contracts and India VIX';
+  const title = ADRD_TITLE;
   const controls = rxSeg('adrdEx', ADRD_EXCHANGES.map(e => [e, SHARE_EXCHANGE_NAMES[e] || e.toUpperCase()]), ex, 'Exchange');
   if (m.view.length < 2) {
     el.innerHTML = rxPanel({ title, right: controls, body: `<div class="rx-empty"><b>Not enough weeks</b>${name} has too few complete weeks with contracts and VIX.</div>` });
-    rxOnSeg(el, 'adrdEx', v => { ADRD.ex = v; renderAdrDriversPanel(el); });
+    rxOnSeg(el, 'adrdEx', v => { ADRD.ex = v; vixRedraw(el, () => renderAdrDriversPanel(el)); });
     return;
   }
   const col = adrdColors();
@@ -236,29 +240,29 @@ function renderAdrDriversPanel(el) {
   const b = m.bridge;
   el.innerHTML = rxPanel({
     title,
-    meta: `${name} · weekly averages · ₹ Cr a session at standard rates${b ? ` · ${adrdPeriodText(b.p1)} vs ${adrdPeriodText(b.p0)}` : ''}`,
+    meta: `${name}${b ? ` · ${adrdPeriodText(b.p1)} vs ${adrdPeriodText(b.p0)}` : ''}`,
     right: controls + ' ' + `<span class="rx-lbl">Compare</span> ` + rxSeg('adrdCmp', ADRD_COMPARE.map(([k, label]) => [k, label]), ADRD.cmp, 'Latest weeks against as many weeks before'),
     body: `<div class="rx-pb">${adrdKpisHTML(m)}
-      <div class="rx-bar" style="margin-top:10px"><div class="rx-grp"><span class="rx-lbl">Range</span>${rxSeg('adrdRange', ADRD_RANGES.map(([k, label]) => [k, label]), ADRD.range, 'Weeks shown')}</div></div>
+      <div class="vix-chart-bar"><h3 class="vix-h">Each driver by week, first week = 100</h3>${rxSeg('adrdRange', ADRD_RANGES.map(([k, label]) => [k, label]), ADRD.range, 'Weeks shown')}</div>
       ${rxLegend([
         { label: 'ADR', color: col.adr, kind: 'line' }, { label: 'F&amp;O contracts a day', color: col.c, kind: 'line' },
         { label: 'India VIX', color: col.vix, kind: 'line' }, { label: 'Revenue per contract', color: col.rpc, kind: 'dash' },
       ])}
       ${rxCanvas('adrdLines')}
-      <h3 class="rx-lbl" style="margin:14px 0 4px">Each week against the range's average week (₹${fmtNum(m.avg.adr, 1)} Cr): what moved it</h3>
+      <h3 class="vix-h">What put each week above or below the average week (₹${fmtNum(m.avg.adr, 1)} Cr)</h3>
       ${rxLegend([
         { label: 'Contracts', color: col.c }, { label: 'India VIX', color: col.vix }, { label: 'Other per contract', color: col.other },
         ...(hasFees ? [{ label: 'Fee rate', color: col.fees }] : []),
         { label: 'Cash', color: col.cash }, { label: 'ADR vs average', color: RX.ink, kind: 'line' },
       ])}
       ${rxCanvas('adrdBars')}</div>`,
-    foot: `Upper chart: each series indexed to 100 in the range's first week (${rxDate(m.view[0].week)}); hover for the levels.`,
+    foot: `₹ Cr a session at standard rates, weekly averages. The first chart sets the week of ${rxDate(m.view[0].week)} to 100; hover or tap for the levels.`,
     how: adrdHowHTML(m),
     attrs: 'id="adrDriversPanelInner"',
   });
-  rxOnSeg(el, 'adrdEx', v => { ADRD.ex = v; renderAdrDriversPanel(el); });
-  rxOnSeg(el, 'adrdCmp', v => { ADRD.cmp = v; renderAdrDriversPanel(el); });
-  rxOnSeg(el, 'adrdRange', v => { ADRD.range = v; renderAdrDriversPanel(el); });
+  rxOnSeg(el, 'adrdEx', v => { ADRD.ex = v; vixRedraw(el, () => renderAdrDriversPanel(el)); });
+  rxOnSeg(el, 'adrdCmp', v => { ADRD.cmp = v; vixRedraw(el, () => renderAdrDriversPanel(el)); });
+  rxOnSeg(el, 'adrdRange', v => { ADRD.range = v; vixRedraw(el, () => renderAdrDriversPanel(el)); });
 
   const v = m.view, f0 = v[0];
   const labels = v.map(w => fmtChartDate(w.week));
@@ -320,13 +324,15 @@ async function buildAdrDriversPanel() {
   const el = document.getElementById('adrDriversPanel');
   if (!el || isViewKey(currentExchange)) return;
   const seq = ++adrdBuildSeq;
+  // NSE and BSE figures only, so not on MCX's own view
+  if (currentExchange === 'mcx') { el.innerHTML = ''; return; }
   const { rowsByEx, sigs } = await loadCrossExchangeRows(ADRD_EXCHANGES, () => {
-    if (!el.firstChild) el.innerHTML = rxPanel({ title: 'ADR drivers: contracts and India VIX', body: '<div class="rx-empty"><b>Loading NSE and BSE data…</b></div>' });
+    if (!el.firstChild) el.innerHTML = rxPanel({ title: ADRD_TITLE, body: '<div class="rx-empty"><b>Loading NSE and BSE data…</b></div>' });
   });
   if (seq !== adrdBuildSeq) return;   // a later build took over while loading
   registerCrossPanel('adrd', sigs, buildAdrDriversPanel, 'adrDriversPanel');
   if (!rowsByEx.nse) {
-    el.innerHTML = rxPanel({ title: 'ADR drivers: contracts and India VIX', body: '<div class="rx-empty"><b>Couldn\'t load NSE data</b>Try again in a moment.</div>' });
+    el.innerHTML = rxPanel({ title: ADRD_TITLE, body: '<div class="rx-empty"><b>Couldn\'t load NSE data</b>Try again in a moment.</div>' });
     return;
   }
   ADRD.rowsByEx = rowsByEx;

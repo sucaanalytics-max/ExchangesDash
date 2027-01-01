@@ -332,20 +332,25 @@ function vixTickerNow() {
 }
 
 // ========================
-// VIX PANEL — the sensitivity and week-on-week VIX tables in #vixPanel, first on
-// the VIX tab (until 10 Dec 2026 below the Revenue Summary sub-tabs). The same in
-// every exchange view: NSE, BSE and MCX are loaded whatever the switcher shows (loadCrossExchangeRows: the shown
+// VIX PANEL — the sensitivity and week-by-week VIX tables in #vixPanel on the VIX tab,
+// side by side on a wide screen (until 10 Dec 2026 below the Revenue Summary sub-tabs).
+// An exchange's own view leads with its figures (vixPanelModel's `focus`); NSE, BSE
+// and MCX are loaded whatever the switcher shows (loadCrossExchangeRows: the shown
 // exchange is DATA, the others come from the shared cache; the panel re-draws
 // itself when those change, see CROSS_PANELS in 01-data.js).
 // ========================
 const VIX_EXCHANGES = ['nse', 'bse', 'mcx'];
+// Weeks in the week-by-week table: a quarter, about as tall as the level table beside it
+const VIX_WEEKS = 13;
 let vixBuildSeq = 0;      // latest build; an older one still loading yields to it
 let VIX_PANEL = null;     // { model, today } the panel was last drawn from (today: vixTodayKey)
 
 // Fits, bases, the fit samples' range of VIX ÷ VIXMA45 (exp x, over every
 // exchange's sample) and the weekly rows from each exchange's daily_all (null
 // where an exchange is missing). `now` is for weeks in progress (vixWeeklyRows).
-function vixPanelModel(rowsByEx, now = Date.now()) {
+// `focus`: the exchange whose own view this is (null in a combined view): its
+// columns lead the sensitivity table and the weekly rows carry its ADR, not the Total's.
+function vixPanelModel(rowsByEx, now = Date.now(), focus = null) {
   const nse = rowsByEx.nse || [];
   const vmap = vixByDate(nse);
   const perEx = {};
@@ -364,9 +369,10 @@ function vixPanelModel(rowsByEx, now = Date.now()) {
   // 22-weekly-adr.js, which loads after this file and is called only at run time),
   // with that panel's per-exchange rule for weeks in progress.
   const missing = VIX_EXCHANGES.filter(ex => !perEx[ex]);
-  const totals = missing.length ? null : vixWeeklyAdrTotals(rowsByEx, weeklyAdrContext(nse, now));
+  const totals = (focus ? !perEx[focus] : missing.length) ? null
+    : vixWeeklyAdrTotals(rowsByEx, weeklyAdrContext(nse, now), focus ? [focus] : VIX_EXCHANGES);
   return { perEx, vix45: vixMean(nse), range: min <= max ? { min, max } : null,
-           weekly: vixWeeklyRows(nse, totals, 8, now), missing,
+           weekly: vixWeeklyRows(nse, totals, VIX_WEEKS, now), missing, focus,
            nseLast: nse.length ? nse[nse.length - 1].date : null };
 }
 
@@ -375,42 +381,65 @@ function vixPanelModel(rowsByEx, now = Date.now()) {
 // sum of each exchange's actual average per session that week, as that panel's
 // Total, excl naming the exchanges with no such week, inProgress when any
 // exchange's week in it is not complete; null when none has it.
-function vixWeeklyAdrTotals(rowsByEx, ctx = null) {
+function vixWeeklyAdrTotals(rowsByEx, ctx = null, exs = VIX_EXCHANGES) {
   const byWeek = {};
-  VIX_EXCHANGES.forEach(ex => { byWeek[ex] = new Map(weeklyAdrWeeks(rowsByEx[ex] || [], ex, ctx).map(w => [w.week, w])); });
+  exs.forEach(ex => { byWeek[ex] = new Map(weeklyAdrWeeks(rowsByEx[ex] || [], ex, ctx).map(w => [w.week, w])); });
   return week => {
-    const have = VIX_EXCHANGES.filter(ex => byWeek[ex].has(week));
+    const have = exs.filter(ex => byWeek[ex].has(week));
     if (!have.length) return null;
-    return { avg: have.reduce((s, ex) => s + byWeek[ex].get(week).avg, 0), excl: VIX_EXCHANGES.filter(ex => !have.includes(ex)),
+    return { avg: have.reduce((s, ex) => s + byWeek[ex].get(week).avg, 0), excl: exs.filter(ex => !have.includes(ex)),
              inProgress: have.some(ex => !byWeek[ex].get(week).complete) };
   };
 }
+
+// What a 10 % higher VIX goes with for a fit: revenue's change as a fraction (1.1^β − 1)
+function vixLift10(beta) {
+  return Number.isFinite(beta) ? Math.pow(1.1, beta) - 1 : null;
+}
+
+// Below this much added R², VIX is called a weak guide to an exchange's revenue
+const VIX_WEAK_R2 = 0.05;
 
 function vixFitChip(ex, p) {
   const name = ex.toUpperCase();
   if (!p) return rxChip(`${name}: no data`, 'warn');
   if (!p.fit) return rxChip(`${name}: no fit (${p.n} days, needs 60)`, 'warn');
   const f = p.fit;
-  return `<span class="vix-fit" title="${escHtml(`${name}: elasticity of revenue to VIX, ${f.n} days since ${rxDate(VIX_FIT_FROM)}. R² ${fmtNum(f.r2, 2)} with ${f.bExpiry != null ? 'weekday, expiry-day and pre-expiry-day' : 'weekday'} dummies, ${fmtNum(f.r2Dow, 2)} with the dummies alone; the VIX term adds ${fmtNum(f.r2Vix, 2)}.`)}">${rxChip(`${name} β ${fmtNum(f.beta, 2)} · n ${f.n} · R² (VIX) ${fmtNum(f.r2Vix, 2)}`, 'data')}</span>`;
+  const weak = f.r2Vix < VIX_WEAK_R2;
+  return `<span class="vix-fit" title="${escHtml(`${name}: β ${fmtNum(f.beta, 2)} over ${f.n} days since ${rxDate(VIX_FIT_FROM)}; VIX explains ${fmtNum(f.r2Vix * 100, 0)} % of its daily swings`)}">${rxChip(`${name} ${rxSignedPct(vixLift10(f.beta))}${weak ? ' · weak link' : ''}`, weak ? '' : 'data')}</span>`;
+}
+
+// The sensitivity table's columns after VIX and "vs average", as [key, heading, class]:
+// in an exchange's own view its ADR and % lead and are shaded, and the Total's % (the
+// All view's figure) is left out
+function vixSensCols(focus) {
+  const name = ex => ex.toUpperCase();
+  if (!focus) return [...VIX_EXCHANGES.map(ex => [ex, name(ex), '']), ['total', 'Total', 'rx-strong'], ['totalPct', 'Total %', '']];
+  return [[focus, name(focus), 'rx-strong vix-foc'], ['pct', `${name(focus)} %`, 'vix-foc'],
+    ...VIX_EXCHANGES.filter(ex => ex !== focus).map(ex => [ex, name(ex), '']), ['total', 'Total', '']];
 }
 
 // The sensitivity table's <tbody> rows ('' when NSE's rows hold no VIX)
 function vixSensitivityBodyHTML(model, ticker) {
-  const { perEx, vix45, range } = model;
+  const { perEx, vix45, range, focus } = model;
   const rows = vixSensitivityRows(perEx, vix45, ticker ? ticker.last : null, range);
   if (!rows.length) return '';
   const cr = v => (v == null || !isFinite(v) ? '—' : fmtNum(v, 2));
   const todayTag = !ticker ? '' : ticker.kind === 'close'
     ? `latest close${ticker.source === 'daily' ? ` · ${escHtml(fmtTradeDate(ticker.when))}` : ''}`
     : ticker.kind === 'preopen' ? 'pre-open' : 'today';
+  const cell = (r, key) => (key === 'total' ? cr(r.total)
+    : key === 'totalPct' ? (r.kind === 'base' ? '—' : rxSignedPct(r.totalPct))
+      : key === 'pct' ? (r.kind === 'base' || r.adr[focus] == null ? '—' : rxSignedPct(r.adr[focus] / perEx[focus].adr - 1))
+        : cr(r.adr[key]));
+  const cols = vixSensCols(focus);
   return rows.map(r => {
     const cls = [r.kind === 'today' ? 'vix-today' : r.kind === 'base' ? 'vix-base' : '', r.outside ? 'vix-outside' : ''].filter(Boolean).join(' ');
     const label = r.kind === 'today' ? `${fmtNum(r.vix, 2)} <span class="vix-tag">${todayTag}</span>`
-      : r.kind === 'base' ? `${fmtNum(r.vix, 2)} <span class="vix-tag">45-day avg (base)</span>` : fmtNum(r.vix, 0);
+      : r.kind === 'base' ? `${fmtNum(r.vix, 2)} <span class="vix-tag">45-day average</span>` : fmtNum(r.vix, 0);
     return `<tr${cls ? ` class="${cls}"` : ''}${r.outside ? ' title="VIX ÷ VIX45 is outside the range of VIX ÷ its 45-session mean in the fit sample: the projection extrapolates"' : ''}>
       <td>${label}</td><td class="vix-pv">${r.kind === 'base' ? '—' : rxSignedPct(r.pctVsBase)}</td>
-      ${VIX_EXCHANGES.map(ex => `<td>${cr(r.adr[ex])}</td>`).join('')}
-      <td class="rx-strong">${cr(r.total)}</td><td>${r.kind === 'base' ? '—' : rxSignedPct(r.totalPct)}</td></tr>`;
+      ${cols.map(([key, , c]) => `<td${c ? ` class="${c}"` : ''}>${cell(r, key)}</td>`).join('')}</tr>`;
   }).join('');
 }
 
@@ -418,11 +447,14 @@ function vixSensitivityHTML(model, ticker) {
   const body = vixSensitivityBodyHTML(model, ticker);
   if (!body) return '<div class="rx-empty"><b>No India VIX in NSE\'s daily data</b></div>';
   return `<div class="rx-scroll"><table class="rx-table vix-sens">
-    <thead><tr><th>VIX</th><th class="vix-pv">% vs 45-day avg VIX</th><th>NSE</th><th>BSE</th><th>MCX</th><th>Total <span class="vix-unit">₹ Cr/day</span></th><th>Total %</th></tr></thead>
+    <thead><tr><th scope="col">India VIX</th><th scope="col" class="vix-pv">vs 45-day avg</th>${vixSensCols(model.focus)
+    .map(([, label, c]) => `<th scope="col"${c.includes('vix-foc') ? ' class="vix-foc"' : ''}>${label}</th>`).join('')}</tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
 
-function vixWeeklyHTML(weekly) {
+// VIX's own changes stay in ink: a rising VIX is neither good nor bad by itself, so
+// green and red are kept for revenue
+function vixWeeklyHTML(weekly, focus = null) {
   if (!weekly.length) return '<div class="rx-empty"><b>No NSE sessions</b></div>';
   const v = x => (x == null ? '—' : fmtNum(x, 2));
   const pts = x => (x == null ? '—' : `${x >= 0 ? '+' : '−'}${fmtNum(Math.abs(x), 2)}`);
@@ -430,10 +462,10 @@ function vixWeeklyHTML(weekly) {
   const body = weekly.map(w => `<tr${w.inProgress ? ' class="vix-wip"' : ''}>
       <td>${escHtml(w.label)}${w.inProgress ? ` ${rxChip('in progress')}` : ''}</td><td class="vix-nar">${w.sessions}</td>
       <td>${v(w.avgVix)}</td><td>${v(w.closeVix)}</td>
-      <td class="vix-nar${w.chgPts == null ? '' : w.chgPts >= 0 ? ' rx-up' : ' rx-dn'}">${pts(w.chgPts)}</td><td${cls(w.chgPct)}>${rxSignedPct(w.chgPct)}</td>
+      <td class="vix-nar">${pts(w.chgPts)}</td><td>${rxSignedPct(w.chgPct)}</td>
       <td class="rx-strong">${v(w.totalAdr)}${w.totalAdr != null && w.totalExcl && w.totalExcl.length ? ` <span class="wadr-excl" title="No such week in ${w.totalExcl.map(e => e.toUpperCase()).join(' or ')}'s data: Total leaves it out, and its ADR WoW % is shown only against a Total of the same exchanges">excl. ${w.totalExcl.map(e => e.toUpperCase()).join(', ')}</span>` : ''}</td><td${cls(w.totalPct)}>${rxSignedPct(w.totalPct)}</td></tr>`).join('');
   return `<div class="rx-scroll"><table class="rx-table vix-weekly">
-    <thead><tr><th>Week</th><th class="vix-nar">Sessions</th><th>Avg VIX</th><th>Week-end VIX</th><th class="vix-nar">WoW pts</th><th>VIX WoW %</th><th>Total ADR <span class="vix-unit">₹ Cr</span></th><th>ADR WoW %</th></tr></thead>
+    <thead><tr><th scope="col">Week</th><th scope="col" class="vix-nar">Sessions</th><th scope="col">Avg VIX</th><th scope="col">Week-end VIX</th><th scope="col" class="vix-nar">Change, pts</th><th scope="col">Change, %</th><th scope="col">${focus ? focus.toUpperCase() : 'Total'} ADR</th><th scope="col">ADR change</th></tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
 
@@ -442,56 +474,115 @@ function vixHowHTML(model) {
   return rxHow('How this is worked out', `<ul>
     <li><b>Short term:</b> each row is the average daily revenue to expect over the next few weeks if India VIX holds at that level, scaled from the last 45 sessions: ADR(V) = ADR45 × (V ÷ VIX45)<sup>β</sup>. ADR45 is each exchange's mean daily revenue over its last 45 sessions; VIX45 is NSE's mean VIX over its last 45.</li>
     <li><b>Why VIX moves revenue:</b> options are billed on premium, and premiums rise with volatility, so a higher VIX lifts options revenue (and trading activity with it).</li>
-    <li><b>MCX:</b> trades commodities, so India VIX (Nifty volatility) explains little of it: its β is small and its R² (VIX) near zero.</li>
+    <li><b>MCX:</b> trades commodities, so India VIX (Nifty volatility) explains little of it: its β is small and its R² (VIX) near zero. Its own volatility indices are on the MCX view.</li>
+    <li><b>The fits today:</b> ${VIX_EXCHANGES.map(ex => { const f = model.perEx[ex] && model.perEx[ex].fit; return f ? `${ex.toUpperCase()} β ${fmtNum(f.beta, 2)}, R² (VIX) ${fmtNum(f.r2Vix, 2)}, ${f.n} days` : `${ex.toUpperCase()} no fit`; }).join('; ')}. The chips say the same as the change in revenue that goes with a 10 % higher VIX (1.1<sup>β</sup> − 1); "weak link" marks an R² (VIX) under ${fmtNum(VIX_WEAK_R2, 2)}, where VIX says little about any one day.</li>
     <li><b>Fit:</b> per exchange by least squares on daily rows from ${rxDate(VIX_FIT_FROM)} (after SEBI's F&amp;O curbs): ln(revenue ÷ previous 45-session mean) on weekday dummies, for NSE and BSE also an expiry-day and a pre-expiry-day dummy (each exchange's weekly expiry, moved earlier for a holiday, and the session on the scheduled weekday before it; the expiry weekday changed on 1 Sep 2025, so weekday dummies alone cannot hold the expiry spike), and ln(VIX ÷ previous 45-session mean VIX). β is the elasticity; R² (VIX) is what the VIX term adds over those dummies alone. VIX is NSE's daily close, joined by date; BSE and MCX days with no NSE session are left out, and MCX's modelled rows (before 2 Sep 2024) are never used.</li>
     <li><b>Basis:</b> total revenue at standard rates for NSE and BSE; MCX as reported (fut + opt, source values, not re-priced), whatever the exchange switcher shows.${feeStepCaveat(['nse', 'bse'])}${r ? ` Grey rows extrapolate: the model is fitted on VIX ÷ its previous 45-session mean, which ran from ${fmtNum(r.min, 2)} to ${fmtNum(r.max, 2)} in the fit sample${model.vix45 > 0 ? ` (VIX ${fmtNum(r.min * model.vix45, 2)}–${fmtNum(r.max * model.vix45, 2)} against today's VIX45 of ${fmtNum(model.vix45, 2)})` : ''}, and a grey row's VIX ÷ VIX45 lies outside that range.` : ''}</li>
-    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, the same Total as the week-on-week average daily revenue panel on the Revenue Summary. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR WoW % is then left blank.</li>
+    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, the same Total as the week-on-week average daily revenue panel on the Revenue Summary. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR change is then left blank. In an exchange's own view the ADR is that exchange's alone.</li>
   </ul>`);
 }
 
 // The sensitivity panel's footnote (the only other part that depends on the ticker)
 function vixSensitivityFoot(model, ticker) {
-  const { perEx } = model;
+  const { perEx, focus } = model;
   const missing = VIX_EXCHANGES.filter(ex => !perEx[ex] || !perEx[ex].fit);
   const tickerNote = !ticker ? 'no India VIX reading, so no today row'
-    : ticker.kind === 'close' ? `today's row uses the latest close, ${fmtNum(ticker.last, 2)}`
-      : `today's row uses the ${ticker.kind === 'live' ? 'live' : ticker.kind === 'preopen' ? 'pre-open' : 'last (delayed)'} reading, ${fmtNum(ticker.last, 2)}`;
-  return `Highlighted: ${tickerNote}. Total % is against the summed 45-session ADR${missing.length ? `; ${missing.map(e => e.toUpperCase()).join(', ')} without a fit ${missing.length === 1 ? 'is' : 'are'} left out of Total` : ''}.`;
+    : ticker.kind === 'close' ? `the latest close, ${fmtNum(ticker.last, 2)}`
+      : `the ${ticker.kind === 'live' ? 'live' : ticker.kind === 'preopen' ? 'pre-open' : 'last (delayed)'} reading, ${fmtNum(ticker.last, 2)}`;
+  return `Highlighted: ${tickerNote}. ${focus ? focus.toUpperCase() : 'Total'} % is against ${focus ? 'its' : 'the summed'} 45-session ADR. Grey: beyond the range the model was fitted on${missing.length ? `. ${missing.map(e => e.toUpperCase()).join(', ')} without a fit ${missing.length === 1 ? 'is' : 'are'} left out of Total` : ''}.`;
 }
 
 // The week-on-week panel's footnote: what Total ADR is, or which exchange's
 // data is missing when it is blank
 function vixWeeklyFoot(model) {
-  const missing = model.missing || [];
+  const focus = model.focus;
+  const missing = (model.missing || []).filter(ex => !focus || ex === focus);
+  if (focus && !missing.length) return `${focus.toUpperCase()} ADR: its average revenue per session that week, ₹ Cr/day (${feeUnitLabelFor([focus])}). The All view has the three exchanges' Total.`;
   if (missing.length) {
     const names = missing.map(e => e.toUpperCase());
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-    return `Total ADR and ADR WoW % are blank: ${list} data couldn't be loaded, and Total ADR needs NSE + BSE + MCX. Try again in a moment.`;
+    return focus ? `ADR is blank: ${list} data couldn't be loaded. Try again in a moment.`
+      : `Total ADR and its change are blank: ${list} data couldn't be loaded, and Total ADR needs NSE + BSE + MCX. Try again in a moment.`;
   }
-  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week, as in the Revenue Summary's week-on-week average daily revenue panel; "excl." marks a week an exchange's data does not have, and ADR WoW % then compares only Totals of the same exchanges.`;
+  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week, as in the Revenue Summary's week-on-week average daily revenue panel; "excl." marks a week an exchange's data does not have, and the ADR change then compares only Totals of the same exchanges.`;
 }
 
 function renderVixPanel(el, model, ticker) {
-  const { perEx, nseLast } = model;
-  const chips = VIX_EXCHANGES.map(ex => vixFitChip(ex, perEx[ex])).join(' ');
+  const { perEx, nseLast, focus } = model;
+  const chips = (focus ? [focus, ...VIX_EXCHANGES.filter(ex => ex !== focus)] : VIX_EXCHANGES).map(ex => vixFitChip(ex, perEx[ex])).join(' ');
   const sens = rxPanel({
-    title: 'India VIX → average daily revenue',
-    meta: `₹ Cr/day · ${feeUnitLabelFor(VIX_EXCHANGES)} · NSE, BSE, MCX and Total · base: last 45 sessions`,
-    right: chips,
-    body: vixSensitivityHTML(model, ticker),
+    title: 'Revenue at each India VIX level',
+    meta: '₹ Cr/day, scaled from the last 45 sessions',
+    body: `<div class="vix-lift"><span class="rx-lbl">VIX 10 % higher goes with</span>${chips}</div>${vixSensitivityHTML(model, ticker)}`,
     foot: vixSensitivityFoot(model, ticker),
     how: vixHowHTML(model),
     attrs: 'id="vixSensPanel"',
   });
   const weekly = rxPanel({
-    title: 'Week-on-week India VIX',
-    meta: `last 8 weeks of NSE sessions · daily closes${nseLast ? ` to ${escHtml(rxDate(nseLast))}` : ''}`,
-    body: vixWeeklyHTML(model.weekly),
+    title: 'India VIX week by week',
+    meta: `last ${VIX_WEEKS} weeks${nseLast ? ` · daily closes to ${escHtml(rxDate(nseLast))}` : ''}`,
+    body: vixWeeklyHTML(model.weekly, focus),
     foot: vixWeeklyFoot(model),
     attrs: 'id="vixWeeklyPanel"',
   });
   el.innerHTML = sens + weekly;
   VIX_PANEL = { model, today: vixTodayKey(ticker) };
+}
+
+// ========================
+// VIX NOW — the strip of figures the India VIX panels open with (#vixNowPanel): where
+// VIX is, where that stands in 10 years, and what it means for the view's revenue.
+// Drawn once the sensitivity model (above) is in, again when the 10-year file
+// (25-vix-history.js) is, and on each live tick.
+// ========================
+
+// { last, pctBelow (share of 10-year closes below it), mean, z, adr (the view's ADR at this
+// VIX), base (its 45-session ADR), pct, lift10 (its change for a 10 % higher VIX, from the
+// 45-session average), r2 (single exchange only), n, vix45 }. ticker: vixTickerModel's;
+// exs: the view's exchanges; hist: vixHistModel's 10-year model or null. null without a VIX.
+function vixNowModel(ticker, model, exs, hist = null) {
+  if (!ticker || !(ticker.last > 0) || !model) return null;
+  const has = exs.filter(ex => model.perEx[ex] && Number.isFinite(model.perEx[ex].beta) && Number.isFinite(model.perEx[ex].adr));
+  const sum = ratio => has.reduce((s, ex) => s + model.perEx[ex].adr * Math.pow(ratio, model.perEx[ex].beta), 0);
+  const all = has.length === exs.length && model.vix45 > 0;   // never an understated sum
+  const base = all ? sum(1) : null, adr = all ? sum(ticker.last / model.vix45) : null;
+  const one = exs.length === 1 && all ? model.perEx[exs[0]].fit : null;
+  return { last: ticker.last, base, adr, pct: base > 0 ? adr / base - 1 : null, lift10: base > 0 ? sum(1.1) / base - 1 : null,
+    r2: one ? one.r2Vix : null, n: one ? one.n : null, vix45: model.vix45,
+    mean: hist ? hist.mean : null, z: hist ? (ticker.last - hist.mean) / hist.sd : null,
+    pctBelow: hist ? hist.rows.filter(r => r.vix < ticker.last).length / hist.rows.length : null };
+}
+
+// A share of days as a thin meter (the figure is beside it, so it is hidden from readers)
+function vixMeter(share) {
+  return share == null ? '' : `<span class="vix-meter" aria-hidden="true"><i style="width:${fmtNum(Math.max(1, share * 100), 1)}%"></i></span>`;
+}
+
+function vixNowHTML(m, ticker, name) {
+  if (!m) return '';
+  const at = ticker.source === 'daily' ? { date: ticker.when, time: '' } : vixIstParts(ticker.when);
+  const when = ticker.kind === 'close' ? `close ${escHtml(fmtTradeDate(ticker.tradeDate || at.date))}`
+    : ticker.kind === 'live' ? `live ${at.time} IST` : ticker.kind === 'preopen' ? `pre-open ${at.time} IST` : `delayed, ${at.time} IST`;
+  const chg = ticker.change == null ? '' : `${ticker.change >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(ticker.change), 2)}${ticker.pctChange != null ? ` (${fmtNum(Math.abs(ticker.pctChange), 1)} %)` : ''} on the day · `;
+  const weak = m.r2 != null && m.r2 < VIX_WEAK_R2;
+  return rxKpis([
+    rxKpi('India VIX', fmtNum(m.last, 2), `${chg}${when}`, { accent: true }),
+    rxKpi('Against 10 years', m.pctBelow == null ? '—' : `${fmtNum(m.pctBelow * 100, 0)} % <small>of days were lower</small>`,
+      m.mean == null ? '10-year history not loaded' : `10-year mean ${fmtNum(m.mean, 2)} · z&nbsp;${vixHistZ(m.z)}`, { extra: vixMeter(m.pctBelow) }),
+    rxKpi(`${name} ADR at this VIX`, m.adr == null ? '—' : `₹${fmtNum(m.adr, 1)} Cr`,
+      m.adr == null ? 'needs every exchange\'s data' : `${rxSignedPct(m.pct)} against the 45-session ₹${fmtNum(m.base, 1)} Cr (VIX ${fmtNum(m.vix45, 2)})`),
+    rxKpi('If VIX rises 10 %', m.lift10 == null ? '—' : `${rxSignedPct(m.lift10)} <small>${name} revenue</small>`,
+      m.r2 != null ? `${weak ? 'Weak link: VIX' : 'VIX'} explains ${fmtNum(m.r2 * 100, 0)} % of its daily swings` : m.lift10 == null ? '' : 'from the 45-session average'),
+  ], 'India VIX now');
+}
+
+// Draws the strip from whatever is loaded (VIX_HIST is 25-vix-history.js's)
+function renderVixNow() {
+  const el = document.getElementById('vixNowPanel');
+  if (!el) return;
+  const ticker = vixTickerNow(), exs = viewExchanges();
+  const m = VIX_PANEL ? vixNowModel(ticker, VIX_PANEL.model, exs, VIX_HIST.doc ? vixHistModel(VIX_HIST.doc, 10) : null) : null;
+  el.innerHTML = vixNowHTML(m, ticker, exs.length === 3 ? 'Group' : exs.map(e => e.toUpperCase()).join(' + '));
 }
 
 // What the today row depends on: the ticker's VIX and how it is labelled
@@ -514,10 +605,11 @@ function vixPanelSyncToday() {
   const tbody = panel && panel.querySelector('tbody');
   const foot = panel && panel.querySelector(':scope > .rx-foot');
   const body = tbody && foot ? vixSensitivityBodyHTML(VIX_PANEL.model, ticker) : '';
-  if (!body) { renderVixPanel(el, VIX_PANEL.model, ticker); return; }
+  if (!body) { renderVixPanel(el, VIX_PANEL.model, ticker); renderVixNow(); return; }
   tbody.innerHTML = body;
   foot.innerHTML = vixSensitivityFoot(VIX_PANEL.model, ticker);
   VIX_PANEL.today = key;
+  renderVixNow();
 }
 
 async function buildVixPanel() {
@@ -525,16 +617,30 @@ async function buildVixPanel() {
   if (!el || isViewKey(currentExchange)) return;
   const seq = ++vixBuildSeq;
   const { rowsByEx, sigs } = await loadCrossExchangeRows(VIX_EXCHANGES, () => {
-    if (!el.firstChild) el.innerHTML = rxPanel({ title: 'India VIX → average daily revenue', body: '<div class="rx-empty"><b>Loading NSE, BSE and MCX data…</b></div>' });
+    if (!el.firstChild) el.innerHTML = rxPanel({ title: 'Revenue at each India VIX level', body: '<div class="rx-empty"><b>Loading NSE, BSE and MCX data…</b></div>' });
   });
   if (seq !== vixBuildSeq) return;   // a later build took over while loading
   // Re-drawn on its own (not the whole view) when a cached file it used changes
   registerCrossPanel('vix', sigs, buildVixPanel, 'vixPanel');
   if (!rowsByEx.nse) {
-    el.innerHTML = rxPanel({ title: 'India VIX → average daily revenue', body: '<div class="rx-empty"><b>Couldn\'t load NSE data</b>Try again in a moment.</div>' });
+    el.innerHTML = rxPanel({ title: 'Revenue at each India VIX level', body: '<div class="rx-empty"><b>Couldn\'t load NSE data</b>Try again in a moment.</div>' });
     VIX_PANEL = null;
+    renderVixNow();
     return;
   }
-  renderVixPanel(el, vixPanelModel(rowsByEx), vixTickerNow());
+  renderVixPanel(el, vixPanelModel(rowsByEx, Date.now(), VIX_EXCHANGES.includes(currentExchange) ? currentExchange : null), vixTickerNow());
+  renderVixNow();
   renderLiveCards();   // the ticker's daily fallback may only now have NSE's rows
+}
+
+// Redraws one of the tab's panels after a pick in it, keeping the keyboard focus on the
+// control used and any open "How this is worked out" open (the redraw replaces both)
+function vixRedraw(el, draw) {
+  const a = document.activeElement;
+  const seg = a && el.contains(a) ? a.closest('[data-rx-seg]') : null;
+  const open = [...el.querySelectorAll('details')].map(d => d.open);
+  draw();
+  el.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+  const btn = seg && el.querySelector(`[data-rx-seg="${seg.dataset.rxSeg}"] button[aria-pressed="true"]`);
+  if (btn) btn.focus({ preventScroll: true });
 }
