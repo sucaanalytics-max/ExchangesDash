@@ -327,7 +327,7 @@ function contractsCombined(viewNse, viewBse) {
   return {
     exchange: 'nsebse',
     data,
-    enriched: combineEnrichedData(views.map(v => v.enriched)),
+    enriched: combineEnrichedData(alignEnriched(views.map(v => ({ raw: v.data, enriched: v.enriched })))),
     fut_note: true,
   };
 }
