@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-31T12:32:51Z",
+ "updated_at": "2027-01-01T07:24:32Z",
  "source": {
   "key": "nse_fo_cat",
   "name": "NSE F&O - Category-Wise Turnover",
@@ -811,7 +811,8 @@
   {"date": "2026-12-24", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [721.26, 676.49], "FPI": [149610.75, 152416.53], "Insurance Companies": [69.68, 28.69], "Mutual Funds": [65553.0, 64737.75], "OTHERS": [94739.43, 95545.77], "PMS": [314.25, 310.59], "RETAIL": [50723.21, 48015.76]}}}, "fetched_at": "2026-12-28T12:32:33Z", "parser": 1, "sha256": "d11fa15ef7b200e8e508587b26b1a94525d3eabecdb654da8799e6121253bd65"},
   {"date": "2026-12-28", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [1917.4, 1611.11], "Bank": [0.0, 0.03], "FPI": [103701.06, 102162.18], "Insurance Companies": [10.31, 10.32], "Mutual Funds": [83515.23, 83657.18], "OTHERS": [116907.4, 115638.4], "PMS": [142.86, 155.76], "RETAIL": [76918.37, 79877.65]}}}, "fetched_at": "2026-12-29T12:32:51Z", "parser": 1, "sha256": "0eda9ccb29fd2151a40dc6ea24d0515cfb375132850bab8a9e85a0bb16a52523"},
   {"date": "2026-12-29", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [1936.05, 1388.44], "Bank": [3.3, 3.27], "FPI": [36866.12, 41167.65], "Insurance Companies": [0.0, 0.0], "Mutual Funds": [54382.02, 53000.56], "OTHERS": [128281.52, 126416.0], "PMS": [313.75, 322.38], "RETAIL": [85437.08, 84921.55]}}}, "fetched_at": "2026-12-30T12:32:42Z", "parser": 1, "sha256": "3911cac49dec83122d2e1d5b123819f06d84a8307a6dc3c56375c61c19b16a42"},
-  {"date": "2026-12-30", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [371.97, 317.4], "FPI": [28706.31, 27004.18], "Insurance Companies": [2.94, 0.0], "Mutual Funds": [8972.55, 10280.18], "OTHERS": [67146.85, 68146.7], "PMS": [33.27, 25.15], "RETAIL": [49716.41, 49176.7]}}}, "fetched_at": "2026-12-31T12:32:51Z", "parser": 1, "sha256": "d5c36a310fb116f7af335ef406647633c3f6a0cb097809d6c426de1aa45cabc7"}
+  {"date": "2026-12-30", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [371.97, 317.4], "FPI": [28706.31, 27004.18], "Insurance Companies": [2.94, 0.0], "Mutual Funds": [8972.55, 10280.18], "OTHERS": [67146.85, 68146.7], "PMS": [33.27, 25.15], "RETAIL": [49716.41, 49176.7]}}}, "fetched_at": "2026-12-31T12:32:51Z", "parser": 1, "sha256": "d5c36a310fb116f7af335ef406647633c3f6a0cb097809d6c426de1aa45cabc7"},
+  {"date": "2026-12-31", "tables": {"Client Category Wise Turnover": {"fields": ["Buy Value in Rs.Crores", "Sell Value in Rs.Crores"], "rows": {"AIF": [232.6, 170.62], "FPI": [20394.86, 20230.55], "Insurance Companies": [4.83, 0.0], "Mutual Funds": [4081.35, 4815.64], "OTHERS": [47465.12, 44919.16], "PMS": [53.24, 46.38], "RETAIL": [31711.32, 33760.99]}}}, "fetched_at": "2027-01-01T07:24:32Z", "parser": 1, "sha256": "d1ba63f21b9198d4f4bb658926c86638271059cbb523627c11b71bfe64616d22"}
  ],
  "unavailable": {
   "2026-01-23": "unreadable file: XLRDError: Excel xlsx file; not supported"
