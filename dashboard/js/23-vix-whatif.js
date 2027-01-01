@@ -331,6 +331,12 @@ function vixWiSend(el) {
 function vixWiUndo(el) {
   const s = VIXWI.sent;
   if (!s) return;
+  // Checked again at the click: another browser tab may have edited the Predictor since
+  if (!vixWiSentHolds()) {
+    VIXWI.sent = null;
+    el.querySelector('[data-wi="sent"]').textContent = 'Not undone: the Revenue Predictor\'s assumptions have been changed since, and were left as they are.';
+    return;
+  }
   writePredictorSaved(s.ex, s.quarter, s.had ? s.had.v : {}, s.had && isFinite(s.had.spread) ? s.had.spread : PREDICTOR_PRESET_PCT);
   VIXWI.sent = null;
   buildRevenuePredictor(s.ex);

@@ -86,6 +86,25 @@ class VixWhatIf(unittest.TestCase):
         self.assertAlmostEqual(avg["adr"], 10)                 # at the 45-day average VIX, the 45-session ADR
         self.assertEqual((mixed["quarter"], mixed["txn"], mixed["point"]), (None, None, None))   # never one sum over two quarters
 
+    def test_undo_never_overwrites_a_later_edit(self):
+        names = ["PREDICTOR_PRESET_PCT", "VIXWI", "vixWiSentHolds", "vixWiUndo"]
+        undo = '''(stored => {
+          const writes = [], out = {};
+          globalThis.readPredictorSaved = () => stored;
+          globalThis.writePredictorSaved = (...a) => writes.push(a);
+          globalThis.buildRevenuePredictor = () => {};
+          VIXWI.sent = { ex: 'nse', quarter: 'Q4 FY 2027', had: { v: { tax: 20 }, spread: 10 }, saved: JSON.stringify(DATA.sent) };
+          vixWiUndo({ querySelector: () => ({ focus() {}, set textContent(x) { out.text = x; } }) });
+          return { writes, text: out.text, sent: VIXWI.sent };
+        })'''
+        sent = {"quarter": "Q4 FY 2027", "v": {"tax": 20, "opt": 60}, "spread": 10}
+        edited = {**sent, "v": {"tax": 25, "opt": 60}}
+        same, later = js_eval(names, f"[{undo}(DATA.sent), {undo}(DATA.edited)]", {"sent": sent, "edited": edited})
+        self.assertEqual(same["writes"], [["nse", "Q4 FY 2027", {"tax": 20}, 10]])
+        self.assertEqual(later["writes"], [])   # edited in another browser tab: left alone
+        self.assertTrue(later["text"].startswith("Not undone"))
+        self.assertIsNone(later["sent"])
+
 
 if __name__ == "__main__":
     unittest.main()
