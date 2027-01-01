@@ -8,6 +8,7 @@ fields. The parity tests feed one revenue fixture to the pipelines
 so the mirror follows the pipelines' definitions, labels and rounding."""
 
 import copy
+import re
 import functools
 import json
 import math
@@ -669,6 +670,23 @@ class Page(unittest.TestCase):
             + sum(r["options_premium_turnover"] for r in bse_rows if r["date"] in both)
         self.assertEqual(num(h["xlFYRat0-total"]), f"{round(c / p):,}")
         self.assertTrue(snap["dataUnchanged"])
+
+    def test_share_panel_matches_months_by_name_when_one_exchange_is_ahead(self):
+        # The same BSE history with and without one day of a new month: NSE has not reached it, so
+        # the month and quarter rows do not move
+        def panel(bse_rows):
+            fx = copy.deepcopy(page_fixture()[0])
+            out = bse.build_outputs(copy.deepcopy(bse_rows))
+            fx["raw"]["bse"], fx["enr"]["bse"] = out["dashboard"], out["enriched"]
+            html = render("nsebse", fx=fx)[0]["html"]["marketSharePanel"]
+            # Quarter and month rows; the full-year row does count the extra day
+            return [r for r in re.findall(r"<tr[^>]*>(<td>.*?)</tr>", html) if re.match(r"<td>(Q\d FY \d{4}|FY \d{4} [A-Z])", r)]
+        _, _, rows = page_fixture()
+        last = date.fromisoformat(rows[-1]["date"])
+        ahead = next(r for r in revenue_rows(last.isoformat(), 70) if r["fy_quarter"] != rows[-1]["fy_quarter"])
+        before, after = panel(rows), panel(rows + [{**ahead, "total_contracts": 2e7, "options_premium_turnover": 4000.0}])
+        self.assertGreater(len(before), 6)
+        self.assertEqual(before, after)
 
     def test_nsebse_contracts_futures_are_nse_only(self):
         # BSE has no futures contracts: Futures' expiry counts and "Last 5 Days" hover show NSE alone

@@ -1374,17 +1374,14 @@ const MS_SEG_FIELD = {
   seg_cash:      'cash_rev',
 };
 
-// The month before an exchange's previous month, for the market-share panel's
-// third month row: the raw monthly row ahead of the enriched `previous` label,
-// and its daily average (the pipelines' enriched data stops at current and
-// previous). Per exchange, like the quarter rows; null when the raw rows do not
-// reach back that far.
-function msMonthBefore(rawEx, enrSeg, msKey) {
-  const monthly = rawEx?.monthly || [];
-  const i = monthly.findIndex(x => x.month === enrSeg?.monthly?.previous?.label);
-  if (i < 1) return null;
-  const row = monthly[i - 1];
-  return { label: row.month, row, value: (row[MS_SEG_FIELD[msKey]] || 0) / (row.days || row.trading_days || 1) };
+// The periods every exchange has, as the first one's rows, oldest first: `field` is
+// 'quarterly' / 'monthly', `name` its label key ('quarter' / 'month'). The market-share
+// panel's rows are named from these, so an exchange whose file is a day ahead (MCX has
+// 1 Jan before NSE and BSE) never puts its new month or quarter in another's row.
+function msSharedPeriods(raws, field, name) {
+  const [first, ...rest] = raws.map(raw => (raw && raw[field]) || []);
+  const has = rest.map(list => new Set(list.map(x => x[name])));
+  return (first || []).filter(x => has.every(set => set.has(x[name])));
 }
 
 function buildMarketSharePanel(exList) {
@@ -1404,9 +1401,7 @@ function buildMarketSharePanel(exList) {
     if (!ed(ex) || !raw(ex)) { el.innerHTML = ''; return; }
   }
 
-  // Use NSE as label reference (same quarters as the main revenue table dropdowns)
-  const refEx  = exList.includes('nse') ? 'nse' : exList[0];
-  const allQ   = raw(refEx).quarterly || [];
+  const allQ   = msSharedPeriods(exList.map(raw), 'quarterly', 'quarter');
   const nQ     = allQ.length;
 
   const curQLabel   = allQ[nQ - 1]?.quarter || '';
@@ -1434,18 +1429,17 @@ function buildMarketSharePanel(exList) {
   const SEG_OF_MS_KEY = { summary_total: 'total', seg_options: 'options', seg_futures: 'futures', seg_cash: 'cash' };
   const qFlags = (label, sk) => mergeFlags(exList.map(ex => periodFlags((raw(ex).quarterly || []).find(x => x.quarter === label), sk)));
   const fyFlagsMS = (label, sk) => mergeFlags(exList.map(ex => mergeFlags((raw(ex).quarterly || []).filter(x => x.quarter.endsWith(label)).map(x => periodFlags(x, sk)))));
-  const mFlags = (which, key, sk) => mergeFlags(exList.map(ex => {
-    const lbl = ed(ex)[key]?.monthly?.[which]?.label;
-    return periodFlags((raw(ex).monthly || []).find(x => x.month === lbl), sk);
-  }));
-  // One month for every exchange, named by the reference exchange (as the
-  // quarter rows do), so a lagging exchange never fills the row with its own month
-  const m3 = (ex, key) => {
-    const lbl = msMonthBefore(raw(refEx), ed(refEx)[key], key)?.label;
-    const row = lbl && (raw(ex).monthly || []).find(x => x.month === lbl);
-    return row ? { label: lbl, row, value: (row[MS_SEG_FIELD[key]] || 0) / (row.days || row.trading_days || 1) } : null;
+  // The latest three months every exchange has, newest first, each matched by its name
+  const months = msSharedPeriods(exList.map(raw), 'monthly', 'month').slice(-3).reverse().map(x => x.month);
+  const mRow = (ex, label) => (raw(ex).monthly || []).find(x => x.month === label);
+  const mAvg = (ex, label, key) => { const m = mRow(ex, label); return m ? (m[MS_SEG_FIELD[key]] || 0) / (m.days || m.trading_days || 1) : 0; };
+  const mFlags = (label, sk) => mergeFlags(exList.map(ex => periodFlags(mRow(ex, label), sk)));
+  // A financial year's daily average: its quarters' revenue ÷ their days
+  const fyAvg = (ex, label, key) => {
+    const qs = (raw(ex).quarterly || []).filter(x => x.quarter.endsWith(label));
+    const days = qs.reduce((a, q) => a + (q.days || q.trading_days || 0), 0);
+    return days ? qs.reduce((a, q) => a + (q[MS_SEG_FIELD[key]] || 0), 0) / days : 0;
   };
-  const m3Flags = (key, sk) => mergeFlags(exList.map(ex => periodFlags(m3(ex, key)?.row, sk)));
   const tFlags = (from, to, sk) => mergeFlags(exList.map(ex => rowsFlags((raw(ex).daily_all || []).slice(from, to), sk)));
 
   // Expiry days behind each period, per exchange with an expiry rule (not MCX):
@@ -1459,14 +1453,7 @@ function buildMarketSharePanel(exList) {
   }).filter(Boolean));
   const fyExp = label => expCell(d => d.filter(r => r.fy === label));
   const qExp = label => expCell(d => d.filter(r => r.fy_quarter === label));
-  const mExp = (which, key) => expCell((d, ex) => {
-    const lbl = ed(ex)[key]?.monthly?.[which]?.label;
-    return lbl ? d.filter(r => r.fy_month === lbl) : [];
-  });
-  const m3Exp = key => expCell((d, ex) => {
-    const lbl = m3(ex, key)?.label;
-    return lbl ? d.filter(r => r.fy_month === lbl) : [];
-  });
+  const mExp = label => expCell(d => d.filter(r => r.fy_month === label));
   const tExp = (from, to) => expCell(d => d.slice(from, to));
 
   const SEGS = [
@@ -1485,20 +1472,16 @@ function buildMarketSharePanel(exList) {
   const segHTML = SEGS.map(({ label: segLabel, key }) => {
     if (exList.some(ex => !ed(ex)[key])) return '';
     const showExp = key === expSegKey;
-    const refED = ed(refEx)[key];
     const sk = SEG_OF_MS_KEY[key];
-    const m3Label = m3(refEx, key)?.label;
 
-    // Build period rows — quarterly and the third month from raw (correct per-exchange days), rest from enriched
+    // Build period rows — years, quarters and months from raw (correct per-exchange days), rest from enriched
     const periods = [
-      ...(curFYLabel  ? [{ lbl: curFYLabel,   vals: exList.map(ex => ed(ex)[key]?.fy?.current         || 0), flags: fyFlagsMS(curFYLabel, sk), exp: fyExp(curFYLabel) }] : []),
+      ...(curFYLabel  ? [{ lbl: curFYLabel,   vals: exList.map(ex => fyAvg(ex, curFYLabel, key)), flags: fyFlagsMS(curFYLabel, sk), exp: fyExp(curFYLabel) }] : []),
       ...(curQLabel   ? [{ lbl: curQLabel,    vals: exList.map(ex => qAvg(ex, curQLabel,   key)), cur: true, flags: qFlags(curQLabel, sk), exp: qExp(curQLabel) }] : []),
       ...(prevQLabel  ? [{ lbl: prevQLabel,   vals: exList.map(ex => qAvg(ex, prevQLabel,  key)), flags: qFlags(prevQLabel, sk), exp: qExp(prevQLabel) }] : []),
       ...(prev2QLabel && prev2QLabel !== prevQLabel ? [{ lbl: prev2QLabel, vals: exList.map(ex => qAvg(ex, prev2QLabel, key)), flags: qFlags(prev2QLabel, sk), exp: qExp(prev2QLabel) }] : []),
       ...(yoyQLabel && yoyQLabel !== prevQLabel && yoyQLabel !== prev2QLabel ? [{ lbl: yoyQLabel, vals: exList.map(ex => qAvg(ex, yoyQLabel, key)), flags: qFlags(yoyQLabel, sk), exp: qExp(yoyQLabel) }] : []),
-      { lbl: refED.monthly?.current?.label  || 'Cur Month',  vals: exList.map(ex => ed(ex)[key]?.monthly?.current?.value  || 0), flags: mFlags('current', key, sk), exp: mExp('current', key) },
-      { lbl: refED.monthly?.previous?.label || 'Prev Month', vals: exList.map(ex => ed(ex)[key]?.monthly?.previous?.value || 0), flags: mFlags('previous', key, sk), exp: mExp('previous', key) },
-      ...(m3Label ? [{ lbl: m3Label, vals: exList.map(ex => m3(ex, key)?.value || 0), flags: m3Flags(key, sk), exp: m3Exp(key) }] : []),
+      ...months.map(lbl => ({ lbl, vals: exList.map(ex => mAvg(ex, lbl, key)), flags: mFlags(lbl, sk), exp: mExp(lbl) })),
       { lbl: AVG_6M_LABEL,    vals: exList.map(ex => ed(ex)[key]?.monthly?.avg_6m?.value  || 0), flags: tFlags(-125, undefined, sk), exp: tExp(-125) },
       { lbl: 'Last 5 Days',   vals: exList.map(ex => ed(ex)[key]?.weekly?.last5?.value    || 0), flags: tFlags(-5, undefined, sk), exp: tExp(-5), l5: true },
       { lbl: 'Prev 5 Days',   vals: exList.map(ex => ed(ex)[key]?.weekly?.prev5?.value    || 0), flags: tFlags(-10, -5, sk), exp: tExp(-10, -5) },
@@ -1531,6 +1514,6 @@ function buildMarketSharePanel(exList) {
   const title = exList.map(ex => MS_META[ex].label).join(' + ') + ' Market Share';
   el.innerHTML = `<div class="ms-panel">
     <div class="ms-header">${title} <span class="xl-seg-unit">${views ? '% of combined daily avg F&amp;O contracts' : `% of combined daily avg rev · ${feeUnitLabel()}`}</span></div>
-    <div class="ms-segs-row">${segHTML}</div>
+    <div class="ms-segs-row${exList.length > 2 ? ' ms-segs-row--3' : ''}">${segHTML}</div>
   </div>`;
 }
