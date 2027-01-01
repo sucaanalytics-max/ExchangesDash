@@ -33,6 +33,7 @@ GitHub Actions run the writers. The daily update, the mirror, the live polls and
 | `results_calendar.py` | `results-calendar.yml`, 14:47 UTC (GitHub schedule) | `results_calendar.json` |
 | `futures_basis.py` | `basis-update` job each main slot | `futures_basis.json` (Futures vs Cash and Signal Tracker tabs) |
 | `cash_delivery.py` | `delivery-update` job each main slot | `cash_delivery.json` (Traded Volume tab: NSE EQ / BSE delivery sums per session) |
+| `active_clients.py` | `clients-update` job each main slot | `active_clients.json` (Brokers, All brokers page: NSE active clients by broker and month) |
 | `signal_tree_backtest.py` | by hand | `data/signal_tree/` |
 
 Deploys: Vercel's project root is `dashboard/`; `vercel-ignore-build.sh` skips builds for live-only and bot data commits, so the day's data goes live with the `[deploy]` commit pushed after the 15:30 UTC run, the 19:15 UTC MTF run, the 01:45 UTC MCX-only run (MCX's previous session, which closes after 15:30 UTC) and every manual run; Redeploy of the live commit always builds.
@@ -56,6 +57,7 @@ One line each; the full rule, with dates and sources, is in `docs/areas/business
 - Expiry rules live only in `scripts/expiry_calendar.py` (JS copies `EXPIRY_RULES`, checked by `check_expiry_calendar.py` and `tests/test_pulse_api.py`); a holiday moves expiry to the previous trading day.
 - Activity counts (contracts, trades) ride along for downstream users; a count not published is `null`, never 0.
 - Delivery % is Σ delivered ÷ Σ traded over a period (NSE: EQ series only), never a mean of daily %; a missing day is `null`.
+- NSE active clients come from NSE's Report 1C, overwritten monthly: find columns by heading, date a file by its save date, join renamed brokers only through `RENAMES`; not listed is `null`, never 0.
 - A known-wrong stored NSE cash turnover is fixed through `NSE_CASH_CORRECTIONS`, never by hand.
 - Timestamps written by pollers are UTC with a `Z` suffix.
 - MTF rows are keyed on the reporting date; bump `PARSER_VERSION` when a parser fix changes stored figures; `spike` days stay out of `combined`.
