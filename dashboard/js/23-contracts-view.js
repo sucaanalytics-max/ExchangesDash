@@ -352,15 +352,13 @@ function contractsCombined(viewNse, viewBse) {
 
 // ========================
 // ₹ ADR | CONTRACTS TOGGLE — Revenue Summary's unit, in its sub-tab row.
-// Shown in the NSE, BSE and NSE+BSE views; elsewhere (MCX, All, Brokers, MTF)
+// Shown in the NSE, BSE, MCX and NSE+BSE views; elsewhere (All, Brokers, MTF)
 // it is hidden and the page renders revenue, while the stored choice is kept
-// for the next NSE / BSE view. The choice lives in sessionStorage (every access
+// for the next view that has it. The choice lives in sessionStorage (every access
 // guarded: blocked storage means ADR, and a switch still applies in memory).
 // Contracts mode swaps what the Revenue Summary renders from (RS_VIEW in
-// 10-revenue-summary.js) and turns the live NSE / BSE line beside its sub-tabs
-// to F&O contracts so far → predicted close (liveContractsCardFor): DATA,
-// rawFor, MARKET_RAW / MARKET_DATA, every other tab, the banner and the phone
-// glance card stay in revenue.
+// 10-revenue-summary.js): DATA, rawFor, MARKET_RAW / MARKET_DATA, every other tab
+// and the phone glance card stay in revenue; the live bar shows both.
 // ========================
 const CONTRACTS_VIEW_EXCHANGES = ['nse', 'bse', 'nsebse', 'mcx'];
 const CONTRACTS_MODE_KEY = 'revSummaryUnit';
@@ -385,8 +383,6 @@ function setContractsMode(on) {
   CONTRACTS_STATE.mode = on ? 'contracts' : 'adr';
   try { sessionStorage.setItem(CONTRACTS_MODE_KEY, CONTRACTS_STATE.mode); } catch (e) { /* kept in memory */ }
   rebuildRevenueSummaryPage();
-  // The live line follows the unit (from the last reading: no fetch)
-  try { renderLiveCards(); } catch (e) { console.warn('Live line failed', e); }
 }
 
 // The unit the Revenue Summary's labels use. ADR keeps the page's texts as
@@ -441,7 +437,7 @@ function syncRevUnitControls() {
     const hadFocus = !!(box.contains && document.activeElement && box.contains(document.activeElement));
     box.hidden = !shown;
     box.innerHTML = shown ? rxSeg('revunit', [['adr', '₹ ADR'], ['contracts', 'Contracts']], on ? 'contracts' : 'adr',
-      'Revenue Summary and the live line in revenue or F&O contracts') : '';
+      'Revenue Summary in revenue or F&O contracts') : '';
     if (shown) rxOnSeg(box, 'revunit', v => setContractsMode(v === 'contracts'));
     const pressed = hadFocus && box.querySelector('button[aria-pressed="true"]');
     if (pressed) pressed.focus();

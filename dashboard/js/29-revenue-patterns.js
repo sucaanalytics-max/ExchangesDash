@@ -530,7 +530,6 @@ async function buildRevPatterns() {
 document.addEventListener('click', e => {
   if (e.target.closest('#revSubTabs .sub-tab')) {
     if (REV_PATTERNS.model && REV_PATTERNS.view === currentExchange) renderRevPatterns();
-    renderLiveCards();
     return;
   }
   const b = e.target.closest('[data-rx-seg^="rp-"] button[data-value]');

@@ -24,8 +24,12 @@
  * access) — GITHUB_DISPATCH_PAT should be a fine-grained PAT scoped to only
  * "Actions: write" on this one repo.
  *
- * Outside the market session (Mon–Fri 8:55 AM–4:30 PM IST, matching
- * SESSION_START_MIN/SESSION_END_MIN in scripts/live_common.py) it returns 200
+ * After the equity session MCX trades on to 23:30 or 23:55 IST: until 00:10 IST the
+ * MCX poller alone is dispatched, every 15 minutes (at :05, :20, :35 and :50), as often
+ * as MCX's own readings arrive.
+ *
+ * Outside both (Mon–Fri 8:55 AM–4:30 PM IST, matching SESSION_START_MIN/SESSION_END_MIN
+ * in scripts/live_common.py, and that evening window) it returns 200
  * with `skipped: true` and dispatches nothing, so a round-the-clock external
  * cron no longer produces night and weekend runs. `?force=1` overrides.
  *
@@ -38,6 +42,8 @@ const REPO = 'sucaanalytics-max/ExchangesDash';
 const GITHUB_API = `https://api.github.com/repos/${REPO}/actions/workflows`;
 const WORKFLOWS = ['nse-live.yml', 'bse-live.yml', 'mcx-live.yml'];
 
+const MCX_WORKFLOW = 'mcx-live.yml';
+
 const SESSION_START_MIN = 8 * 60 + 55;
 const SESSION_END_MIN   = 16 * 60 + 30;
 
@@ -46,6 +52,14 @@ function inMarketSession(now = new Date()) {
   const day = ist.getUTCDay();                          // 0 = Sun … 6 = Sat
   const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   return day >= 1 && day <= 5 && mins >= SESSION_START_MIN && mins <= SESSION_END_MIN;
+}
+
+// The MCX evening slots: Mon–Fri 16:31–00:10 IST, one of the 5-minute calls in three
+function inMcxEvening(now = new Date()) {
+  const ist = new Date(now.getTime() + 320 * 60000);   // ten minutes back: 00:09 is still the evening before
+  const day = ist.getUTCDay();
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes() + 10;
+  return day >= 1 && day <= 5 && mins > SESSION_END_MIN && Math.floor(mins / 5) % 3 === 1;
 }
 
 function secretMatches(header, secret) {
@@ -64,7 +78,8 @@ module.exports = async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  if (!inMarketSession() && (req.query || {}).force !== '1') {
+  const all = inMarketSession() || (req.query || {}).force === '1';
+  if (!all && !inMcxEvening()) {
     console.log(`trigger-live-polls: ${caller}, outside market session, nothing dispatched`);
     return res.status(200).json({ skipped: true, reason: 'outside market session' });
   }
@@ -75,7 +90,7 @@ module.exports = async function handler(req, res) {
   }
 
   const results = await Promise.allSettled(
-    WORKFLOWS.map(async (wf) => {
+    (all ? WORKFLOWS : [MCX_WORKFLOW]).map(async (wf) => {
       const ghRes = await fetch(`${GITHUB_API}/${wf}/dispatches`, {
         method: 'POST',
         headers: {
@@ -103,4 +118,5 @@ module.exports = async function handler(req, res) {
 };
 
 module.exports.inMarketSession = inMarketSession;
+module.exports.inMcxEvening = inMcxEvening;
 module.exports.secretMatches = secretMatches;   // also used by trigger-scheduled.js

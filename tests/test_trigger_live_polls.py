@@ -94,7 +94,33 @@ class TriggerLivePolls(unittest.TestCase):
         self.assertEqual((minute, dom, month, dow), ("*/5", "*", "*", "1-5"))
         lo, hi = map(int, hour.split("-"))
         self.assertLessEqual(lo, 3)
-        self.assertGreaterEqual(hi, 11)
+        self.assertGreaterEqual(hi, 18)              # to 00:05 IST for MCX's closing reading
+
+    def test_mcx_evening_slots(self):
+        """16:31 to 00:10 IST Mon–Fri, one 5-minute call in three, and every slot inside the cron's hours."""
+        script = r"""
+const { inMcxEvening, inMarketSession } = require(process.argv[1]);
+const hits = [];
+for (let t = Date.parse('2026-10-19T00:00:00Z'); t < Date.parse('2026-10-26T00:00:00Z'); t += 300000) {
+  const d = new Date(t);
+  if (inMcxEvening(d)) hits.push([d.toISOString().slice(0, 16), d.getUTCDay(), inMarketSession(d)]);
+}
+process.stdout.write(JSON.stringify(hits));
+"""
+        out = subprocess.run([NODE, "-e", script, str(HANDLER)], capture_output=True, text=True, check=True).stdout
+        hits = json.loads(out)
+        monday = [h[0][11:] for h in hits if h[0].startswith("2026-10-19")]
+        self.assertEqual((monday[0], monday[-1]), ("11:05", "18:35"))      # 16:35 and 00:05 IST
+        self.assertEqual(len(monday), 31)
+        self.assertEqual({h[1] for h in hits}, {1, 2, 3, 4, 5})
+        self.assertFalse(any(h[2] for h in hits))
+        self.assertTrue(all("03" <= h[0][11:13] <= "18" for h in hits))
+
+    def test_only_mcx_is_dispatched_in_the_evening(self):
+        fixed = RUNNER.replace("const dispatched", "Date = class extends Date { constructor(...a) { super(...(a.length ? a : ['2026-10-19T14:50:00Z'])); } };\nconst dispatched", 1)
+        cfg = {"env": self.ENV, "auth": "Bearer vercel-cron-secret", "query": {}}
+        out = subprocess.run([NODE, "-e", fixed, str(HANDLER), json.dumps(cfg)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out)["dispatched"], ["mcx-live.yml"])
 
 
 class LivePollerWorkflows(unittest.TestCase):

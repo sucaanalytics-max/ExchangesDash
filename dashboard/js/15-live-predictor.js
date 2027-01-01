@@ -5,7 +5,7 @@
 // LIVE PREDICTOR (NSE + BSE) — revenue so far → predicted close from the live
 // poller's intraday samples ({exchange}_live_hourly.json), set against how
 // archived sessions built up through the day ({exchange}_hourly_history.json).
-// MCX has no live turnover feed, so this is NSE/BSE only.
+// MCX's relay readings feed the live bar only (no archive), so this tab is NSE/BSE only.
 // ========================
 
 // (label, minutes elapsed since 9:15 market open) — mirrors scripts/live_common.py's REFERENCE_CHECKPOINTS.
@@ -41,6 +41,8 @@ function fmtSessionProgress(mins) {
 
 function intradayMethodLabel(method) {
   if (!method || method === 'none') return '—';
+  if (method === 'mcx_relay') return 'the MCX relay\'s own model, from the share of past days\' volume traded by this time';
+  if (method === 'mcx_relay_contracts') return 'futures and options contracts so far, each scaled up as the relay\'s turnover projection for that side';
   if (method === 'linear') return 'Linear (not enough history yet)';
   const m = /^historical\/(\w+?)(?:\/wd(\d))?$/.exec(method);
   if (!m) return method;
@@ -131,6 +133,21 @@ function liveStatus(hourly, latest) {
   if (isToday && open && age != null && age <= LIVE_STALE_MINUTES) return { kind: 'live', isToday, age };
   if (isToday && open) return { kind: 'stale', isToday, age };
   return { kind: 'closed', isToday, age };
+}
+
+// The same for MCX (mcx_live_hourly.json): its session runs to close_ist (23:30, or 23:55
+// while the US is on standard time) unless the relay says it has closed, and its readings
+// arrive about every 15 min, copied up to 15 min later
+const MCX_STALE_MINUTES = 45;
+function mcxLiveStatus(hourly, now = Date.now()) {
+  const ist = new Date(now + 330 * 60000), wd = ist.getUTCDay(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const isToday = !!hourly && hourly.date === ist.toISOString().slice(0, 10);
+  const latest = ((hourly && hourly.samples) || []).slice(-1)[0];
+  const t = latest ? Date.parse(latest.captured_ist + 'Z') : NaN;
+  const age = isFinite(t) ? Math.round((ist.getTime() - t) / 60000) : null;
+  const [h, m] = String((hourly && hourly.close_ist) || '23:30').split(':').map(Number);
+  const open = isToday && !hourly.session_closed && wd >= 1 && wd <= 5 && mins >= 540 && mins < h * 60 + m;
+  return { kind: !open ? 'closed' : age != null && age <= MCX_STALE_MINUTES ? 'live' : 'stale', isToday, age };
 }
 
 // Day type the band starts on: the session's own type once 3 complete archived
@@ -226,6 +243,7 @@ function liveCardModel(hourly, history, dailyAll, status) {
     time: (latest.captured_ist || '').slice(11, 16),
     elapsed: at,
     booked, pred, predModel, predSource, poolType,
+    uncertainty: predSource === 'model' ? latest.uncertainty_pct ?? null : null,
     method: predSource === 'share' ? `Share of the close past ${poolType === 'all' ? '' : poolType.replace('_', '-') + ' '}sessions had reached by ${sessionClock(at)} (median, n ${range.n})` : intradayMethodLabel(latest.pred_method),
     modelMethod: intradayMethodLabel(latest.pred_method),
     segs: [['Options', latest.options_revenue], ['Futures', latest.futures_revenue], ['Cash', latest.cash_revenue]].filter(s => s[1] != null),
@@ -265,7 +283,8 @@ function liveContractsHourly(hourly) {
   const samples = ((hourly && hourly.samples) || []).filter(s => s.fo_contracts != null).map(s => ({
     captured_ist: s.captured_ist, elapsed_minutes: s.elapsed_minutes,
     total_revenue: cr(s.fo_contracts), options_revenue: cr(s.opt_contracts), futures_revenue: cr(s.fut_contracts),
-    cash_revenue: null, predicted_eod: null, pred_method: null,
+    // MCX's file carries its own projection; NSE and BSE have no second opinion for contracts
+    cash_revenue: null, predicted_eod: cr(s.predicted_contracts), pred_method: s.predicted_contracts == null ? null : `${s.pred_method}_contracts`,
   }));
   return { ...hourly, samples };
 }

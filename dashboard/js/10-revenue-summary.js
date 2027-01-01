@@ -24,7 +24,7 @@ function getYoYQuarter(qLabel) {
 // Revenue (DATA / ENRICHED_DATA), or in Contracts mode the contracts view of
 // the same exchange(s) (contractsPageView, 23-contracts-view.js), set by each
 // buildRevenueSummary. Only this page reads it: DATA, rawFor and MARKET_RAW
-// stay in revenue for every other tab, the live cards and the banner.
+// stay in revenue for every other tab, the live cards.
 let RS_VIEW = null;
 
 function rsView() { return RS_VIEW && RS_VIEW.exchange === currentExchange ? RS_VIEW : null; }
@@ -1227,19 +1227,15 @@ function buildRevenueSummary() {
 }
 
 // ========================
-// LIVE LINE — today's revenue so far and the predicted close, one line beside the
-// segment sub-tabs for each of the view's exchanges that is polled (NSE, BSE; MCX has
-// no live poll): the Live Predictor tab's figures (liveCardModel, 15-live-predictor.js),
-// with the segments and the typical range on hover. The top banner shows the same
-// reading (bannerReadingFromCard, 02-banner-glance.js), so both draw on one copy of
-// these files, refreshed together: polls are read again after 5 min, archives after 30
-// (they change daily). India VIX (vixTickerHTML, 21-vix.js) follows, read from the same
-// NSE poll file. Under the Revenue Summary's ₹ ADR | Contracts toggle on Contracts
-// (contractsModeActive, 23-contracts-view.js) the line shows F&O contracts instead,
-// from the same files (liveContractsCardModel); the banner and the phone glance card
-// read liveCardFor, which stays in revenue.
+// LIVE CARDS — today's revenue and contracts so far and the predicted close for each polled
+// exchange: the Live Predictor tab's figures (liveCardModel, 15-live-predictor.js). The live
+// bar at the top (02-banner-glance.js) and the phone glance card draw on one copy of these
+// files, refreshed together: polls are read again after 5 min, archives after 30 (they
+// change daily). MCX's file comes from its relay, about every 15 min to its close at 23:30
+// or 23:55 IST (scripts/mcx_live_poller.py): it has no archive, so no typical range, and
+// its projection is the relay's own.
 // ========================
-const LIVE_CARD_EXCHANGES = ['nse', 'bse'];
+const LIVE_CARD_EXCHANGES = ['nse', 'bse', 'mcx'];
 const LIVE_CARD_CACHE = {};
 
 // /api/live (current with the poller's commits), else the copy in the deploy
@@ -1254,7 +1250,7 @@ async function fetchLiveCardJSON(ex, file, local) {
   }
 }
 
-// Concurrent callers (start-up, a view switch, the banner tick) share one download
+// Concurrent callers (start-up, a view switch, the bar's tick) share one download
 function fetchLiveCardFiles(ex) {
   const c = LIVE_CARD_CACHE[ex] = LIVE_CARD_CACHE[ex] || {};
   if (!c.inflight) {
@@ -1263,7 +1259,7 @@ function fetchLiveCardFiles(ex) {
       const due = (at, min) => !at || now - at >= min * 60000;
       const [hourly, history] = await Promise.all([
         due(c.hourlyAt, 5) ? fetchLiveCardJSON(ex, 'hourly', 'live_hourly') : c.hourly,
-        due(c.historyAt, 30) ? fetchLiveCardJSON(ex, 'history', 'hourly_history') : c.history,
+        ex !== 'mcx' && due(c.historyAt, 30) ? fetchLiveCardJSON(ex, 'history', 'hourly_history') : c.history,
       ]);
       // A failed read keeps the last good copy
       if (hourly && hourly !== c.hourly) { c.hourly = hourly; c.hourlyAt = now; }
@@ -1281,85 +1277,45 @@ function fetchLiveCardFiles(ex) {
 
 function liveCardFor(ex) {
   const c = LIVE_CARD_CACHE[ex] || {};
-  return liveCardModel(c.hourly, c.history, c.closeRows);
+  return liveCardModel(c.hourly, c.history, c.closeRows, ex === 'mcx' ? mcxLiveStatus(c.hourly) : undefined);
 }
 
-// The line in F&O contracts: the exchange's contracts rows (contractsViewFor,
+// The same in F&O contracts: the exchange's contracts rows (contractsViewFor,
 // 23-contracts-view.js) hold the official close in crore of contracts
 function liveContractsCardFor(ex) {
   const c = LIVE_CARD_CACHE[ex] || {};
   let closeRows = null;
   try { closeRows = contractsViewFor(ex)?.data?.daily_all || null; } catch (e) { /* no close yet */ }
-  return liveContractsCardModel(c.hourly, c.history, closeRows);
+  return liveContractsCardModel(c.hourly, c.history, closeRows, ex === 'mcx' ? mcxLiveStatus(c.hourly) : undefined);
 }
 
-// What the line's figures are in: revenue (₹ Cr) or F&O contracts (crore of
-// contracts, as the Revenue Summary's Contracts view)
+// How a card's figures are written and described, by unit: revenue (₹ Cr) or contracts
+// (crore of contracts, as the Revenue Summary's Contracts view)
 const LIVE_CARD_UNITS = {
   adr: {
     fig: v => `₹${fmtNum(v, 1)} Cr`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', soFar: 'Revenue so far',
-    title: ex => `${ex.toUpperCase()} total revenue at standard rates (the fees in force that session), from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is on the same basis`,
+    title: ex => (ex === 'mcx' ? 'MCX transaction revenue, futures and options, read about every 15 min until MCX closes'
+      : `${ex.toUpperCase()} total revenue at standard rates (the fees in force that session), from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is on the same basis`),
   },
   contracts: {
     fig: v => `${fmtNum(v, 2)} Cr contracts`, seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', soFar: 'Contracts so far',
-    title: ex => `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the predicted close is the contracts so far ÷ the median share of the day's contracts past sessions of the same type had reached by then; the actual close is from the evening data`,
+    title: ex => (ex === 'mcx' ? 'MCX futures and options contracts (lots) traded today, in crore, read about every 15 min until MCX closes'
+      : `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&amp;O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the actual close is from the evening data`),
   },
 };
 
-// One exchange's reading (liveCardModel or liveContractsCardModel) as one line: so far →
-// predicted close in market hours, the last poll or the actual close after it. The
-// segments, typical range, prediction method and its caveats are in the tooltip. The
-// figure is always the total, and says so while another segment (`seg`) is open.
-function liveLineHTML(ex, m, seg = 'total', now = Date.now()) {
+// A card's hover text: what the figure is, its segments, how the close is projected, the
+// typical range and its caveats
+function liveCardTip(ex, m) {
   const u = LIVE_CARD_UNITS[m.unit === 'contracts' ? 'contracts' : 'adr'];
-  const name = `<b class="lvl-name">${ex.toUpperCase()}</b>`;
-  const today = m.sessDate && m.sessDate === new Date(now + 330 * 60000).toISOString().slice(0, 10) ? ' today' : '';
-  if (m.kind === 'unavailable' || m.kind === 'none' || m.kind === 'nocontracts') {
-    const on = m.sessDate ? fmtTradeDate(m.sessDate, true) : '';
-    const msg = m.kind === 'none' ? `no poll since the 09:15 open${on ? ` on ${on}` : ''}`
-      : m.kind === 'nocontracts' ? `no contract count in the polls${on ? ` of ${on}` : ''}` : 'live feed unavailable';
-    return `<span class="lvl lvl--${ex}">${name} <span class="lvl-sub">${msg}</span></span>`;
-  }
-  const open = m.kind === 'live' || m.kind === 'stale';
   const tip = [u.title(ex), `${m.segs.map(([k, v]) => `${k} ${u.seg(v)}`).join(' · ')} ${u.segUnit}`];
-  if (m.pred != null) tip.push(`Predicted close ${u.fig(m.pred)}: ${m.method}`);
+  if (m.pred != null) tip.push(`Projected full day ${u.fig(m.pred)}: ${m.method}${m.uncertainty ? `, give or take about ${fmtNum(m.uncertainty, 0)} %` : ''}`);
   if (m.range) tip.push(`Typical range ${u.fig(m.range.lo)} to ${u.fig(m.range.hi)} (n ${m.range.n}): ${u.soFar.toLowerCase()} ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt}`);
   // Contracts read on the revenue's share-of-day curve until enough sessions of their own are archived
   if (m.curve) tip.push(`The shares are revenue's: the archive has ${m.curve.have} of ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contracts so far`);
   if (m.outsideRange) tip.push(`The live model's close (${u.fig(m.predModel)}) is ${m.outsideRange} the range; the close shown is the share-of-day estimate, the middle of the range`);
-  if (m.predError != null) tip.push(`The prediction was ${rxSignedPct(m.predError)} off`);
-  const pill = m.kind === 'live' ? `<span class="lvl-pill lvl-pill--live"><i></i>Live ${m.time}</span>`
-    : m.kind === 'stale' ? `<span class="lvl-pill lvl-pill--stale" title="Last poll ${m.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>` : '';
-  const tot = seg === 'total' ? '' : 'total, ';
-  if (m.actual == null && !open) tip.push(`Last poll ${m.time} IST; the actual close comes with the evening data`);
-  const text = m.actual != null
-    ? `<b>${u.fig(m.actual)}</b> <span class="lvl-sub">${tot}actual close${flagTags(m.actualFlags)}, ${fmtTradeDate(m.sessDate)}</span>`
-    : open ? `<b>${u.fig(m.booked)}</b> <span class="lvl-sub">${tot}so far →</span> <b>${m.pred != null ? u.fig(m.pred) : '—'}</b> <span class="lvl-sub">predicted close</span>`
-      : `<b>${u.fig(m.booked)}</b> <span class="lvl-sub">${tot}session over, ${fmtTradeDate(m.sessDate)}</span>`;
-  return `<span class="lvl lvl--${ex}" title="${tip.join('. ')}">${name}${today ? `<b>${today}</b>` : ''} ${text}${pill}</span>`;
-}
-
-// Draws the line from the shared reading (nothing before the first fetch)
-function renderLiveCards() {
-  const el = document.getElementById('liveCards');
-  if (!el || !LIVE_CARD_EXCHANGES.some(ex => LIVE_CARD_CACHE[ex]?.tried)) return;
-  // India VIX after the exchanges, from the NSE poll file just read (21-vix.js).
-  // The VIX ticker and panel sync are each fenced off, so a VIX failure never
-  // takes down the NSE/BSE line or the banner that buildLiveCards refreshes next.
-  let vix = '';
-  try { vix = vixTickerHTML(vixTickerNow()); } catch (e) { console.warn('VIX ticker failed', e); }
-  // In F&O contracts under the Revenue Summary's Contracts toggle (NSE, BSE and NSE+BSE views)
-  const contracts = contractsModeActive();
-  const shown = viewExchanges(), seg = revSegment();
-  el.innerHTML = LIVE_CARD_EXCHANGES.filter(ex => shown.includes(ex)).map(ex => liveLineHTML(ex, contracts ? liveContractsCardFor(ex) : liveCardFor(ex), seg)).join('') + vix;
-  try { vixPanelSyncToday(); } catch (e) { console.warn('VIX panel sync failed', e); }
-}
-
-// Each view shows the last reading straight away, then refreshes the cards
-// and the banner together (updateLatestRevBanner fetches only what is due)
-function buildLiveCards() {
-  renderLiveCards();
-  updateLatestRevBanner();
+  if (m.predError != null) tip.push(`The projection was ${rxSignedPct(m.predError)} off`);
+  return tip.join('. ');
 }
 
 // ========================
