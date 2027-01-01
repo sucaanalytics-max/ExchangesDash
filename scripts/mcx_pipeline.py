@@ -90,43 +90,55 @@ def fetch_mcx_daily():
 def fetch_mcx_contracts():
     """Per-commodity, per-instrument daily rows of mcx_commodity_daily (from
     MCX's bhavcopy; same project), only the columns needed for the day's
-    total. Ordered by the table's primary key so offset paging is stable."""
+    counts. Ordered by the table's primary key so offset paging is stable."""
     return _sb_get(
         "mcx_commodity_daily"
-        "?select=trading_date,contracts"
+        "?select=trading_date,instrument_type,contracts"
         "&contracts=gt.0"
         "&order=trading_date.asc,commodity.asc,instrument_type.asc",
         max_rows=500_000,
     )
 
 
+# The day's counts on every daily row, and the instruments of the split: total is every
+# instrument, so a type not listed here is in the total only
+CONTRACT_KEYS = ("total_contracts", "fut_contracts", "opt_contracts")
+INSTRUMENT_KEY = {"FUTCOM": "fut_contracts", "FUTIDX": "fut_contracts",
+                  "OPTFUT": "opt_contracts", "OPTIDX": "opt_contracts"}
+
+
 def contracts_by_date(rows):
-    """{date: total contracts traded on MCX that day} across all commodities
-    and instruments (FUTCOM, OPTFUT, FUTIDX, OPTIDX). A day with no positive
-    count is left out: a missing figure is never published as 0."""
+    """{date: {total_contracts, fut_contracts, opt_contracts}} of the contracts traded on
+    MCX that day, across all commodities. A day or a side with no positive count is left
+    out: a missing figure is never published as 0."""
     out = {}
     for r in rows:
-        d, c = r.get("trading_date"), r.get("contracts")
-        if d and c:
-            out[d] = out.get(d, 0) + int(c)
-    return {d: c for d, c in out.items() if c > 0}
+        d, c = r.get("trading_date"), int(r.get("contracts") or 0)
+        if not d or c <= 0:
+            continue
+        day = out.setdefault(d, {})
+        for k in filter(None, ("total_contracts", INSTRUMENT_KEY.get(r.get("instrument_type")))):
+            day[k] = day.get(k, 0) + c
+    return out
 
 
 def previous_contracts(path):
-    """{date: total_contracts} from a previous mcx_dashboard_data.json, used
-    when this run cannot read mcx_commodity_daily."""
+    """contracts_by_date from a previous mcx_dashboard_data.json, used when this
+    run cannot read mcx_commodity_daily."""
     try:
         doc = json.loads(Path(path).read_text())
     except (OSError, ValueError):
         return {}
     rows = (doc.get("daily_all") or []) + (doc.get("special_sessions") or [])
-    return {r["date"]: r["total_contracts"] for r in rows if r.get("total_contracts")}
+    return {r["date"]: {k: r[k] for k in CONTRACT_KEYS if r.get(k)} for r in rows if r.get("total_contracts")}
 
 
 def attach_contracts(daily, by_date):
-    """Set total_contracts on every row (None where the day has no count)."""
+    """Set CONTRACT_KEYS on every row (None where the day has no count)."""
     for r in daily:
-        r["total_contracts"] = by_date.get(r["date"])
+        day = by_date.get(r["date"]) or {}
+        for k in CONTRACT_KEYS:
+            r[k] = day.get(k)
     return daily
 
 
