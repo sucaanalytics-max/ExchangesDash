@@ -18,10 +18,13 @@ What the file does and does not say, and how it is stored:
   - It lists members with a complaint that year (plus a few), not every member, so a small broker can
     be missing from a month. Missing, or "-", is null, never 0; `total` is NSE's own exchange-wide
     figure and is a little above the sum of the rows.
-  - The month comes from the footnote's period ("… to November 30, 2026"), else from the sheet name
-    (isc_report1C_2627_301126), else from the file's Last-Modified (the month end before it). NSE
-    leaves old sheet names in place, so a sheet date more than MAX_LAG_DAYS before the file was
-    saved, or after it, is not believed.
+  - The month is the last month end before the file was saved (Last-Modified): NSE saves a month's
+    file on the 5th to 12th of the next. The footnote's period ("… to November 30, 2026") and the
+    sheet name (isc_report1C_2627_301126) confirm it, but never override it, because NSE leaves old
+    ones in place: March 2026's file, saved 9 April, is still named 280226. Only a file saved in the
+    first days of a month (before FIRST_SAVE_DAY) is taken at the older month its text names.
+  - A finished year's file is March's. NSE's current copy is the one read: archived later copies of
+    FY23 and FY24 carried the exchange total of the month they were saved in.
   - The file has no member code. A broker's rows are joined on its name without case, punctuation
     and company suffixes, plus RENAMES, a hand-kept list of renamed companies. Nothing else is merged.
 
@@ -52,20 +55,16 @@ OUT_PATH = ROOT / "dashboard" / "data" / "active_clients.json"
 NSE_URL = "https://nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_{fy}.xls"
 NSE_REFERER = "https://www.nseindia.com/"
 # the addresses NSE has served the file at, as the Internet Archive knows them
-ARCHIVED_PATHS = (
-    "nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_{fy}.xls",
-    "nsearchives.nseindia.com/content/assist/isc_report1C_{fy}.xls",
-    "archives.nseindia.com/content/assist/isc_report1C_{fy}.xls",
-    "www1.nseindia.com/content/assist/isc_report1C_{fy}.xls",
-    "www.nseindia.com/content/assist/isc_report1C_{fy}.xls",
-)
+ARCHIVED_PATHS = tuple(f"{host}.nseindia.com/{folder}/isc_report1C_{{fy}}.xls"
+                       for host in ("nsearchives", "archives", "www1", "www")
+                       for folder in ("miscellaneous/ArbitrationReports", "content/assist"))
 CDX_URL = ("https://web.archive.org/cdx/search/cdx?url={url}&output=json&fl=timestamp,original,digest"
            "&filter=statuscode:200&collapse=digest")
 WAYBACK_URL = "https://web.archive.org/web/{ts}id_/{original}"
 
 FIRST_FY = 2014              # FY14: the first report with active clients (before: registered codes)
 MONTHLY_FROM_FY = 2021       # monthly copies exist from FY21
-MAX_LAG_DAYS = 45            # a file is saved within this of its month end
+FIRST_SAVE_DAY = 5           # a month's file has never been saved before the 5th of the next
 STALE_DAYS = 51              # the latest month end is never older than this (20th of the month after next)
 PAUSE_S = 1.0                # between Internet Archive requests
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -152,7 +151,7 @@ def parse_rows(rows, sheet_name=""):
 
     members = [(str(r[name_col]).strip(), _count(r[col])) for r in rows[first:]
                if isinstance(r[0], (int, float)) and str(r[name_col]).strip()]
-    listed = sum(n or 0 for _, n in members)
+    listed = sum(n or 0 for _, n in by_broker(members).values())
     if listed > total * 1.001 or listed < total * 0.8:
         raise SourceError(f"members add up to {listed:,}, the exchange total is {total:,}")
 
@@ -183,23 +182,19 @@ def sheet_date(name):
 
 def resolve_month(parsed, saved, fy):
     """(month end, basis) of a file of financial year `fy` last saved on `saved` (a date)."""
-    fy_first, fy_last = date(fy - 1, 4, 30), date(fy, 3, 31)
-
-    def believable(d):
-        return d and fy_first <= d <= fy_last and (saved is None or 0 <= (saved - d).days <= MAX_LAG_DAYS)
-
-    if believable(parsed["note_end"]):
-        return parsed["note_end"], "note"
-    if believable(parsed["sheet_end"]):
-        return parsed["sheet_end"], "sheet"
     if saved is None:
-        raise SourceError("no month in the file and no save date")
+        raise SourceError("no save date, so no month")
+    fy_first, fy_last = date(fy - 1, 4, 30), date(fy, 3, 31)
     d = saved.replace(day=1) - timedelta(days=1)
+    named = [(parsed["note_end"], "note"), (parsed["sheet_end"], "sheet")]
+    if saved.day < FIRST_SAVE_DAY:
+        before = d.replace(day=1) - timedelta(days=1)
+        d = next((before for when, _ in named if when == before), d)
     if d > fy_last:
         return fy_last, "year_end"       # a finished year's file, saved again later
     if d < fy_first:
         raise SourceError(f"saved {saved}, before FY{fy % 100}'s first month end")
-    return d, "saved"
+    return d, next((how for when, how in named if when == d), "saved")
 
 
 def parse_xls(content):
@@ -272,6 +267,7 @@ def archived_readings(session, fy):
         r = _get(session, CDX_URL.format(url=path.format(fy=fy_code(fy))), tries=5)
         rows = json.loads(r.content or b"[]") if r.status_code == 200 else []
         time.sleep(PAUSE_S)
+        print(f"  FY{fy % 100}: {max(0, len(rows) - 1)} copies under {path.format(fy=fy_code(fy))}")
         for ts, original, digest in rows[1:]:
             if digest not in seen:
                 seen.add(digest)
@@ -284,7 +280,13 @@ def archived_readings(session, fy):
                 raise SourceError("HTTP 404")
             saved = (http_date(r.headers.get("x-archive-orig-last-modified"))
                      or datetime.strptime(ts[:8], "%Y%m%d").date())
-            yield reading(r.content, fy, saved, "archive", url.replace("id_/", "/"))
+            served = re.search(r"/web/(\d{14})", str(r.url))    # the Archive may redirect to another copy
+            if served and served.group(1) != ts:
+                print(f"  FY{fy % 100}: asked for the copy of {ts}, served {served.group(1)}")
+            copy = reading(r.content, fy, saved, "archive", str(r.url).replace("id_/", "/"))
+            if copy["basis"] == "year_end":
+                continue                 # see the docstring: only NSE's current copy is read for March
+            yield copy
         except SourceError as e:
             print(f"::warning::FY{fy % 100} copy of {ts} left out: {e}")
         time.sleep(PAUSE_S)
@@ -372,8 +374,8 @@ def write_if_changed(path, doc):
 # ═══════════════════════════════════════════════════════════════
 
 def backfill(session, store, today):
-    """Every year's last file from NSE, then every month the Internet Archive kept. The first
-    copy of a month wins over later ones, so months compare as first published."""
+    """Every month the Internet Archive kept (the first copy of a month wins, so months compare as
+    first published), then NSE's own file of each year: March where no April copy exists."""
     for fy in range(FIRST_FY, fy_of(today) + 1):
         if fy >= MONTHLY_FROM_FY:
             for r in archived_readings(session, fy):
@@ -382,7 +384,7 @@ def backfill(session, store, today):
                       f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} {r['url']}")
         r = fetch_nse(session, fy)
         if r:
-            new = add_reading(store, r, replace=False)
+            new = add_reading(store, r, replace=r["basis"] != "year_end")
             print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
                   f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} (NSE, FY{fy % 100})")
 
