@@ -69,14 +69,6 @@ async function loadAnalystTargets(ex) {
 // Broker targets older than this are flagged as stale wherever they are shown.
 const ANALYST_TARGET_STALE_DAYS = 90;
 
-// "May 2026", "May–Aug 2026" or "Dec 2025–Aug 2026": the span of the broker notes' dates.
-function analystMonths(oldest, newest) {
-  const [lo, hi] = [rxDate(oldest).replace(/^\d+ /, ''), rxDate(newest || oldest).replace(/^\d+ /, '')];
-  if (lo === hi) return lo;
-  const [loM, loY] = lo.split(' ');
-  return loY === hi.split(' ')[1] ? `${loM}–${hi}` : `${lo}–${hi}`;
-}
-
 // Whole days from an ISO date ("2026-05-08") to today's IST date.
 function daysSinceIso(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
@@ -617,7 +609,7 @@ function valuationWindowNote(win) {
 
 // Why a triangulation's average leaves methods out, or rescales the weights
 function valuationTriNote(t, c) {
-  const names = { reg: 'Regression', ratio: 'Ratio Analysis', adr: 'ADR model' };
+  const names = { reg: 'Regression', ratio: 'Ratio', adr: 'ADR model' };
   const why = { reg: c.fitWhy || 'no fit', ratio: c.ratioWhy || 'no price ÷ MA history', adr: 'needs a share count' };
   const notes = t.dropped.map(k => `${names[k]} has no value (${escHtml(why[k])}), so its weight is shared by the others.`);
   const unweighted = VALUATION_METHODS.map(([k]) => k).filter(k => !t.vals[k] && !t.dropped.includes(k));
@@ -640,215 +632,236 @@ function valuationStepText(t, v) {
   return `${valuationPct(v.fee)} fee step-up${Math.abs(now - v.fee) >= 0.05 ? ` (${fmtNum(now, 1)} % now: part of the 45 is at the new fees)` : ''}`;
 }
 
-// One 3 × 3 table: Regression / Ratio Analysis / ADR model × Bear / Base / Bull, each
-// method's weight, the weighted average and its upside vs CMP
-function valuationTriTable(t, v, cmp, aria) {
-  const n0 = x => valuationNum(x) ? fmtNum(x, 0) : '—';
-  const heads = ['Bear', 'Base', 'Bull'].map((s, i) => `<th scope="col" class="rx-xl-h rx-xl-${s.toLowerCase()} rx-xl-t${i === 2 ? ' rx-xl-r' : ''}">${s}</th>`).join('');
-  const w = [v.w0, v.w1, v.w2];
-  const body = VALUATION_METHODS.map(([k, label], i) => {
-    const vals = t.vals[k];
-    const wNote = t.dropped.includes(k) ? ' title="No value: its weight is shared by the others"' : '';
-    return `<tr${k === 'ratio' ? ' class="rx-xl-peach"' : ''}><td class="rx-xl-lab">${label}</td>${[0, 1, 2].map(j =>
-      `<td${j === 2 ? ' class="rx-xl-r"' : ''}>${vals ? n0(vals[j]) : '—'}</td>`).join('')}<td class="rx-xl-w${t.dropped.includes(k) ? ' rx-val-wx' : ''}"${wNote}>${valuationPct(w[i])}</td></tr>`;
-  }).join('');
-  const avg = t.avg || [null, null, null];
-  return `<table class="rx-table rx-xl rx-val-tri" aria-label="${escHtml(aria)}">
-    <thead><tr><th scope="col" class="rx-xl-lab rx-xl-h rx-xl-sum rx-xl-t">₹ per share, today</th>${heads}<th scope="col" class="rx-xl-w">Weight</th></tr></thead>
-    <tbody>${body}
-      <tr class="rx-xl-lilac rx-xl-bold"><td class="rx-xl-lab rx-xl-t">Weighted average</td>${[0, 1, 2].map(j => `<td class="rx-xl-t${j === 2 ? ' rx-xl-r' : ''}">${n0(avg[j])}</td>`).join('')}<td class="rx-xl-w">${valuationPct(t.wTotal)}</td></tr>
-      <tr><td class="rx-xl-lab rx-xl-b">Upside vs CMP</td>${[0, 1, 2].map(j => `<td class="rx-xl-b${j === 2 ? ' rx-xl-r' : ''}">${valuationUpHTML(avg[j], cmp)}</td>`).join('')}<td class="rx-xl-w"></td></tr>
-    </tbody></table>`;
+// ── The tab's parts, shared with the brokers' Valuation Model (js/34-brokers-valuation.js) ──
+
+// The strip on top: one line per exchange or broker. tiles: [{ name, value, up (HTML), sub, on }]
+function valuationStripHTML(tiles) {
+  return tiles.map(t => `<div${t.on ? ' class="is-on" aria-current="true"' : ''}><strong>${t.name}</strong><span class="rx-vs-v">${t.value}</span>${t.up ? `<span class="rx-vs-u">${t.up}</span>` : ''}${t.sub ? `<span class="rx-vs-s">${t.sub}</span>` : ''}</div>`).join('');
 }
 
-// The ADR model block's rows, in the workbook's layout: block 0 = ADR to upside, 1 = to this
-// FY's end, 2 = to today (each boxed); fy is the next FY (2028 → "FY 28")
-function valuationExcelRows(fy, d1, d2) {
-  const y1 = `FY ${String(fy).slice(-2)}`, y0 = `FY ${String(fy - 1).slice(-2)}`;
+// One 3 × 3 table: each method's weight and its Bear / Base / Bull, then the weighted average and
+// its upside vs CMP. t: a triangulation (valuationModel's or brkValModel's); rows: [[key in t.vals,
+// label, weight in %], …]; adr and sub: the head's right and second line; note: the line under it
+function valuationTriPanel({ title, adr, sub, rows, t, cmp, aria, note = '', cls = '' }) {
+  const n0 = x => valuationNum(x) ? fmtNum(x, 0) : '—';
+  const avg = t.avg || [null, null, null], ok = Math.abs(t.wTotal - 100) < 1e-9;
+  const body = rows.map(([k, label, w]) => {
+    const vals = t.vals[k], out = t.dropped.includes(k);
+    return `<tr><th scope="row">${label}</th><td class="rx-tri-w${out ? ' rx-val-wx' : ''}"${out ? ' title="No value: its weight is shared by the others"' : ''}>${valuationPct(w)}</td>${[0, 1, 2].map(i => `<td>${vals ? n0(vals[i]) : '—'}</td>`).join('')}</tr>`;
+  }).join('');
+  return `<section class="rx-panel rx-tri ${cls}">
+    <div class="rx-tri-h"><div><h2>${title}</h2><span class="rx-tri-adr">ADR <strong>₹${fmtNum(adr, 2)} Cr</strong></span></div><p class="rx-foot">${sub}</p></div>
+    <table class="rx-val-tri" aria-label="${escHtml(aria)}">
+      <thead><tr><th scope="col">₹ per share, today</th><th scope="col" class="rx-tri-w">Weight</th><th scope="col" class="rx-tri-bear">Bear</th><th scope="col" class="rx-tri-base">Base</th><th scope="col" class="rx-tri-bull">Bull</th></tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr class="rx-tri-avg"><th scope="row">Weighted average</th><td class="rx-tri-w${ok ? '' : ' rx-dn'}">${valuationPct(t.wTotal)}</td>${avg.map(x => `<td>${n0(x)}</td>`).join('')}</tr>
+        <tr class="rx-tri-up"><th scope="row">Upside vs CMP</th><td></td>${avg.map(x => `<td>${valuationUpHTML(x, cmp)}</td>`).join('')}</tr></tfoot>
+    </table>
+    ${note ? `<p class="rx-foot rx-tri-n">${note}</p>` : '<span></span>'}
+  </section>`;
+}
+
+// The inputs in use, in one row (a list on phones): [{ label, value, sub, on (edited), warn }]
+function valuationInputCells(cells) {
+  return `<section class="rx-vin" aria-label="Inputs in use">${cells.map(c => `<div${c.on ? ' class="is-edited"' : ''}><span class="rx-lbl">${c.label}</span><strong>${c.value}</strong><small>${c.sub || ''}</small></div>`).join('')}</section>`;
+}
+
+// The bar under the strip: the price, what is edited, and the button that opens and closes the inputs
+function valuationBarHTML({ name, cmp, when, edited, button = true }) {
+  return `<div class="rx-val-bar"><strong class="rx-val-cmp">${name} ${cmp}</strong><span class="rx-foot">${when}</span>
+    ${edited ? `<span class="rx-val-edited"><strong>${edited} ${edited === 1 ? 'input' : 'inputs'} changed.</strong> Only you see this.</span>` : ''}
+    ${button ? `<button type="button" class="rx-btn rx-btn--primary" data-val-edit aria-expanded="${rxDrawerOpen()}">${rxDrawerOpen() ? 'Close inputs' : 'Edit inputs'}</button>` : ''}</div>`;
+}
+// The button's words after the inputs open or close without a redraw
+function valuationEditSync(el) {
+  const b = el.querySelector('.rx-val-bar [data-val-edit]');
+  if (!b) return;
+  b.textContent = rxDrawerOpen() ? 'Close inputs' : 'Edit inputs';
+  b.setAttribute('aria-expanded', String(rxDrawerOpen()));
+}
+
+// Workings: which table's ADR they use and which rows are open, kept while the tab redraws
+const VALUATION_HOW = { basis: 'est', open: {} };
+
+// [label, how, value, bold] rows
+function valuationSteps(rows) {
+  return `<table class="rx-vsteps"><tbody>${rows.map(([a, how, x, bold]) => `<tr${bold ? ' class="is-sum"' : ''}><th scope="row">${a}</th><td>${how}</td><td>${x}</td></tr>`).join('')}</tbody></table>`;
+}
+
+// items: [{ key, title, line, result, body }]; bases: [[value, label, sub], …], none = no switch
+function valuationHowHTML(items, bases, basis) {
+  return `<section class="rx-panel rx-val-how"><div class="rx-ph"><h2>Workings</h2>${bases.length > 1 ? `<div class="rx-ph-right"><div class="rx-seg rx-val-basis" role="group" aria-label="ADR the workings use">${bases.map(([b, l, sub]) =>
+    `<button type="button" data-how-basis="${b}" aria-pressed="${b === basis}">${l}<small>${sub}</small></button>`).join('')}</div></div>` : ''}</div>
+    ${items.map(i => `<details data-how="${i.key}"${VALUATION_HOW.open[i.key] ? ' open' : ''}><summary><svg class="rx-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>${i.title}</strong><span>${i.line}</span><b>${i.result || ''}</b></summary><div class="rx-val-in">${i.body}</div></details>`).join('')}
+  </section>`;
+}
+
+// Workings and sell-side clicks inside a valuation tab. redraw(): draws the tab again. Bound once per element
+function valuationBindParts(el, redraw) {
+  el._valRedraw = redraw;
+  if (el._valPartsBound) return;
+  el._valPartsBound = true;
+  el.addEventListener('click', e => {
+    const hit = sel => e.target.closest && e.target.closest(sel);
+    const b = hit('[data-how-basis]');
+    if (b) {
+      VALUATION_HOW.basis = b.dataset.howBasis;
+      el._valRedraw();
+      const again = el.querySelector(`[data-how-basis="${VALUATION_HOW.basis}"]`);
+      if (again) again.focus({ preventScroll: true });
+      return;
+    }
+    const old = hit('[data-sell-old]');
+    if (old) {
+      VALUATION_HOW.sellOld = !VALUATION_HOW.sellOld;
+      old.setAttribute('aria-expanded', String(VALUATION_HOW.sellOld));
+      old.closest('.rx-sell').classList.toggle('show-old', VALUATION_HOW.sellOld);
+    }
+  });
+  // `toggle` does not bubble: taken on the way down
+  el.addEventListener('toggle', e => {
+    const k = e.target.dataset && e.target.dataset.how;
+    if (k) VALUATION_HOW.open[k] = e.target.open;
+  }, true);
+}
+
+// Draws a valuation tab. The inputs panel may be docked in the tab ([data-val-dock]) with the cursor
+// in it, so once the tab is up only the parts beside the panel are replaced
+function valuationPaint(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const parts = ['[data-val-head]', '[data-val-main]'].map(sel => [el.querySelector(sel), t.content.querySelector(sel)]);
+  if (el.querySelector('[data-val-dock]') && parts.every(([a, b]) => a && b)) parts.forEach(([a, b]) => { a.innerHTML = b.innerHTML; });
+  else el.innerHTML = html;
+}
+
+// ── The exchanges' workings ──
+
+const valuationTrio = a => (a ? a.map(x => fmtNum(x, 0)).join(' / ') : '—');
+
+// The ADR model step by step, from valuationAdrModel's result (fy: the target FY, 2028)
+function valuationAdrSteps(a, v, cmp, fy, shares, sharesNote = '') {
+  const y1 = valuationFYShort(fy), y0 = valuationFYShort(fy - 1);
   return [
-    { key: 'adrFY', label: `ADR ${y1}`, block: 0, bold: true },
-    { key: 'oi', label: 'Other Income', block: 0 },
-    { key: 'total', label: 'Total Income', block: 0 },
-    { key: 'margin', label: 'PAT Margin', block: 0 },
-    { key: 'eps', label: 'EPS', block: 0 },
-    { key: 'pe', label: 'PE', block: 0, tint: 'green' },
-    { key: 'fwd', label: `Price Target ${y1}`, block: 0, bold: true, boxed: true },
-    { key: 'up', label: 'Upside', block: 0, tint: 'peach' },
-    { key: 'd1', label: `Discount ${valuationPct(d1)}`, block: 1 },
-    { key: 'mid', label: `Target Price ${y0}`, block: 1, bold: true },
-    { key: 'd2', label: `Discount ${valuationPct(d2)}`, block: 2 },
-    { key: 'now', label: 'Target Price Current', block: 2, bold: true },
+    [`${y1} average ADR`, 'mean of its four quarters', fmtNum(a.adrFY, 2)],
+    ['Transaction income', `× ${fmtNum(v.days, 0)} sessions`, fmtNum(a.txn, 0)],
+    ['Total income', `+ other income ${fmtNum(a.oi, 0)}`, fmtNum(a.total, 0)],
+    ['PAT', `× ${valuationPct(a.margin)} margin`, fmtNum(a.pat, 0)],
+    ['EPS, ₹', `÷ ${fmtNum(shares, 2)} Cr shares${sharesNote ? ` ${sharesNote}` : ''}`, valuationNum(a.eps) ? fmtNum(a.eps, 2) : '—'],
+    [`Target at ${y1} end`, `× P/E ${a.pe.map(x => fmtNum(x, Number.isInteger(x) ? 0 : 1)).join(' / ')}`, a.eps != null ? valuationTrio(a.fwd) : '—'],
+    ['vs CMP', `${y1}-end target, not discounted`, a.eps != null && cmp ? a.fwd.map(x => rxSignedPct(x / cmp - 1, 0)).join(' / ') : '—'],
+    [`Target at ${y0} end`, `÷ ${valuationFactor(v.d1)}`, a.eps != null ? valuationTrio(a.mid) : '—'],
+    ['Target today', `÷ ${valuationFactor(v.d2)}`, a.eps != null ? valuationTrio(a.now) : '—', true],
   ];
 }
 
-// Cell text, [bear, base, bull] per row key, from valuationAdrModel's result: ADR to 2
-// decimals, ₹ whole, EPS 2 decimals, margin whole %, upside (next-FY-end target vs CMP) whole %
-function valuationExcelCells(a, v, cmp) {
-  const n0 = x => valuationNum(x) ? fmtNum(x, 0) : '—';
-  const each = f => [0, 1, 2].map(f);
-  return {
-    adrFY: each(() => fmtNum(a.adrFY, 2)),
-    oi: each(() => n0(a.oi)),
-    total: each(() => n0(a.total)),
-    margin: each(() => valuationPct(a.margin)),
-    eps: each(() => valuationNum(a.eps) ? fmtNum(a.eps, 2) : '—'),
-    pe: each(i => `${fmtNum(a.pe[i], 0)}×`),
-    fwd: each(i => n0(a.fwd[i])),
-    up: each(i => a.fwd[i] != null && cmp ? rxSignedPct(a.fwd[i] / cmp - 1, 0) : '—'),
-    d1: each(() => `÷ ${valuationFactor(v.d1)}`),
-    mid: each(i => n0(a.mid[i])),
-    d2: each(() => `÷ ${valuationFactor(v.d2)}`),
-    now: each(i => n0(a.now[i])),
+// The workings at one table's ADR (basis 'dma' or 'est')
+function valuationWorkings(ex, c, v, m, basis) {
+  const est = basis === 'est' && !m.estIsDma;
+  const t = est ? m.est : m.dma, path = est ? m.pathEst : m.path, a = est ? m.adrModelEst : m.adrModel;
+  const name = est ? 'ADR estimate' : '45 DMA', fy1 = valuationFYShort(path.fy), shares = SHARES_OUTSTANDING_CR[ex].value;
+  const fit = c.fit, ratio = c.ratio, win = c.win, winNote = valuationWindowNote(win);
+  const feeAt = path.path.find(p => p.fee);
+  let fee = '';
+  if (feeAt) {
+    const f = est ? m.fee.est : m.fee.lift, oldN = (c.fwd && c.fwd.oldN) || 0;
+    const how = v.fee == null ? 'measured by re-pricing the last sessions from their turnover'
+      : est ? `the ${valuationPct(v.fee)} fee step-up, as the estimate was set for ${valuationFYQuarterShort(m.estQ)}, at the old fees`
+        : `the ${valuationPct(v.fee)} fee step-up on ${oldN === c.n45 ? 'all' : `${oldN} of`} the last ${c.n45} sessions, the ones at the old fees`;
+    fee = ` From ${feeAt.label} the new fees add × ${fmtNum(f, 3)}: ${how}.`;
+  }
+  const quarters = `<div class="rx-vpath">${path.path.map(p => `<div${p.fy === path.fy ? ' class="is-fy"' : ''}><span>${p.label}</span><strong>${fmtNum(p.adr, 2)}</strong></div>`).join('')}</div>`;
+  const adrUsed = ['ADR used', valuationStepped(t) ? `${name} ${fmtNum(t.adr0, 2)}${est ? '' : flagTags(c.flags)} with the ${valuationStepText(t, v)}` : `the ${name}${est ? '' : flagTags(c.flags)}`, fmtNum(t.adr, 2)];
+  const today = vals => ['Target today', 'Bear / Base / Bull, not discounted', valuationTrio(vals), true];
+  const regBand = () => {
+    if (valuationRegBand(fit, v.band) === 'pct') {
+      return [['Bear / Bull', `base × ${fmtNum(fit.abMean - fit.abSd, 3)} / × ${fmtNum(fit.abMean + fit.abSd, 3)}: mean ∓ 1 SD of actual ÷ model (A/B) over ${fmtNum(fit.abN, 0)} sessions`, `± ${fmtNum(fit.abSd * 100, 1)} %`],
+        ['Standard error', 'for reference; the band above is used', `₹${fmtNum(fit.se, 0)}`]];
+    }
+    return [['Bear / Bull', 'base ∓ the fit’s standard error', `± ₹${fmtNum(fit.se, 0)}`]];
   };
+  const data = ['Data', `${valuationWindowText(win)}${winNote ? `. ${escHtml(winNote)}` : ''}`, ''];
+  const reg = fit ? valuationSteps([
+    ['Fit', `${escHtml(c.ticker)} = ₹${fmtNum(fit.intercept, 1)} + ${fmtNum(fit.slope, 2)} × ADR`, `R² ${fmtNum(fit.r2, 2)}`], data,
+    ...(win.from ? [['Published fit', `the Regression tab’s: from ${rxDate(win.pubStart)}, MA over all revenue; not used here`, `${fmtNum(win.pubN, 0)} sessions`]] : []),
+    adrUsed, ...regBand(), today(t.vals.reg)]) : `<p class="rx-foot">No regression: ${escHtml(c.fitWhy)}.</p>`;
+  const rat = ratio ? valuationSteps([
+    ['Price ÷ 45-session ADR', 'mean and 1 SD, same sessions as the fit', `${fmtNum(ratio.mean, 1)}× ± ${fmtNum(ratio.sd, 1)}`],
+    adrUsed, today(t.vals.ratio)]) : `<p class="rx-foot">No ratio: ${escHtml(c.ratioWhy)}.</p>`;
+  const base = k => (t.vals[k] ? rxRupee(t.vals[k][1]) : '—');
+  return [
+    { key: 'adr', title: 'ADR model', result: base('adr'),
+      line: valuationNum(a.eps) ? `${fy1} EPS ₹${fmtNum(a.eps, 1)} × P/E ${fmtNum(v.pe1, Number.isInteger(v.pe1) ? 0 : 1)}, discounted to today` : 'needs a share count',
+      body: `<p class="rx-foot">ADR path, ₹ Cr a session. Starts at the ${name} as ${path.path[0].label}’s ADR, grows ${valuationPct(v.g)} a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).${fee} Shaded quarters make ${fy1}.</p>${quarters}${valuationSteps(valuationAdrSteps(a, v, c.cmp, path.fy, shares, sharesChip(ex)))}` },
+    { key: 'reg', title: 'Regression', result: base('reg'), line: fit ? `₹${fmtNum(fit.intercept, 0)} + ${fmtNum(fit.slope, 1)} × ADR ${fmtNum(t.adr, 2)}` : 'no fit', body: reg },
+    { key: 'ratio', title: 'Ratio', result: base('ratio'), line: ratio ? `${fmtNum(ratio.mean, 1)} × ADR ${fmtNum(t.adr, 2)}` : 'no price history', body: rat },
+  ];
 }
 
-// a: valuationAdrModel's result for the next FY `fy`
-function valuationExcelTable(a, fy, v, cmp, aria) {
-  const rows = valuationExcelRows(fy, v.d1, v.d2);
-  const cells = valuationExcelCells(a, v, cmp);
-  // the box edges a row's cells carry: top of a later block, bottom of a block or of a boxed row
-  const edge = i => {
-    const r = rows[i], prev = rows[i - 1], next = rows[i + 1];
-    return (prev && prev.block !== r.block ? ' rx-xl-t' : '') + (!next || next.block !== r.block || next.boxed || r.boxed ? ' rx-xl-b' : '');
+// Sell-side targets, newest first; the means of the recent notes and of all
+function valuationSellSideHTML(ex, analysts, cmp) {
+  const rows = analysts.map(t => ({ ...t, age: daysSinceIso(t.date) })).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const recent = rows.filter(t => t.age != null && t.age <= ANALYST_TARGET_STALE_DAYS), old = rows.filter(t => !recent.includes(t));
+  const mean = l => rxRupee(l.reduce((s, t) => s + t.target_price, 0) / l.length);
+  const notes = n => `${n} ${n === 1 ? 'note' : 'notes'}`;
+  const meta = !rows.length ? '' : `12-month, not discounted. ${recent.length ? `Mean <strong>${mean(recent)}</strong> over the last ${ANALYST_TARGET_STALE_DAYS} days (${notes(recent.length)})${old.length ? `, ${mean(rows)} over all ${rows.length}. Older notes in grey` : ''}.` : `Mean ${mean(rows)}; every note is over ${ANALYST_TARGET_STALE_DAYS} days old.`}`;
+  const row = t => {
+    const url = safeHttpUrl(t.source_url), who = escHtml(t.broker);
+    return `<tr><th scope="row">${url ? `<a class="rx-link" href="${url}" target="_blank" rel="noopener noreferrer">${who}</a>` : who}<small>${escHtml(t.rating || '')}${t.rating ? ', ' : ''}${rxDate(t.date)}</small></th><td><strong>${fmtNum(t.target_price, 0)}</strong></td><td>${valuationUpHTML(t.target_price, cmp)}</td><td>${escHtml(t.rating || '')}</td><td>${rxDate(t.date)}</td><td>${escHtml(t.methodology || '')}</td></tr>`;
   };
-  const heads = ['Bear', 'Base', 'Bull'].map((s, i) => `<th scope="col" class="rx-xl-h rx-xl-${s.toLowerCase()} rx-xl-t${i === 2 ? ' rx-xl-r' : ''}">${s}</th>`).join('');
-  const body = rows.map((r, i) => {
-    const e = edge(i);
-    const cls = [r.tint ? `rx-xl-${r.tint}` : '', r.bold ? 'rx-xl-bold' : '', r.boxed ? 'rx-xl-boxed' : ''].filter(Boolean).join(' ');
-    const tds = cells[r.key].map((txt, j) => {
-      const c = `${e}${j === 2 ? ' rx-xl-r' : ''}`.trim();
-      const html = r.key === 'up' && txt !== '—' ? `<span class="${txt[0] === '+' ? 'rx-up' : 'rx-dn'}">${txt}</span>` : txt;
-      return `<td${c ? ` class="${c}"` : ''}>${html}</td>`;
-    }).join('');
-    const gap = e.includes('rx-xl-t') ? '<tr class="rx-xl-gap" aria-hidden="true"><td colspan="4"></td></tr>' : '';
-    return `${gap}<tr${cls ? ` class="${cls}"` : ''}><td class="rx-xl-lab${e}">${r.label}</td>${tds}</tr>`;
-  }).join('');
-  return `<table class="rx-table rx-xl rx-val-tri" aria-label="${escHtml(aria)}">
-    <thead><tr><th scope="col" class="rx-xl-lab rx-xl-t">CMP ${rxRupee(cmp)}</th>${heads}</tr></thead><tbody>${body}</tbody></table>`;
+  return `<section class="rx-panel rx-sell${VALUATION_HOW.sellOld ? ' show-old' : ''}"><div class="rx-ph"><h2>Sell-side targets</h2><span class="rx-meta">${meta}</span></div>
+    ${rows.length ? `<table><thead><tr><th scope="col">Broker</th><th scope="col">Target, ₹</th><th scope="col">vs CMP</th><th scope="col">Rating</th><th scope="col">Date</th><th scope="col">Basis</th></tr></thead><tbody>${recent.map(row).join('')}</tbody>${old.length ? `<tbody class="is-old">${old.map(row).join('')}</tbody>` : ''}</table>
+    ${old.length && recent.length ? `<button type="button" class="rx-sell-more" data-sell-old aria-expanded="${!!VALUATION_HOW.sellOld}">${notes(old.length)} over ${ANALYST_TARGET_STALE_DAYS} days old</button>` : ''}`
+    : `<p class="rx-foot">No targets on file for ${escHtml(SHARE_EXCHANGE_NAMES[ex])}: add them under exchanges.${ex} in dashboard/data/analyst_targets.json.</p>`}</section>`;
 }
 
-function valuationTabHTML(ex, defaults, c0, analysts, open) {
+function valuationTabHTML(ex, defaults, c0, analysts) {
   const { v, edited } = valuationInputsFor(defaults, readValuationOverrides(), ex, c0.lastDate);
   const c = valuationFitted(c0, v.from);   // regression and ratio on the data from the chosen date
-  const shares = SHARES_OUTSTANDING_CR[ex].value;
-  const m = valuationModel(c, v, shares);
-  const fy1 = valuationFYShort(m.path.fy), qShort = `Q${c.start.q} ${valuationFYShort(c.start.fy)}`;
-  const cmp = c.cmp;
-  const cmpWhen = valuationCmpWhen(c);
-  const adrTxt = x => fmtNum(x, 2);
-  const vs45 = v.adr != null && c.adr45 ? ` · ${rxSignedPct(v.adr / c.adr45 - 1, 1)} vs 45 DMA` : '';
-  // The shared estimate was set for an earlier quarter: priced at that quarter's fees until updated
+  const m = valuationModel(c, v, SHARES_OUTSTANDING_CR[ex].value);
+  const cmp = c.cmp, name = SHARE_EXCHANGE_NAMES[ex];
+  const y1 = valuationFYShort(m.path.fy), y0 = valuationFYShort(m.path.fy - 1), qShort = `Q${c.start.q} ${valuationFYShort(c.start.fy)}`;
   const estShort = valuationFYQuarterShort(m.estQ);
-  const staleChip = m.estStale ? ` ${rxChip(`Estimate set for ${estShort}${m.estFee ? `, at its fees: × ${fmtNum(m.fee.est, 3)} to the new ones` : ''}; update it for ${qShort}`, 'warn')}` : '';
-  const editedChip = edited.length ? rxChip(`Not saved, only you see this: ${edited.map(k => VALUATION_INPUT_LABELS[k]).join(', ')}`, 'edit') : '';
-  const triPanel = (t, title, meta, aria, cls = 'rx-col-half') => rxPanel({
-    cls, title, meta,
-    body: `<div class="rx-pb rx-scroll">${valuationTriTable(t, v, cmp, aria)}</div>`,
-    foot: valuationTriNote(t, c) || `Weighted average = Σ weight × target ÷ Σ weight, over the methods with a value.`,
-  });
-  // The ADR Regression and Ratio are priced at, when a fee step-up is in it
-  const stepTxt = t => (valuationStepped(t) ? ` · Regression and Ratio at ADR ${adrTxt(t.adr)}, with the ${valuationStepText(t, v)}` : '');
-  // No ADR estimate: the estimate triangulation would repeat the 45 DMA one, so show it once
+  const step = t => (valuationStepped(t) ? ` ${fmtNum(t.adr, 2)} with the ${valuationStepText(t, v)}.` : '');
+  const rows = [['reg', 'Regression', v.w0], ['ratio', 'Ratio', v.w1], ['adr', 'ADR model', v.w2]];
+  const panel = (t, title, adr, sub, aria, cls = '') => valuationTriPanel({ title, adr, sub, rows, t, cmp, aria, cls, note: valuationTriNote(t, c) });
+  const dmaSub = `Last ${c.n45} sessions.${flagTags(c.flags)}${step(m.dma)}`;
+  // An estimate whose quarter is not recorded is taken as the quarter now trading
+  const estSub = `${m.estStale ? rxChip(`Set for ${estShort}: update it for ${qShort}`, 'warn') : v.adrQ ? `For ${estShort}.` : `Taken as ${qShort}’s.`}${step(m.est)}`;
   const tris = m.estIsDma
-    ? `<div class="rx-row">
-    ${triPanel(m.dma, `Triangulated · 45 DMA (ADR ${adrTxt(c.adr45)})`,
-      `last ${c.n45} sessions${flagTags(c.flags)}${stepTxt(m.dma)} · no ADR estimate set, so there is no second table · <button type="button" class="rx-link" data-val-edit>set one in the inputs</button>`,
-      '45 DMA triangulation', 'rx-col-full')}
-  </div>`
-    : `<div class="rx-row">
-    ${triPanel(m.dma, `Triangulated · 45 DMA (ADR ${adrTxt(c.adr45)})`, `last ${c.n45} sessions${flagTags(c.flags)}${stepTxt(m.dma)}`, '45 DMA triangulation')}
-    ${triPanel(m.est, `Triangulated · ADR estimate (ADR ${adrTxt(v.adr)})`, `the estimate${vs45} · ADR model grown from it${stepTxt(m.est)}${staleChip}`, 'ADR estimate triangulation')}
-  </div>`;
-
-  // Workings: the ADR model block, the ADR path, the regression and ratio figures
-  const fit = c.fit, ratio = c.ratio, win = c.win, winNote = valuationWindowNote(win);
-  const regPct = valuationRegBand(fit, v.band) === 'pct';
-  // ADR path: from the 45 DMA as the quarter's ADR (45 DMA table) and, with an estimate, from it (estimate table)
-  const two = !m.estIsDma;
-  const fwd = { factor: m.fee.lift, from: m.fee.from, changes: (c.fwd && c.fwd.changes) || [], oldN: (c.fwd && c.fwd.oldN) || 0 };
-  const feeFirst = m.path.path.findIndex(p => p.fee);
-  const feeTag = fwd.from ? `× ${fmtNum(fwd.factor, 3)} new fee rates${two && !m.estFee ? ' (45 DMA column)' : ''}` : '';
-  const pathRows = m.path.path.map((p, i) => {
-    const src = [i === 0 ? (two ? `45 DMA (${c.n45} sessions) / ADR estimate` : `45 DMA, ${c.n45} sessions`) : `× ${fmtNum(1 + v.g / 100, 2)}`];
-    if (i === feeFirst) src.push(feeTag);
-    return `<tr><td>${p.label}${i === 0 ? ` · start${flagTags(c.flags)}` : ''}</td><td>${adrTxt(p.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.path[i].adr)}</td>` : ''}<td class="rx-src">${src.join(' · ')}</td></tr>`;
-  }).join('');
-  const feeNote = fwd.from ? ` From ${rxDate(fwd.from)} (${escHtml(feeChangeText(fwd.changes))}) quarters are at the new fee rates: × ${fmtNum(fwd.factor, 3)}, ${v.fee == null ? `the last ${c.n45} sessions re-priced from their turnover at the new rates ÷ as charged` : `the ${valuationPct(v.fee)} fee step-up on ${fwd.oldN === c.n45 ? 'all' : `${fwd.oldN} of`} the last ${c.n45} sessions, the ones still at the old rates, so it fades as sessions at the new ones replace them${c.fwd.estFactor > 0 ? ` (re-priced from turnover, the change is ${rxSignedPct(c.fwd.estFactor - 1, 2)})` : ''}`}. Earlier quarters stay as charged, at the old rates. Regression and Ratio are priced at the 45 DMA × ${fmtNum(fwd.factor, 3)} too, on fits left as charged.${two ? ` The ADR estimate is priced at the fees of the quarter it was set for, ${estShort}: ${m.estFee ? 'the old fees, so it too is restated from the change' : 'the new fees, as entered'}.` : ''}` : '';
-  const excel = (a, label, aria) => `<h3 class="rx-lbl rx-val-h3">ADR model · ${fy1}E · ${label}${fwd.from && feeFirst >= 0 ? ` ${rxChip(`New fee rates from ${rxDate(fwd.from)}`, 'data')}` : ''}</h3>
-        <div class="rx-scroll">${valuationExcelTable(a, m.path.fy, v, cmp, aria)}</div>`;
-  const excelBlocks = two
-    ? excel(m.adrModel, `45 DMA table · from the 45 DMA as ${qShort} ADR`, `ADR model ${fy1} from the 45 DMA, Bear / Base / Bull`)
-      + excel(m.adrModelEst, `estimate table · from the ADR estimate`, `ADR model ${fy1} from the ADR estimate, Bear / Base / Bull`)
-    : excel(m.adrModel, 'same in both tables', `ADR model ${fy1}, Bear / Base / Bull`);
-  const stepRow = t => (valuationStepped(t) ? ` ${adrTxt(t.adr0)} × ${fmtNum(t.lift, 3)}` : '');
-  const regAt = (label, adr) => {
-    const r = valuationRegression(fit, adr, v.band), k = valuationRatio(ratio, adr);
-    return `<tr><td>${label}</td><td>${adrTxt(adr)}</td><td>${r ? `${fmtNum(r[0], 0)} / ${fmtNum(r[1], 0)} / ${fmtNum(r[2], 0)}` : '—'}</td><td>${k ? `${fmtNum(k[0], 0)} / ${fmtNum(k[1], 0)} / ${fmtNum(k[2], 0)}` : '—'}</td></tr>`;
-  };
-  const how = `<details class="rx-panel rx-val-how"${open ? ' open' : ''}>
-    <summary class="rx-ph"><h2>How the figures are built</h2><span class="rx-meta">ADR model ${fy1}E, ADR path, regression and ratio</span></summary>
-    <div class="rx-pb"><div class="rx-row">
-      <div class="rx-col-half">
-        ${excelBlocks}
-        <p class="rx-foot rx-val-p">ADR ₹ Cr / session × ${fmtNum(v.days, 0)} sessions + other income ₹${fmtNum(v.oi, 0)} Cr = total income; × PAT margin ÷ ${fmtNum(shares, 2)} Cr shares ${sharesChip(ex)} = EPS; × P/E = the ${fy1}-end target, discounted ${valuationPct(v.d1)} to ${valuationFYShort(m.path.fy - 1)} end and ${valuationPct(v.d2)} to today. Upside: the ${fy1}-end target vs CMP (${cmpWhen}).</p>
-      </div>
-      <div class="rx-col-half">
-        <h3 class="rx-lbl rx-val-h3">ADR path · ₹ Cr / session ${fwd.from && feeFirst >= 0 ? `as charged, at the new fee rates from ${rxDate(fwd.from)}` : 'at standard rates'}</h3>
-        <div class="rx-scroll"><table class="rx-table">
-          <thead><tr><th scope="col">Quarter</th><th scope="col">${two ? 'From 45 DMA' : 'ADR'}</th>${two ? '<th scope="col">From estimate</th>' : ''}<th scope="col" class="rx-l">From</th></tr></thead>
-          <tbody>${pathRows}
-            <tr class="rx-sub"><td>${fy1} average</td><td>${adrTxt(m.path.adr)}</td>${two ? `<td>${adrTxt(m.pathEst.adr)}</td>` : ''}<td class="rx-src">mean of its four quarters</td></tr>
-          </tbody></table></div>
-        <p class="rx-foot rx-val-p">The 45 DMA ${adrTxt(c.adr45)} as ${qShort}’s ADR${two ? ` (45 DMA table) and the ADR estimate ${adrTxt(v.adr)} (estimate table)` : ''}, grown ${fmtNum(v.g, 1)} % a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).${feeNote}</p>
-        <h3 class="rx-lbl rx-val-h3">Regression and ratio · ${win.from ? `${win.maWindow}-session fit, data from ${rxDate(win.from)}` : `published ${win.maWindow}-session fit`}</h3>
-        <div class="rx-scroll"><table class="rx-table rx-wrap-lab">
-          <tbody>
-            <tr><td>Fit</td><td class="rx-wrap">${fit ? `${escHtml(c.ticker)} · price = ₹${fmtNum(fit.intercept, 1)} + ${fmtNum(fit.slope, 2)} × ADR · R² ${fmtNum(fit.r2, 2)}<br>` : `<span class="rx-foot">${escHtml(c.fitWhy)}</span><br>`}${valuationWindowText(win)}${winNote ? `<br><span class="rx-foot">${escHtml(winNote)}</span>` : ''}${win.from ? `<br><span class="rx-foot">Published fit (Regression tab): from ${rxDate(win.pubStart)}, ${fmtNum(win.pubN, 0)} sessions, MA over all revenue</span>` : ''}</td></tr>
-            ${regPct
-              ? `<tr><td>Actual ÷ model (A/B)</td><td class="rx-wrap">mean ${fmtNum(fit.abMean, 3)}×, σ ${fmtNum(fit.abSd, 3)}× over ${fmtNum(fit.abN, 0)} sessions: Bear / Bull = base × (mean ∓ σ), base × ${fmtNum(fit.abMean - fit.abSd, 3)} / × ${fmtNum(fit.abMean + fit.abSd, 3)}, so the band widens with the price</td></tr>
-            <tr><td>Standard error of estimate</td><td class="rx-wrap">₹${fmtNum(fit.se, 0)}, for reference: the band is in % (A/B), which widens with the price, not ₹ ∓ this (regression_band in dashboard/data/valuation_inputs.json; the Regression tab shows how often each band held the price)</td></tr>`
-              : `<tr><td>Standard error of estimate</td><td class="rx-wrap">${fit ? `₹${fmtNum(fit.se, 0)}: Bear / Bull = base ∓ ₹${fmtNum(fit.se, 0)}, the same as moving ADR by ∓ ${fmtNum(fit.se / fit.slope, 2)} Cr` : '—'}</td></tr>`}
-            <tr><td>Price ÷ revenue MA</td><td class="rx-wrap">${ratio ? `mean ${fmtNum(ratio.mean, 1)}×, σ ${fmtNum(ratio.sd, 1)}×: Bear / Base / Bull = (mean − σ / mean / mean + σ) × ADR` : `<span class="rx-foot">${escHtml(c.ratioWhy)}</span>`}</td></tr>
-          </tbody></table></div>
-        <div class="rx-scroll" style="margin-top:8px"><table class="rx-table">
-          <thead><tr><th scope="col">ADR from</th><th scope="col">ADR</th><th scope="col">Regression</th><th scope="col">Ratio</th></tr></thead>
-          <tbody>${regAt(`45 DMA${stepRow(m.dma)}`, m.dma.adr)}${regAt(`${m.estIsDma ? 'Estimate (= 45 DMA)' : 'Estimate'}${stepRow(m.est)}`, m.est.adr)}</tbody></table></div>
-        <p class="rx-foot rx-val-p">Bear / Base / Bull, ₹ per share, not discounted.</p>
-      </div>
-    </div></div>
-  </details>`;
-
-  let analystHTML = '';
-  {  // this exchange's sell-side targets (analyst_targets.json)
-    const oldest = analysts.reduce((mn, t) => (t.date && (!mn || t.date < mn) ? t.date : mn), null);
-    const newest = analysts.reduce((mx, t) => (t.date && (!mx || t.date > mx) ? t.date : mx), null);
-    const oldestAge = daysSinceIso(oldest);
-    const avg = analysts.length ? analysts.reduce((s, t) => s + t.target_price, 0) / analysts.length : null;
-    analystHTML = rxPanel({ title: 'Analyst targets', meta: `analyst_targets.json · 12-month targets${oldest ? ` · ${analystMonths(oldest, newest)}` : ''}${avg != null ? ` · mean ${rxRupee(avg)}` : ''}`,
-      right: oldestAge != null && oldestAge > ANALYST_TARGET_STALE_DAYS ? rxChip(`Oldest ${oldestAge} days old`, 'warn') : '',
-      body: `<div class="rx-scroll"><table class="rx-table"><thead><tr><th scope="col">Broker</th><th scope="col">Target</th><th scope="col">vs CMP</th><th scope="col" class="rx-l">Rating</th><th scope="col">Date</th><th scope="col">Age</th><th scope="col" class="rx-l">Method</th><th scope="col" class="rx-l">Source</th></tr></thead><tbody>
-        ${analysts.length ? analysts.slice().sort((a, b) => b.target_price - a.target_price).map(t => {
-          const age = daysSinceIso(t.date);
-          const url = safeHttpUrl(t.source_url);
-          return `<tr><td>${escHtml(t.broker)}</td><td>${rxRupee(t.target_price)}</td><td>${cmp ? rxChangeHTML(t.target_price / cmp - 1) : '—'}</td><td class="rx-l">${escHtml(t.rating || '')}</td><td>${rxDate(t.date)}</td><td>${age == null ? '—' : rxChip(`${age} d`, age > ANALYST_TARGET_STALE_DAYS ? 'warn' : '')}</td><td class="rx-wrap">${escHtml(t.methodology || '')}</td><td class="rx-l">${url ? `<a class="rx-link" href="${url}" target="_blank" rel="noopener noreferrer">Report ↗</a>` : '<span class="rx-foot">not on file</span>'}</td></tr>`;
-        }).join('') : '<tr><td colspan="8" class="rx-l">No analyst targets on file for ${escHtml(SHARE_EXCHANGE_NAMES[ex])}: add them under exchanges.${ex} in dashboard/data/analyst_targets.json</td></tr>'}
-      </tbody></table></div>`,
-      foot: `Notes older than ${ANALYST_TARGET_STALE_DAYS} days are flagged. Analyst targets are their 12-month prices, not discounted.` });
-  }
-
-  return `<div class="rx">
-    ${valuationSharedNotes(defaults, ex)}
-    ${valuationDefaultsNotes(defaults, c)}
-    <div class="rx-val-bar">
-      <span><strong>${SHARE_EXCHANGE_NAMES[ex]}</strong> · CMP ${rxRupee(cmp, 2)} <span class="rx-foot">${cmpWhen}</span></span>
-      <span class="rx-foot">Targets ₹ per share for today · ADR ₹ Cr / session at today’s rates, the fits’ basis</span>
-      ${editedChip}
-      <button type="button" class="rx-btn rx-btn--primary" data-val-edit aria-haspopup="dialog">Edit ${SHARE_EXCHANGE_NAMES[ex]} inputs</button>
+    ? panel(m.dma, '45 DMA', c.adr45, `${dmaSub} No ADR estimate is set, so there is no second table. <button type="button" class="rx-link" data-val-edit>Set one</button>`, '45 DMA triangulation', 'rx-tri--one')
+    : panel(m.dma, '45 DMA', c.adr45, dmaSub, '45 DMA triangulation') + panel(m.est, 'ADR estimate', v.adr, estSub, 'ADR estimate triangulation');
+  const gap = !m.estIsDma && m.est.avg && m.dma.avg ? Math.round(m.est.avg[1]) - Math.round(m.dma.avg[1]) : null;
+  const on = (...k) => k.some(x => edited.includes(x));
+  const cells = [
+    { label: 'ADR estimate', value: v.adr == null ? 'None' : `₹${fmtNum(v.adr, 2)} Cr`, on: on('adr'),
+      sub: v.adr == null ? 'the 45 DMA table only' : `${v.adrQ ? `for ${estShort}, ` : ''}${rxSignedPct(v.adr / c.adr45 - 1, 1)} vs 45 DMA` },
+    { label: 'Growth a quarter', value: valuationPct(v.g), sub: `${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year, to Q4 ${y1}`, on: on('g') },
+    { label: 'P/E', value: [v.pe0, v.pe1, v.pe2].map(x => fmtNum(x, Number.isInteger(x) ? 0 : 1)).join(' / '), sub: `on ${y1}E EPS`, on: on('pe0', 'pe1', 'pe2') },
+    { label: 'PAT margin', value: valuationPct(v.margin), sub: 'on total income', on: on('margin') },
+    ...(v.fee != null ? [{ label: 'Fee step-up', value: valuationPct(v.fee), sub: m.fee.changeFrom ? `from ${rxDate(m.fee.changeFrom)}` : 'no fee change on file', on: on('fee') }] : []),
+    { label: 'Discount', value: `${valuationPct(v.d1)}, ${valuationPct(v.d2)}`, sub: `to ${y0} end, to today`, on: on('d2') },
+    { label: 'Fit from', value: c.win.from ? rxDate(c.win.from) : 'Published fit', sub: c.win.n ? `${fmtNum(c.win.n, 0)} sessions` : escHtml(c.fitWhy || ''), on: on('from') },
+  ];
+  const basis = m.estIsDma ? 'dma' : VALUATION_HOW.basis;
+  const bases = m.estIsDma ? [] : [['dma', '45 DMA', `₹${fmtNum(c.adr45, 2)} Cr`], ['est', 'ADR estimate', `₹${fmtNum(v.adr, 2)} Cr`]];
+  return `<div class="rx rx-val">
+    <div data-val-head>
+      ${valuationSharedNotes(defaults, ex)}
+      ${valuationDefaultsNotes(defaults, c)}
+      <section class="rx-vstrip" aria-label="Base case at the ADR estimate: BSE, MCX and NSE" data-val-strip></section>
+      ${valuationBarHTML({ name, cmp: rxRupee(cmp, 2), when: valuationCmpWhen(c), edited: edited.length })}
     </div>
-    <section class="rx-kpis rx-vi-strip" aria-label="Base case targets, BSE, MCX and NSE" data-val-strip></section>
-    ${tris}
-    ${how}
-    ${analystHTML}
+    <div class="rx-val-layout">
+      <div data-val-main>
+        <div class="rx-tri-pair">${tris}</div>
+        <p class="rx-foot">${gap == null ? '' : `Base case at the ADR estimate vs the 45 DMA: ${gap < 0 ? '−' : '+'}₹${fmtNum(Math.abs(gap), 0)}. `}If a method has no value, its weight is shared by the others.</p>
+        ${valuationInputCells(cells)}
+        ${valuationHowHTML(valuationWorkings(ex, c, v, m, basis), bases, basis)}
+        ${valuationSellSideHTML(ex, analysts, cmp)}
+      </div>
+      <div data-val-dock></div>
+    </div>
   </div>`;
 }
 
@@ -863,6 +876,7 @@ async function buildValuation(ex) {
   ]);
   if (seq !== VALUATION_BUILD_SEQ || currentExchange !== ex) return;  // rebuilt or switched away while loading
   let defaults = VALUATION_DEFAULTS_CACHE || loaded;   // a save may have been read meanwhile
+  if ((defaults.error || !data.c) && el.querySelector('.rx-drawer')) closeRxDrawer();   // the docked inputs, before the tab is replaced
   if (defaults.error) {
     el.innerHTML = valuationDefaultsMissing(defaults);
     return;
@@ -881,20 +895,21 @@ async function buildValuation(ex) {
   };
   // Inputs are edited in the drawer (js/18-valuation-inputs.js): each edit re-renders this
   const render = () => {
-    const open = !!el.querySelector('details.rx-val-how[open]');
     const onEdit = el.contains(document.activeElement) && document.activeElement.matches('[data-val-edit]');
-    el.innerHTML = valuationTabHTML(ex, defaults, data.c, analysts, open);
+    valuationPaint(el, valuationTabHTML(ex, defaults, data.c, analysts));
     if (onEdit) el.querySelector('[data-val-edit]').focus({ preventScroll: true });   // a redraw keeps the keyboard's place
     fillStrip();
   };
   render();
+  valuationBindParts(el, render);
   RX_TAB_REFRESH.valuation = render;
   // onChange(d): the drawer moved to newer saved inputs (a colleague's, on a conflict)
-  el._valCtx = { ex, defaults, data, onChange: d => { if (d) defaults = d; render(); } };
+  el._valCtx = { ex, defaults, data, dock: el.querySelector('[data-val-dock]'), onOpenClose: () => valuationEditSync(el), onChange: d => { if (d) defaults = d; render(); } };
   if (!el._valEditBound) {
     el._valEditBound = true;
     el.addEventListener('click', e => {
-      if (e.target.closest && e.target.closest('[data-val-edit]') && el._valCtx) openValuationDrawer(el._valCtx);
+      if (!(e.target.closest && e.target.closest('[data-val-edit]') && el._valCtx)) return;
+      if (rxDrawerOpen()) closeRxDrawer(); else openValuationDrawer(el._valCtx);
     });
   }
   const rest = VALUATION_EXCHANGES.filter(e => e !== ex);

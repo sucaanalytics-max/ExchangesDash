@@ -1,6 +1,6 @@
 /**
- * The calculation behind /api/house-targets: the Valuation Model tab's "Triangulated ·
- * ADR estimate" weighted average, worked out on the server by the page's own scripts.
+ * The calculation behind /api/house-targets: the Valuation Model tab's "ADR
+ * estimate" table's weighted average, worked out on the server by the page's own scripts.
  *
  * Nothing is copied: SCRIPTS are the files index.html loads, run in one Node vm context as
  * the browser runs them, and the figures come from the same functions the tab calls

@@ -3340,8 +3340,7 @@ a.rx-link { display: inline; }
 @keyframes rx-pulse { 0% { box-shadow: 0 0 0 0 rgba(23, 108, 46, 0.45); } 100% { box-shadow: 0 0 0 7px rgba(23, 108, 46, 0); } }
 @media (prefers-reduced-motion: reduce) { .rx-status--live .rx-dot { animation: none; } }
 
-/* Excel valuation layout (js/14-valuation.js valuationTriTable, valuationExcelTable; the
-   brokers' PAT Predictor): the workbook's Bear / Base / Bull blocks. Coloured scenario headers,
+/* Excel valuation layout (the brokers' PAT Predictor, js/33-brokers-pat.js): the workbook's Bear / Base / Bull blocks. Coloured scenario headers,
    tinted rows, light-blue input cells, a 2px box round each block. Fills are muted
    with light text in dark mode (any theme but data-theme="light", as above). */
 :root {
@@ -3414,31 +3413,188 @@ a.rx-link { display: inline; }
   .rx-table.rx-xl td { min-width: 74px; }
 }
 
-/* Valuation Model tab (js/14-valuation.js): the two 3 × 3 triangulations side by side
-   while both fit (stacked below ~1000 px of content), the collapsed workings */
-.rx-val-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.rx-val-bar .rx-btn { margin-left: auto; }
-.rx-table.rx-xl.rx-val-tri td.rx-val-wx { color: var(--rx-muted); text-decoration: line-through; }
 /* up / down text on the muted dark fills (the Upside row) */
 :root:not([data-theme="light"]) .rx-table.rx-xl tr.rx-xl-peach .rx-up { color: #8FD19E; }
 :root:not([data-theme="light"]) .rx-table.rx-xl tr.rx-xl-peach .rx-dn { color: #F2A0A6; }
-details.rx-val-how > summary { cursor: pointer; list-style-position: inside; }
-details.rx-val-how > summary h2 { display: inline; }
-details.rx-val-how:not([open]) > summary { border-bottom: 0; }
-.rx-val-h3 { display: block; margin: 0 0 6px; }
-.rx-val-p + .rx-val-h3, .rx-scroll + .rx-val-h3 { margin-top: 14px; }
-.rx-val-p { margin-top: 6px; max-width: 70ch; }
-.rx-val-how .rx-table td.rx-wrap { min-width: 180px; }
-@media (max-width: 640px) {
-  .rx-table.rx-xl.rx-val-tri td, .rx-table.rx-xl.rx-val-tri th { min-width: 0; padding: 4px 6px; }
-  .rx-scroll .rx-table.rx-xl.rx-val-tri .rx-xl-lab { min-width: 104px; white-space: normal; line-height: 1.25; }
-  .rx-scroll .rx-table.rx-xl.rx-val-tri th.rx-xl-sum { background: var(--rx-xl-sum); color: var(--rx-xl-sum-ink); }
-  .rx-val-bar .rx-btn { margin-left: 0; }
+
+/* ── Valuation Model tab (js/14-valuation.js; the brokers' js/34-brokers-valuation.js) ── */
+.rx-val { gap: 12px; }
+.rx-val [data-val-head], .rx-val [data-val-main] { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rx-val [data-val-head] > [data-val-check]:empty, .rx-val [data-val-alerts]:empty { display: none; }
+.rx-val [data-val-alerts], .rx-val [data-val-tables] { display: flex; flex-direction: column; gap: 12px; }
+.rx-val .brk-lag-note { margin: 0; }
+/* the inputs panel docks here on a wide screen (openRxDrawer's dock) */
+.rx-val-layout { display: flex; gap: 12px; align-items: flex-start; }
+.rx-val [data-val-main] { flex: 1 1 0; container-type: inline-size; }
+.rx-val [data-val-main] > .rx-foot, .rx-val [data-val-tables] > .rx-foot { max-width: none; }
+.rx-val [data-val-dock]:empty { display: none; }
+.rx-val [data-val-dock] { flex: 0 0 312px; min-width: 0; position: sticky; top: 12px; }
+
+/* one line per exchange or broker */
+.rx-vstrip { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1px; background: var(--rx-rule); border: 1px solid var(--rx-rule); }
+.rx-vstrip > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 9px 14px; background: var(--rx-surface); }
+.rx-vstrip > .is-on { box-shadow: inset 0 -2px 0 var(--rx-ink); }
+.rx-vs-v { font-size: 15px; font-weight: 600; }
+.rx-vs-u { font-weight: 600; }
+.rx-vs-s { color: var(--rx-muted); font-size: 12px; }
+
+.rx-val-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.rx-val-bar .rx-btn { margin-left: auto; }
+.rx-val .rx-val-bar .rx-btn { min-height: 40px; padding: 0 16px; }
+.rx-val-cmp { font-size: 17px; }
+.rx-val-edited { padding: 4px 10px; background: var(--rx-warn-bg); border: 1px solid var(--rx-warn-rule); color: var(--rx-warn); }
+
+/* the two 3 × 3 tables: heads, tables and notes line up across the pair */
+.rx-tri-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 0 12px; margin-bottom: -12px; }
+.rx-tri { display: grid; grid-template-rows: subgrid; grid-row: span 3; margin-bottom: 12px; }
+.rx-tri--one { max-width: 640px; }
+.rx-tri-h { padding: 11px 14px 10px; }
+.rx-tri-h > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.rx-tri-h h2 { margin: 0; font: 600 13px/1.3 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rx-ink); }
+.rx-tri-adr { color: var(--rx-muted); font-size: 12px; white-space: nowrap; }
+.rx-tri-adr strong { color: var(--rx-ink); font-size: 15px; }
+.rx-tri-h .rx-foot { margin-top: 3px; }
+.rx-tri-n { padding: 8px 14px 10px; }
+.rx-val-tri { width: 100%; align-self: start; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.rx-val-tri th, .rx-val-tri td { padding: 9px 12px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rx-rule); }
+.rx-val-tri th:first-child { width: 34%; padding-left: 14px; text-align: left; }
+.rx-val-tri th.rx-tri-w { width: 15%; }
+.rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 14px; }
+.rx-val-tri thead th { padding-top: 8px; padding-bottom: 8px; font-size: 12px; font-weight: 600; border-top: 1px solid var(--rx-rule); border-bottom-color: var(--rx-rule-2); }
+.rx-val-tri .rx-tri-bear { background: #FAEDEE; }
+.rx-val-tri .rx-tri-base { background: #FCF4E3; }
+.rx-val-tri .rx-tri-bull { background: #ECF5EE; }
+.rx-val-tri .rx-tri-w { color: var(--rx-muted); }
+.rx-val-tri .rx-tri-w.rx-dn { color: var(--rx-neg); }
+.rx-val-tri td.rx-val-wx { text-decoration: line-through; }
+.rx-val-tri tfoot th, .rx-val-tri tfoot td { background: #F1F1EE; border-bottom: 0; }
+.rx-val-tri .rx-tri-avg > * { border-top: 1px solid var(--rx-ink); font-size: 14.5px; }
+.rx-val-tri .rx-tri-avg > :not(.rx-tri-w), .rx-val-tri .rx-tri-up td { font-weight: 700; }
+.rx-val-tri .rx-tri-up > * { padding-top: 6px; padding-bottom: 10px; white-space: nowrap; }
+/* a panel under about 460 px: one column on a phone, or two beside the docked inputs (a container on the
+   panel itself would switch subgrid off) */
+@container (max-width: 460px) or ((min-width: 652px) and (max-width: 932px)) {
+  .rx-val-tri { font-size: 12.5px; }
+  .rx-val-tri th, .rx-val-tri td { padding-left: 4px; padding-right: 5px; }
+  .rx-val-tri th:first-child { width: 37%; padding-left: 10px; }
+  .rx-val-tri th.rx-tri-w { width: 14%; }
+  .rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 10px; }
+  .rx-val-tri .rx-tri-avg > * { font-size: 13px; }
+  .rx-val-tri .rx-tri-up td { padding-left: 0; font-size: 12px; }
+  .rx-tri-h, .rx-tri-n { padding-left: 10px; padding-right: 10px; }
 }
 
-/* Valuation inputs drawer (js/18-valuation-inputs.js) and the targets strip above the Valuation Model */
-.rx-vi-note, .rx-vi-sub { display: block; color: var(--rx-muted); font-size: 11.5px; line-height: 1.3; }
-.rx-vi-sub { display: inline; }
+/* the inputs in use: one row, or a list on a phone */
+.rx-vin { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 1px; background: var(--rx-rule); border: 1px solid var(--rx-rule); }
+.rx-vin > div { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; background: var(--rx-surface); }
+.rx-vin > .is-edited { background: var(--rx-warn-bg); }
+.rx-vin .rx-lbl { font-size: 10.5px; }
+.rx-vin strong { font-size: 15px; font-weight: 600; }
+.rx-vin small { color: var(--rx-muted); font-size: 11.5px; line-height: 1.35; }
+@container (max-width: 520px) {
+  .rx-vin { grid-template-columns: minmax(0, 1fr); }
+  .rx-vin > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; padding: 8px 14px; }
+  .rx-vin .rx-lbl { font: 400 13px var(--font-body); letter-spacing: 0; text-transform: none; }
+  .rx-vin strong { font-size: 13px; text-align: right; }
+  .rx-vin small { grid-column: 1 / -1; }
+}
+
+/* workings: three rows that open */
+.rx-val-how .rx-ph { align-items: center; padding: 8px 14px; }
+.rx-val-basis button { text-align: left; line-height: 1.25; }
+.rx-val-basis small { display: block; font-size: 11.5px; font-weight: 400; }
+.rx-val-how details + details { border-top: 1px solid var(--rx-rule); }
+.rx-val-how summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.rx-val-how summary::-webkit-details-marker { display: none; }
+.rx-val-how summary:hover { background: var(--rx-sunk); }
+.rx-val-how summary:focus-visible, .rx-sell-more:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.rx-val-how summary strong { min-width: 92px; font-weight: 600; }
+.rx-val-how summary span { flex: 1 1 200px; color: var(--rx-muted); }
+.rx-val-how summary b { font-weight: 600; }
+.rx-val-how details[open] .rx-chev { transform: rotate(90deg); }
+.rx-val-in { padding: 2px 14px 16px 38px; }
+.rx-val-in > * + * { margin-top: 10px; }
+.rx-vpath { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 1px; max-width: 760px; background: var(--rx-rule); border: 1px solid var(--rx-rule); }
+.rx-vpath div { padding: 6px 9px; background: var(--rx-surface); }
+.rx-vpath .is-fy { background: var(--rx-model-bg); }
+.rx-vpath span { display: block; color: var(--rx-muted); font-size: 11.5px; }
+.rx-vpath strong { font-weight: 600; }
+.rx-vsteps { width: 100%; max-width: 760px; border-collapse: collapse; }
+.rx-vsteps th, .rx-vsteps td { padding: 7px 10px 7px 0; text-align: left; font-weight: 400; vertical-align: top; border-bottom: 1px solid var(--rx-rule); }
+.rx-vsteps th { width: 30%; }
+.rx-vsteps td { color: var(--rx-muted); }
+.rx-vsteps td:last-child { padding-right: 0; text-align: right; color: var(--rx-ink); font-weight: 600; white-space: nowrap; }
+.rx-vsteps .is-sum th, .rx-vsteps .is-sum td:last-child { font-weight: 700; }
+@container (max-width: 520px) {
+  .rx-val-in { padding-left: 14px; }
+  .rx-val-how summary span { order: 1; flex-basis: 100%; padding-left: 24px; }
+  .rx-val-how summary b { margin-left: auto; }
+  .rx-vsteps tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 7px 0; border-bottom: 1px solid var(--rx-rule); }
+  .rx-vsteps th, .rx-vsteps td { width: auto; padding: 0; border: 0; }
+  .rx-vsteps td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; font-size: 12px; }
+}
+
+/* sell-side targets: a table, or a list on a phone with the older notes folded */
+.rx-sell table { width: 100%; border-collapse: collapse; }
+.rx-sell th, .rx-sell td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rx-rule); }
+.rx-sell thead th { font: 600 11px/1.3 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rx-muted); border-bottom-color: var(--rx-rule-2); white-space: nowrap; }
+.rx-sell th:first-child { padding-left: 14px; }
+.rx-sell tbody th { font-weight: 600; }
+.rx-sell th:nth-child(2), .rx-sell th:nth-child(3), .rx-sell td:nth-child(2), .rx-sell td:nth-child(3) { text-align: right; }
+.rx-sell tbody :is(th, td):not(:last-child) { white-space: nowrap; }
+.rx-sell tr > :last-child { padding-right: 14px; }
+.rx-sell .rx-meta strong { color: var(--rx-ink); }
+.rx-sell tbody small, .rx-sell-more { display: none; }
+.rx-sell .is-old th, .rx-sell .is-old td { color: var(--rx-muted); }
+.rx-sell > .rx-foot { padding: 10px 14px; }
+@container (max-width: 620px) {
+  .rx-sell :is(th, td):nth-child(n + 4) { display: none; }
+  .rx-sell tbody small { display: block; color: var(--rx-muted); font-size: 12.5px; font-weight: 400; }
+  .rx-sell tr > :nth-child(3) { padding-right: 14px; }
+  .rx-sell .is-old { display: none; }
+  .rx-sell.show-old .is-old { display: table-row-group; }
+  .rx-sell-more { display: block; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: transparent; color: var(--rx-ink); font: 600 13px var(--font-body); text-align: left; cursor: pointer; }
+  .rx-sell:not(:has(.rx-sell-more)) .is-old { display: table-row-group; }
+}
+
+/* a chart's figures beside its title */
+.rx-vread { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; color: var(--rx-ink-2); }
+.rx-vread strong { font-size: 15px; }
+.rx-vread b { font-weight: 600; }
+@media (max-width: 640px) { .rx-val [data-val-chart] .rx-seg { flex-wrap: wrap; } }
+
+/* the inputs panel (js/18-valuation-inputs.js, the brokers' too) */
+.rx-vgrp { min-width: 0; margin: 0; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--rx-rule); }
+.rx-vgrp legend { float: left; width: 100%; margin-bottom: 8px; padding: 0; }
+.rx-vgrp-g { clear: both; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 10px; }
+.rx-vgrp label { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-width: 0; font-size: 12px; }
+.rx-vgrp-i { display: flex; align-items: center; gap: 4px; }
+.rx-vgrp-i i { font-style: normal; color: var(--rx-muted); }
+.rx-vgrp .rx-in { width: 100%; min-width: 0; height: 36px; font-weight: 600; }
+.rx-vgrp .rx-date-in { max-width: 180px; }
+.rx-vgrp .rx-foot { margin-top: 7px; font-size: 11.5px; }
+.rx-vmove { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; padding: 12px 14px 0; border-top: 1px solid var(--rx-ink); }
+.rx-vmove strong { font-size: 17px; }
+.rx-vmove small { color: var(--rx-muted); font-size: 13px; }
+.rx-drawer .rx-vmove + .rx-save { margin-top: 0; border-top: 0; padding: 10px 14px 0; }
+.rx-drawer .rx-vmove ~ .rx-drawer-note { padding: 10px 14px 0; }
+.rx-drawer .rx-vmove + .rx-drawer-acts { padding: 10px 14px 0; }
+.rx-drawer-acts .rx-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+@media (max-width: 1179px) {
+  .rx-val-layout { flex-wrap: wrap; }
+  .rx-val [data-val-main] { flex-basis: 100%; }
+  .rx-val [data-val-dock] { order: -1; flex: 1 1 100%; position: static; }
+}
+@media (max-width: 640px) {
+  .rx-val-bar .rx-btn { margin-left: 0; }
+  .rx-val .rx-val-bar .rx-btn { margin-left: auto; min-height: 44px; }
+  .rx-val .rx-vstrip { display: none; }   /* the switch on top picks the exchange; the tables come first */
+  .rx-vgrp .rx-in { height: 44px; }
+}
+
+/* Figures behind the inputs (js/18-valuation-inputs.js) and the targets strip on the Regression tab */
+.rx-vi-sub { color: var(--rx-muted); font-size: 11.5px; line-height: 1.3; }
 .rx-vi-strip .rx-kpi-s { line-height: 1.5; }
 /* Regression data-from date: the browser's date picker, themed with the page */
 .rx-drawer .rx-date-in { text-align: left; font-size: 12.5px; color-scheme: light; }
@@ -4115,6 +4271,13 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
 }
 .rx-drawer.rx.is-open { transform: none; opacity: 1; }
+/* Docked in its tab (openRxDrawer's dock): a panel like the others, scrolling on its own */
+.rx-drawer.rx.is-docked {
+  position: static; z-index: auto; width: auto; max-height: calc(100vh - 24px);
+  border: 1px solid var(--rx-rule); box-shadow: none; transform: none; transition: none;
+}
+.rx-drawer.is-docked .rx-drawer-head { padding: 6px 6px 6px 14px; border-top: 0; }
+.rx-drawer.is-docked .rx-drawer-body { padding-bottom: 12px; }
 /* Closed means gone: `display: flex` above would otherwise override [hidden] and
    leave a transparent panel over the right of the page, swallowing clicks */
 .rx-drawer.rx[hidden], .rx-drawer-scrim[hidden] { display: none; }
@@ -4166,6 +4329,9 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .rx-drawer-note { padding: 10px 16px 0; color: var(--rx-muted); font-size: 12px; line-height: 1.45; margin: 0; }
 .rx-drawer .rx-how { padding: 8px 16px; }
 .rx-drawer .rx-how .rx-table td { padding-left: 0; }
+.rx-drawer .rx-how .rx-drawer-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto); padding-left: 0; padding-right: 0; }
+.rx-drawer .rx-how .rx-dv { max-width: 150px; }
+.rx-drawer .rx-how .rx-drawer-sec { padding-left: 0; }
 body.rx-drawer-on { overflow: hidden; }
 @media (max-width: 640px) {
   .rx-drawer.rx { width: 100vw; border-left: 0; transform: translateY(16px); }

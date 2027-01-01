@@ -502,16 +502,15 @@ class Markup(unittest.TestCase):
         self.assertIn("BRK_PAT_LIVE[broker]", src["34-brokers-valuation.js"])
 
     def test_valuation_is_laid_out_as_the_exchanges(self):
-        # AB, 10 Dec 2026: bar with an Edit button, the strip, two tables, the workings folded, the P/E charts last
+        # The strip, the bar with its Edit button, two tables, the workings, the P/E charts last; the exchanges' own parts
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        order = ["data-val-alerts", "data-val-bar", "data-val-strip", "data-val-tables", "data-val-how", "pePanels.length"]
-        at = [src.index(f"{k}") for k in order[:-1]] + [src.index("${pePanels.length ?")]
+        page = src[src.index("const pePanels = "):]
+        order = ["data-val-strip", "data-val-alerts", "data-val-bar", "data-val-tables", "data-val-how", "${pePanels.length ?", "data-val-dock"]
+        at = [page.index(k) for k in order]
         self.assertEqual(at, sorted(at))
-        self.assertIn("rx-val-bar", src)
-        self.assertIn("rx-vi-strip", src)
-        self.assertIn("Triangulated · 45 DMA", src)
-        self.assertIn("Triangulated · ADR estimate", src)
-        self.assertIn('details class="rx-panel rx-val-how"', src)
+        for part in ("valuationBarHTML(", "valuationStripHTML(", "valuationTriPanel(", "valuationInputCells(", "valuationHowHTML("):
+            self.assertIn(part, src)
+        self.assertLess(page.index("'45 DMA'"), page.index("'ADR estimate'"))
         self.assertNotIn("brkValWin", src)   # no Timeline above the tables: the drawer's data-from date instead
 
     def test_valuation_inputs_are_in_a_drawer_saved_in_this_browser(self):
@@ -525,8 +524,8 @@ class Markup(unittest.TestCase):
 
     def test_each_pe_chart_has_its_own_timeline(self):
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
-        self.assertIn('data-val-cw="${n}"', src)                    # one Timeline per chart
-        self.assertIn("drawPe(sel.dataset.valCw, sel.value)", src)   # a pick redraws only its chart
+        self.assertIn("brkValPeriods(`brkVal-${n}`", src)                     # one period control per chart
+        self.assertIn("chartWin[`pe${i}`] = k; drawPe(`pe${i}`, k);", src)   # a pick redraws only its chart
 
     def test_regression_is_laid_out_as_the_exchanges(self):
         src = (ROOT / "dashboard" / "js" / "31-brokers-price.js").read_text()

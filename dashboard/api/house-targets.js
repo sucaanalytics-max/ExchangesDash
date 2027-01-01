@@ -2,7 +2,7 @@
  * Vercel Serverless Function: /api/house-targets
  *
  * Tusk's bear / base / bull for BSE, MCX and NSE as the Valuation Model tab shows them:
- * the "Triangulated · ADR estimate" weighted average for today, the end of the next FY
+ * the "ADR estimate" table's weighted average for today, the end of the next FY
  * (y1) and the FY after (y2), with the P/Es used. OctoTusk's server reads it and shows
  * these in place of the numbers in the three vF Excel files.
  *
