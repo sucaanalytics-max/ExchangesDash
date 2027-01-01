@@ -1423,7 +1423,7 @@ class QuarterLabels(unittest.TestCase):
 @unittest.skipUnless(NODE, "node not installed")
 class RevenueSummaryMonths(unittest.TestCase):
     """Revenue Summary shows three months (current, previous, the month before) ahead
-    of Avg 6M; the market-share panel's third month comes from the raw monthly rows."""
+    of Avg 6M; the market-share panel's are the latest three every exchange has."""
 
     def test_default_months_are_latest_three_across_year_boundaries(self):
         # Ends in January (calendar wrap: Jan, Dec, Nov) and, one month later, in April (FY wrap)
@@ -1451,33 +1451,16 @@ class RevenueSummaryMonths(unittest.TestCase):
             monthly.append(row)
         return {"daily_all": daily, "monthly": monthly}
 
-    def test_market_share_third_month_is_raw_daily_average(self):
-        raw = self._raw({"FY 2026 November": [10.0, 12.0, 17.0], "FY 2026 December": [20.0, 22.0],
-                         "FY 2026 January": [30.0]})
-        enr = {"monthly": {"current": {"label": "FY 2026 January"}, "previous": {"label": "FY 2026 December"}}}
-        got = js_eval(["MS_SEG_FIELD", "msMonthBefore"],
-                      "['summary_total', 'seg_options'].map(k => msMonthBefore(DATA.raw, DATA.enr, k))",
-                      {"raw": raw, "enr": enr})
-        nov = [r for r in raw["daily_all"] if r["fy_month"] == "FY 2026 November"]
-        for res, field in zip(got, ("total_rev", "opt_rev")):
-            self.assertEqual(res["label"], "FY 2026 November")
-            self.assertAlmostEqual(res["value"], sum(r[field] for r in nov) / len(nov))
-        # Nothing before the previous month (or no previous label): no third row
-        short = self._raw({"FY 2026 December": [20.0], "FY 2026 January": [30.0]})
-        self.assertIsNone(js_eval(["MS_SEG_FIELD", "msMonthBefore"],
-                                  "msMonthBefore(DATA.raw, DATA.enr, 'summary_total')",
-                                  {"raw": short, "enr": enr}))
-        self.assertIsNone(js_eval(["MS_SEG_FIELD", "msMonthBefore"],
-                                  "msMonthBefore(DATA.raw, {}, 'summary_total')", {"raw": raw}))
-
-    def test_market_share_third_month_keeps_mcx_modelled_flag(self):
-        raw = self._raw({"FY 2025 June": [5.0], "FY 2025 July": [6.0], "FY 2025 August": [7.0]},
-                        modelled={"FY 2025 June"})
-        enr = {"monthly": {"previous": {"label": "FY 2025 July"}}}
-        got = js_eval(["MS_SEG_FIELD", "msMonthBefore", "SEG_PRODUCT", "NO_FLAGS", "periodFlags"],
-                      "periodFlags(msMonthBefore(DATA.raw, DATA.enr, 'summary_total').row, 'total').modelled",
-                      {"raw": raw, "enr": enr})
-        self.assertTrue(got)
+    def test_market_share_periods_are_those_every_exchange_has(self):
+        # MCX has 1 Jan before NSE and BSE: no January row, and December stays December
+        m = lambda *names: {"monthly": [{"month": n} for n in names]}
+        nse = m("FY 2027 October", "FY 2027 November", "FY 2027 December")
+        mcx = m("FY 2027 November", "FY 2027 December", "FY 2027 January")
+        names = lambda raws: [x["month"] for x in js_eval(["msSharedPeriods"], "msSharedPeriods(DATA, 'monthly', 'month')", raws)]
+        self.assertEqual(names([nse, mcx]), ["FY 2027 November", "FY 2027 December"])
+        self.assertEqual(names([mcx, nse]), ["FY 2027 November", "FY 2027 December"])     # whichever is ahead
+        self.assertEqual(names([nse]), ["FY 2027 October", "FY 2027 November", "FY 2027 December"])
+        self.assertEqual(names([nse, {}]), [])
 
 
 LAST_FIVE_JS = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "expiryRuleFor", "isScheduledExpiry", "EQUITY_HOLIDAYS", "isExchangeHoliday", "expiryCanTrade", "computeWeekExpiryDates",

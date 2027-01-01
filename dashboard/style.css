@@ -1325,6 +1325,7 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
   overflow: hidden;
   background: var(--color-bg-card);
   margin-bottom: var(--space-4);
+  container: mspanel / inline-size;
 }
 
 .ms-header {
@@ -1340,6 +1341,9 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
   gap: 8px;
 }
 
+/* One segment table a row on phones, two by two when wider, and all four side by side
+   once they fit: a table is never narrower than its columns, or its last one
+   (MCX %) runs into the next table */
 .ms-segs-row {
   display: flex;
   flex-wrap: wrap;
@@ -1347,19 +1351,25 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
 }
 
 .ms-seg {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 100%;
+  min-width: 0;
+  box-sizing: border-box;
   border-right: 1px solid var(--color-border);
 }
 
 .ms-seg:last-child {
   border-right: none;
 }
-
-/* The segment table that also carries the Expiries column */
-.ms-seg--exp {
-  flex: 1.35 1 0;
-  min-width: 310px;
+@container mspanel (min-width: 620px) { .ms-seg { flex-basis: 40%; } }
+/* The table with the Expiries column is wider by that column, so the period labels
+   get the same width in all four and their rows stay level */
+@container mspanel (min-width: 1070px) {
+  .ms-segs-row:not(.ms-segs-row--3) .ms-seg { flex: 1 1 250px; }
+  .ms-segs-row:not(.ms-segs-row--3) .ms-seg--exp { flex-basis: 318px; }
+}
+@container mspanel (min-width: 1140px) {   /* three exchanges: one column more */
+  .ms-segs-row--3 .ms-seg { flex: 1 1 268px; }
+  .ms-segs-row--3 .ms-seg--exp { flex-basis: 332px; }
 }
 
 .ms-seg-label {
@@ -1384,7 +1394,7 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
   color: var(--color-text-faint);
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 8px;
+  padding: 3px 5px;
   border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
   text-align: left;
@@ -1418,7 +1428,7 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
 }
 
 .ms-table td {
-  padding: 4px 8px;
+  padding: 4px 5px;
   white-space: nowrap;
   vertical-align: middle;
   color: var(--color-text);
@@ -1427,12 +1437,22 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
 .ms-table td:first-child {
   color: var(--color-text-secondary);
   font-size: 11px;
-  min-width: 100px;
+  min-width: 98px;
+  white-space: normal;   /* a tag such as "2× Thu" drops below its label when tight */
+}
+.ms-table th:first-child,
+.ms-table td:first-child { padding-left: 10px; }
+.ms-table th:last-child,
+.ms-table td:last-child { padding-right: 10px; }
+@container mspanel (max-width: 339px) {   /* the narrowest phones */
+  .ms-table td:first-child { min-width: 74px; }
+  .ms-table thead tr th, .ms-table td { padding-left: 3px; padding-right: 3px; }
+  .ms-table tr > :first-child { padding-left: 8px; }
+  .ms-table tr > :last-child { padding-right: 6px; }
 }
 
 .ms-table td:not(:first-child) {
   text-align: right;
-  min-width: 46px;
   font-variant-numeric: tabular-nums;
 }
 
