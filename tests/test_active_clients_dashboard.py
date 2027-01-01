@@ -67,6 +67,19 @@ class Changes(unittest.TestCase):
         self.assertIsNone(js("acLeague(DATA,'2026-09')[0].share", DOC))
         self.assertIsNone(js("acBridge(DATA,'2026-11','d12')", DOC))
 
+    def test_the_largest_gain_is_read_against_all_gains_not_the_net_change(self):
+        year = doc([("2025-11", 1000), ("2026-11", 1100)], A=[400, 570], B=[300, 430], C=[300, 100])
+        text = js_eval(HELPERS + ["acGrossHTML", "acShort", "acSigned", "acPct", "acNum", "escHtml"],
+                       "acGrossHTML(DATA,'2026-11')", year)
+        self.assertIn("2 added 300 clients and 1 lost 200", text)
+        self.assertIn("<b>A</b> added the most, 170: <b>57 % of all additions</b>", text)
+        self.assertIn("net change (+100) is after the losses", text)
+        self.assertEqual(js_eval(HELPERS + ["acGrossHTML"], "acGrossHTML(DATA,'2025-11')", year), "")
+        for end in (900, 1400):         # a fall, or new brokers' clients: the net change is no base to warn about
+            year["months"][1]["total"] = end
+            self.assertNotIn("net change", js_eval(HELPERS + ["acGrossHTML", "acShort", "acSigned", "acPct", "acNum",
+                                                              "escHtml"], "acGrossHTML(DATA,'2026-11')", year))
+
     def test_the_rest_absorbs_a_shown_broker_without_both_counts(self):
         shown = "['A','NEW'].map(k=>DATA.brokers.find(b=>b.key===k).clients)"
         self.assertEqual(js(f"acOthers(DATA,{shown},5,4)", DOC), {"now": 1180 - 620, "was": 1200 - 600})
