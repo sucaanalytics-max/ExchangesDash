@@ -174,7 +174,7 @@ async function buildMcxCommodityLedgers() {
     document.querySelector(`#mcxCommodityOverview [data-mco-open="${und}"]`)?.focus({ preventScroll: true });
     box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
-  const drawAll = () => { overview(); draw(); };
+  const drawAll = () => { drawMexStrips(); overview(); draw(); };
   const onSeg = v => { mclSeg = v; drawAll(); };
   const onShow = v => { mclShow = v; drawAll(); };
   box.onchange = e => {
