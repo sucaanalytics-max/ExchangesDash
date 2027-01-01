@@ -420,7 +420,7 @@ async function buildCommodityVixPanel() {
 // keep a fixed height (rxFixHeight) and need only the resize every chart gets when a tab is
 // shown: redrawing them here left a canvas at its first, taller size now and then.
 function vixPanelOrder(view) {
-  const india = ['vixNowPanel', 'vixPanel', 'adrDriversPanel', 'vixHistoryPanel', 'vixLowRisingPanel'];
+  const india = ['vixNowPanel', 'vixWhatIfPanel', 'vixPanel', 'adrDriversPanel', 'vixHistoryPanel', 'vixLowRisingPanel'];
   return view === 'mcx' ? ['commodityVixPanel', 'vixIndiaHead', ...india] : [...india, 'commodityVixPanel', 'vixIndiaHead'];
 }
 
@@ -435,6 +435,7 @@ function buildVixTab() {
   buildVixHistoryPanel().catch(err => console.warn('VIX history panel failed:', err));
   buildCommodityVixPanel().catch(err => console.warn('Commodity VIX panel failed:', err));
   RX_TAB_REFRESH.vix = () => {
+    renderVixWhatIf(true);   // the Revenue Predictor's saved inputs may have changed
     const hist = document.getElementById('vixHistoryPanel');
     if (hist && hist.firstChild && VIX_HIST.doc) renderVixHistPanel(hist);
     const cvix = document.getElementById('commodityVixPanel');

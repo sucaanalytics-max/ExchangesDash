@@ -583,6 +583,7 @@ function renderVixNow() {
   const ticker = vixTickerNow(), exs = viewExchanges();
   const m = VIX_PANEL ? vixNowModel(ticker, VIX_PANEL.model, exs, VIX_HIST.doc ? vixHistModel(VIX_HIST.doc, 10) : null) : null;
   el.innerHTML = vixNowHTML(m, ticker, exs.length === 3 ? 'Group' : exs.map(e => e.toUpperCase()).join(' + '));
+  renderVixWhatIf();   // the what-if slider starts from the same reading (23-vix-whatif.js)
 }
 
 // What the today row depends on: the ticker's VIX and how it is labelled
