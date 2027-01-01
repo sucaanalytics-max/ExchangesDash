@@ -644,7 +644,7 @@ function acAboutHTML() {
     <li><b>Small brokers come and go.</b> NSE’s file lists members in its complaints report, not every member, so a small broker can be missing (—) for months, mostly early in a financial year. The NSE total is NSE’s own and includes members not listed.</li>
     <li><b>Renamed companies are joined</b> (RKSV and Upstox, NextBillion and Groww, Moneylicious and Raise / Dhan, Angel Broking and Angel One, and others), from a hand-kept list.</li>
     <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${lists.length ? `
-    <li><b>${lists.map(m => acMonthLabel(m.month)).join(', ')} (‡)</b> come from the lists TradingQnA members copied from NSE’s file each month, because no copy of the file itself survives. Every count that can be checked against the month before or after agrees; the smallest brokers and the exchange total are not in them.</li>` : ''}${noTotal.length ? `
+    <li><b>${lists.map(m => acMonthLabel(m.month)).join(', ')} (‡)</b> come from the lists TradingQnA members copied from NSE’s file each month, because no copy of the file itself could be had. Every count that can be checked against the month before or after agrees; the smallest brokers and the exchange total are not in them.</li>` : ''}${noTotal.length ? `
     <li><b>No exchange total for ${noTotal.map(m => acMonthLabel(m.month)).join(', ')}.</b> NSE printed the sum of the listed brokers there instead, so the total, shares and the change in the total are left out; brokers’ own counts stand.</li>` : ''}
   </ul></div>`;
 }
