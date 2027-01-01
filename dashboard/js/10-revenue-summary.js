@@ -1463,57 +1463,65 @@ function buildMarketSharePanel(exList) {
     { label: 'Cash',    key: 'seg_cash'      },
   ];
 
-  const hdrCells = exList.map(ex =>
-    `<th style="color:${MS_META[ex].color}">${MS_META[ex].label} %</th>`
-  ).join('');
-  const expHdr = '<th title="Expiry days in the period: each exchange\'s weekly index expiry (N = NSE, B = BSE)">Expiries</th>';
-  const expSegKey = expEx.length ? SEGS.find(({ key }) => exList.every(ex => ed(ex)[key]))?.key : null;
+  const expHdr = '<th scope="col" rowspan="2" title="Expiry days in the period: each exchange\'s weekly index expiry (N = NSE, B = BSE)">Expiries</th>';
 
-  const segHTML = SEGS.map(({ label: segLabel, key }) => {
-    if (exList.some(ex => !ed(ex)[key])) return '';
-    const showExp = key === expSegKey;
+  const segs = SEGS.filter(({ key }) => exList.every(ex => ed(ex)[key])).map(({ label, key }) => {
     const sk = SEG_OF_MS_KEY[key];
 
     // Build period rows — years, quarters and months from raw (correct per-exchange days), rest from enriched
-    const periods = [
-      ...(curFYLabel  ? [{ lbl: curFYLabel,   vals: exList.map(ex => fyAvg(ex, curFYLabel, key)), flags: fyFlagsMS(curFYLabel, sk), exp: fyExp(curFYLabel) }] : []),
+    return { label, key, periods: [
+      ...(curFYLabel  ? [{ lbl: curFYLabel, group: true, vals: exList.map(ex => fyAvg(ex, curFYLabel, key)), flags: fyFlagsMS(curFYLabel, sk), exp: fyExp(curFYLabel) }] : []),
       ...(curQLabel   ? [{ lbl: curQLabel,    vals: exList.map(ex => qAvg(ex, curQLabel,   key)), cur: true, flags: qFlags(curQLabel, sk), exp: qExp(curQLabel) }] : []),
       ...(prevQLabel  ? [{ lbl: prevQLabel,   vals: exList.map(ex => qAvg(ex, prevQLabel,  key)), flags: qFlags(prevQLabel, sk), exp: qExp(prevQLabel) }] : []),
       ...(prev2QLabel && prev2QLabel !== prevQLabel ? [{ lbl: prev2QLabel, vals: exList.map(ex => qAvg(ex, prev2QLabel, key)), flags: qFlags(prev2QLabel, sk), exp: qExp(prev2QLabel) }] : []),
       ...(yoyQLabel && yoyQLabel !== prevQLabel && yoyQLabel !== prev2QLabel ? [{ lbl: yoyQLabel, vals: exList.map(ex => qAvg(ex, yoyQLabel, key)), flags: qFlags(yoyQLabel, sk), exp: qExp(yoyQLabel) }] : []),
-      ...months.map(lbl => ({ lbl, vals: exList.map(ex => mAvg(ex, lbl, key)), flags: mFlags(lbl, sk), exp: mExp(lbl) })),
-      { lbl: AVG_6M_LABEL,    vals: exList.map(ex => ed(ex)[key]?.monthly?.avg_6m?.value  || 0), flags: tFlags(-125, undefined, sk), exp: tExp(-125) },
+      ...months.map((lbl, i) => ({ lbl, group: !i, vals: exList.map(ex => mAvg(ex, lbl, key)), flags: mFlags(lbl, sk), exp: mExp(lbl) })),
+      { lbl: AVG_6M_LABEL, group: true, vals: exList.map(ex => ed(ex)[key]?.monthly?.avg_6m?.value  || 0), flags: tFlags(-125, undefined, sk), exp: tExp(-125) },
       { lbl: 'Last 5 Days',   vals: exList.map(ex => ed(ex)[key]?.weekly?.last5?.value    || 0), flags: tFlags(-5, undefined, sk), exp: tExp(-5), l5: true },
       { lbl: 'Prev 5 Days',   vals: exList.map(ex => ed(ex)[key]?.weekly?.prev5?.value    || 0), flags: tFlags(-10, -5, sk), exp: tExp(-10, -5) },
       { lbl: 'Last 45 Days',  vals: exList.map(ex => ed(ex)[key]?.weekly?.last45?.value   || 0), flags: tFlags(-45, undefined, sk), exp: tExp(-45) },
-    ];
+    ] };
+  });
+  if (!segs.length) { el.innerHTML = ''; return; }
 
-    // "Last 5 Days": per-exchange sessions and latest Mon–Fri on hover (as the Week table)
-    const l5List = lastFiveBreakdown(sk, exList.map(ex => ({ exchange: ex, daily_all: raw(ex).daily_all || [] })));
-    const l5Title = lastFiveTitle(l5List, u.amount);
-    const rows = periods.map(({ lbl, vals, cur, flags, exp, l5 }) => {
-      const total = vals.reduce((a, b) => a + b, 0);
-      const na = anyModelled(flags);
-      const cells = exList.map((ex, i) => na
-        ? `<td><span class="ms-pct cmp-na" title="${MCX_MODELLED_TITLE}">—</span></td>`
-        : `<td><span class="ms-pct ${MS_META[ex].cls}">${pct(vals[i], total)}</span></td>`
-      ).join('');
-      const lblHTML = l5 ? lastFiveLabel(l5Title, lbl) + lastFiveChip(l5List, l5Title) : lbl;
-      return `<tr${cur ? ' class="xl-r-cur"' : ''}><td>${lblHTML}${flagTags(flags)}</td>${cells}${showExp ? `<td>${exp}</td>` : ''}</tr>`;
-    }).join('');
+  // "Last 5 Days": per-exchange sessions and latest Mon–Fri on hover (as the Week table)
+  const l5List = lastFiveBreakdown('total', exList.map(ex => ({ exchange: ex, daily_all: raw(ex).daily_all || [] })));
+  const l5Title = lastFiveTitle(l5List, u.amount);
 
-    return `<div class="ms-seg${showExp ? ' ms-seg--exp' : ''}">
-      <div class="ms-seg-label">${segLabel}</div>
-      <table class="ms-table">
-        <thead><tr class="xl-col-hdr"><th>Period</th>${hdrCells}${showExp ? expHdr : ''}</tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+  // One table: each period once, then a block of shares for each segment
+  const cells = ({ vals, flags }) => {
+    const total = vals.reduce((a, b) => a + b, 0);
+    return exList.map((ex, i) => anyModelled(flags) ? `<td class="cmp-na" title="${MCX_MODELLED_TITLE}">—</td>`
+      : vals[i] > 0 ? `<td class="${MS_META[ex].cls}">${pct(vals[i], total)}</td>`
+      : `<td class="msp-0" title="${MS_META[ex].label}: none">–</td>`).join('');
+  };
+  const rows = segs[0].periods.map((first, i) => {
+    const { lbl, cur, group, exp, l5 } = first;
+    const own = segs.map(s => s.periods[i]);
+    const label = (l5 ? lastFiveLabel(l5Title, lbl) + lastFiveChip(l5List, l5Title) : lbl) + flagTags(mergeFlags(own.map(p => p.flags)));
+    return `<tr class="${[cur && 'msp-cur', group && i && 'msp-g'].filter(Boolean).join(' ')}"><th scope="row">${label}</th>${own.map(cells).join('')}${expEx.length ? `<td>${exp}</td>` : ''}</tr>`;
   }).join('');
+  const names = exList.map(ex => `<th scope="col" class="${MS_META[ex].cls}">${MS_META[ex].label}</th>`).join('');
 
-  const title = exList.map(ex => MS_META[ex].label).join(' + ') + ' Market Share';
-  el.innerHTML = `<div class="ms-panel">
-    <div class="ms-header">${title} <span class="xl-seg-unit">${views ? '% of combined daily avg F&amp;O contracts' : `% of combined daily avg rev · ${feeUnitLabel()}`}</span></div>
-    <div class="ms-segs-row${exList.length > 2 ? ' ms-segs-row--3' : ''}">${segHTML}</div>
-  </div>`;
+  // The latest quarter of 10 days or more, and who gained most on the year before
+  const quarter = label => exList.map(ex => qAvg(ex, label, segs[0].key));
+  const share = vals => vals.map(v => v / vals.reduce((a, b) => a + b, 0) * 100);
+  const sayQ = allQ.slice(-2).reverse().find(q => (q.days || q.trading_days || 0) >= 10)?.quarter;
+  const yearAgo = sayQ && sayQ.replace(/\d{4}$/, y => y - 1);
+  const shared = label => allQ.some(q => q.quarter === label) && !anyModelled(qFlags(label, 'total'));
+  const now = sayQ && shared(sayQ) ? share(quarter(sayQ)) : null;
+  const was = now && shared(yearAgo) ? share(quarter(yearAgo)) : null;
+  const top = was ? now.reduce((best, v, i) => (v - was[i] > now[best] - was[best] ? i : best), 0) : -1;
+  const one = v => Math.round(v) + ' %';
+  const say = now ? `${sayQ}: ${exList.map((ex, i) => `${MS_META[ex].label} <b>${one(now[i])}</b>`).join(', ')}.`
+    + (was ? (one(now[top]) === one(was[top]) ? ` Little changed from ${yearAgo}.` : ` ${MS_META[exList[top]].label} gained most on ${yearAgo}: ${one(was[top])} → ${one(now[top])}.`) : '') : '';
+
+  el.innerHTML = `<section class="rx-panel msp">
+    <div class="rp-h"><div class="rp-ht"><h2>Market share</h2><span class="msp-u">${views ? '% of combined daily avg F&amp;O contracts' : `% of combined daily avg revenue · ${feeUnitLabel()}`}</span></div>${say ? `<p>${say}</p>` : ''}</div>
+    <div class="msp-tw" tabindex="0" role="region" aria-label="Market share by period and segment"><table class="msp-t">
+      <thead><tr><th scope="col" rowspan="2">Period</th>${segs.map(s => `<th scope="colgroup" colspan="${exList.length}">${s.label}</th>`).join('')}${expEx.length ? expHdr : ''}</tr><tr>${names.repeat(segs.length)}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${rows.includes('msp-0') ? `<div class="rp-f"><span>– means no ${views ? 'contracts' : 'revenue'} there.</span></div>` : ''}
+  </section>`;
 }

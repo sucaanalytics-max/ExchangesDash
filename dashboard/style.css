@@ -1315,153 +1315,31 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
    NSE+BSE MARKET SHARE PANEL
    ========================= */
 
-#marketSharePanel {
-  padding: var(--space-3) var(--space-4) 0;
-}
-
-.ms-panel {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-bg-card);
-  margin-bottom: var(--space-4);
-  container: mspanel / inline-size;
-}
-
-.ms-header {
-  background: #16a34a;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* One segment table a row on phones, two by two when wider, and all four side by side
-   once they fit: a table is never narrower than its columns, or its last one
-   (MCX %) runs into the next table */
-.ms-segs-row {
-  display: flex;
-  flex-wrap: wrap;
-  overflow-x: auto;
-}
-
-.ms-seg {
-  flex: 1 1 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  border-right: 1px solid var(--color-border);
-}
-
-.ms-seg:last-child {
-  border-right: none;
-}
-@container mspanel (min-width: 620px) { .ms-seg { flex-basis: 40%; } }
-/* The table with the Expiries column is wider by that column, so the period labels
-   get the same width in all four and their rows stay level */
-@container mspanel (min-width: 1070px) {
-  .ms-segs-row:not(.ms-segs-row--3) .ms-seg { flex: 1 1 250px; }
-  .ms-segs-row:not(.ms-segs-row--3) .ms-seg--exp { flex-basis: 318px; }
-}
-@container mspanel (min-width: 1140px) {   /* three exchanges: one column more */
-  .ms-segs-row--3 .ms-seg { flex: 1 1 268px; }
-  .ms-segs-row--3 .ms-seg--exp { flex-basis: 332px; }
-}
-
-.ms-seg-label {
-  background: #f0f2f5;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.ms-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.ms-table thead tr th {
-  background: #f7f8fa;
-  color: var(--color-text-faint);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 5px;
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
-  text-align: left;
-}
-
-.ms-table thead tr th:nth-child(2),
-.ms-table thead tr th:nth-child(3),
-.ms-table thead tr th:nth-child(4),
-.ms-table thead tr th:nth-child(5) {
-  text-align: right;
-}
-
-.ms-table tbody tr {
-  border-bottom: 1px solid #eef0f3;
-}
-
-.ms-table tbody tr:last-child {
-  border-bottom: none;
-}
-
-.ms-table tbody tr:hover {
-  background: var(--color-bg-elevated);
-}
-
-.ms-table tbody tr.xl-r-cur {
-  background: rgba(37, 99, 235, 0.03);
-}
-
-.ms-table tbody tr.xl-r-cur td {
-  font-weight: 600;
-}
-
-.ms-table td {
-  padding: 4px 5px;
-  white-space: nowrap;
-  vertical-align: middle;
-  color: var(--color-text);
-}
-
-.ms-table td:first-child {
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  min-width: 98px;
-  white-space: normal;   /* a tag such as "2× Thu" drops below its label when tight */
-}
-.ms-table th:first-child,
-.ms-table td:first-child { padding-left: 10px; }
-.ms-table th:last-child,
-.ms-table td:last-child { padding-right: 10px; }
-@container mspanel (max-width: 339px) {   /* the narrowest phones */
-  .ms-table td:first-child { min-width: 74px; }
-  .ms-table thead tr th, .ms-table td { padding-left: 3px; padding-right: 3px; }
-  .ms-table tr > :first-child { padding-left: 8px; }
-  .ms-table tr > :last-child { padding-right: 6px; }
-}
-
-.ms-table td:not(:first-child) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.ms-pct {
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-}
+/* One table: each period once, then a block of shares per segment (buildMarketSharePanel) */
+.msp .rp-ht { flex-wrap: wrap; gap: 2px 12px; }
+.msp-u { font-size: 12px; color: var(--rx-muted); }
+.msp-tw { margin-top: 10px; overflow-x: auto; }
+.msp-tw:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.msp-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.msp-t th, .msp-t td { padding: 7px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid #ECECE8; }
+.msp-t thead th { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--rx-muted); border-bottom-color: var(--rx-rule-2); vertical-align: bottom; }
+.msp-t thead th[colspan] { text-align: center; color: var(--rx-ink); border-bottom: 0; }
+.msp-t thead th.ms-nse { color: #2563eb; }
+.msp-t thead th.ms-bse { color: #c0392b; }
+.msp-t thead th.ms-mcx { color: #15803d; }
+.msp-t tbody th { font-weight: 400; color: var(--rx-ink-2); }
+.msp-t tbody td { font-weight: 600; }
+.msp-t tbody td.msp-0, .msp-t tbody td.cmp-na { font-weight: 400; color: var(--rx-muted); }
+.msp-t tr > :first-child { position: sticky; left: 0; z-index: 1; padding-left: 16px; text-align: left; background: var(--rx-surface); }
+.msp-t thead tr:last-child > :first-child { position: static; padding-left: 8px; text-align: right; }
+.msp-t tr > :last-child { padding-right: 16px; }
+/* A rule before each segment's block, and a stronger one above the months and the recent days */
+.msp-t th[colspan], .msp-t th.ms-nse, .msp-t td.ms-nse, .msp-t th[scope="row"] + td { border-left: 1px solid #ECECE8; }
+.msp-t .msp-g > * { border-top: 1px solid var(--rx-rule-2); }
+.msp-t .msp-cur > *, .msp-t .msp-cur > :first-child { background: #F2F5FC; font-weight: 600; color: var(--rx-ink); }
+.msp-t .msp-cur .ms-nse { color: #2563eb; }
+.msp-t .msp-cur .ms-bse { color: #c0392b; }
+.msp-t .msp-cur .ms-mcx { color: #15803d; }
 
 .ms-nse { color: #2563eb; }
 .ms-bse { color: #c0392b; }
@@ -2649,6 +2527,11 @@ span.pr-neu {
 /* Phones: "Exp" header, and a combined count stacks N over B, so the column
    stays narrow enough for the period selects */
 .exp-hdr-short { display: none; }
+/* "Expiries" needs about 1600 px: below that it was cut to "Expir…" */
+@media (max-width: 1600px) {
+  .xl-period-table .exp-hdr-long { display: none; }
+  .xl-period-table .exp-hdr-short { display: inline; }
+}
 @media (max-width: 640px) {
   .xl-has-exp .xl-col-period,
   .xl-exp-multi .xl-col-period { width: 42%; }
