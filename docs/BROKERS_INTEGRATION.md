@@ -95,7 +95,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   `tests/test_broker_pat.py` runs it on the engine's vectors (`tests/fixtures/pat_vectors_*.json`). The Valuation
   Model tab (laid out as the exchanges' since 10 Dec 2026) computes its Regression and Ratio rows on the page: `brkValFit` in
   `34-brokers-valuation.js` fits close on the 45-day ADR, and the mean and SD of close ÷ 45-day ADR, over the engine's
-  published daily series (`sb_valuation_lines` section `series`; it never re-computes ADR), from the drawer's "Regression
+  published daily series (`sb_valuation_lines` section `series`; it never re-computes ADR), from the inputs' "Regression
   data from" date. Over every published day it must reproduce the engine's 'all' fit (slope, intercept, ratio mean and SD,
   days, and the standard error where the run publishes it), checked on load (`brkValFitCheck`). If it does not, the tab says so and shows the engine's own lines
   instead (`brkValEngineFit`: its published fit with Base ∓ its standard error, or ∓ the band on runs before 10 Dec 2026; no
@@ -110,7 +110,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   browser (`brk_valuation_inputs_v1`, per broker), as the exchanges' are. Motilal Oswal has a Valuation
   tab without a PAT model (`val: true` in `BRK_VIEWS`): it shows only the consolidated P/B the engine publishes in
   `sb_valuation_lines` (sections `pb`, `pb_bands`, `pb_book`), with mean ± 1 / 2 SD bands per period (3M, 6M, 1Y, 2Y, 3Y,
-  since Apr 2025; a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and
+  since Apr 2025; every period in one table on one scale, and a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and
   computes nothing else. A broker with both draws the P/B panel under its other charts. The summary view also returns each
   panel's last data day (`through`); the run bar shows MTF's, and a panel whose data ends before the
   run's as-of date is flagged (the engine has published runs whose MTF stopped days early). The Regression tab

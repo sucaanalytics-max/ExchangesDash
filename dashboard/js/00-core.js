@@ -499,7 +499,8 @@ function rxCanvas(id, cls = '') {
 // over a scrim. openRxDrawer({ title, body, onClose }) fills and shows it;
 // rxDrawerBody() is its content element, for the caller's handlers. Esc, the
 // scrim and the X close it; Tab stays inside while it is open, and focus goes
-// back to whatever opened it. A tab or exchange switch closes it.
+// back to whatever opened it. A tab or exchange switch closes it. `dock` (an element in the
+// tab): on a wide screen the panel sits there, beside the figures, and the page stays in use.
 let RX_DRAWER = null;
 function rxDrawerEl() {
   if (RX_DRAWER) return RX_DRAWER;
@@ -520,7 +521,7 @@ function rxDrawerEl() {
   box.querySelector('.rx-drawer-x').addEventListener('click', () => closeRxDrawer());
   box.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); closeRxDrawer(); return; }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || box.classList.contains('is-docked')) return;
     const f = [...box.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
       .filter(n => !n.disabled && n.offsetParent !== null);
     if (!f.length) return;
@@ -533,7 +534,8 @@ function rxDrawerEl() {
 }
 function rxDrawerOpen() { return !!RX_DRAWER && !RX_DRAWER.box.hidden; }
 function rxDrawerBody() { return rxDrawerEl().body; }
-function openRxDrawer({ title, body = '', onClose = null } = {}) {
+const RX_DOCK_MIN = '(min-width: 1180px)';   // wide enough for the panel beside its tab
+function openRxDrawer({ title, body = '', onClose = null, dock = null } = {}) {
   const d = rxDrawerEl();
   if (rxDrawerOpen() && d.onClose) d.onClose();
   d.opener = rxDrawerOpen() ? d.opener : document.activeElement;
@@ -544,9 +546,14 @@ function openRxDrawer({ title, body = '', onClose = null } = {}) {
   d.body.replaceWith(nb);
   d.body = nb;
   d.body.innerHTML = body;
-  d.scrim.hidden = false;
+  const docked = !!dock && window.matchMedia(RX_DOCK_MIN).matches, home = docked ? dock : document.body;
+  if (d.box.parentElement !== home) home.append(d.box);
+  d.box.classList.toggle('is-docked', docked);
+  d.box.setAttribute('role', docked ? 'region' : 'dialog');
+  if (docked) d.box.removeAttribute('aria-modal'); else d.box.setAttribute('aria-modal', 'true');
+  d.scrim.hidden = docked;
   d.box.hidden = false;
-  document.body.classList.add('rx-drawer-on');
+  document.body.classList.toggle('rx-drawer-on', !docked);
   requestAnimationFrame(() => {
     d.box.classList.add('is-open');
     d.scrim.classList.add('is-open');
@@ -565,6 +572,7 @@ function closeRxDrawer() {
   d.box.hidden = true;
   d.scrim.hidden = true;
   d.body.innerHTML = '';
+  if (d.box.parentElement !== document.body) document.body.append(d.box);   // out of the tab, which may be redrawn
   document.body.classList.remove('rx-drawer-on');
   if (cb) cb();
   let back = d.opener;

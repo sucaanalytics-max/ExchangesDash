@@ -6,6 +6,7 @@ sheet, and the Live tab's archive scoring must read the history file as
 live_common writes it."""
 
 import json
+import re
 import subprocess
 import unittest
 
@@ -888,26 +889,47 @@ class ValuationData(unittest.TestCase):
         self.assertEqual((no_share["fitWhy"], no_share["ratioWhy"]), ("no share-price file",) * 2)
         self.assertIsNone(empty)
 
-    def test_excel_block_cells(self):
+    def test_adr_model_steps(self):
+        # The Workings' ADR model rows: the workbook's figures for an FY28 ADR of 28.56
         expr = """(() => {
           const d = valuationDefaultsFrom(DATA.file).ex.bse;
-          const a = valuationAdrModel(d, 28.5637935609276, 40.7884);
-          return { rows: valuationExcelRows(2028, d.d1, d.d2).map(r => r.label), cells: valuationExcelCells(a, d, 3920) };
+          return valuationAdrSteps(valuationAdrModel(d, 28.5637935609276, 40.7884), d, 3920, 2028, 40.7884);
         })()"""
-        got = js_eval(VALUATION_JS + ["fmtNum", "rxSignedPct", "valuationPct", "valuationFactor", "valuationExcelRows", "valuationExcelCells"], expr, {"file": _valuation_inputs_16nov()})
-        self.assertEqual(got["rows"], ["ADR FY 28", "Other Income", "Total Income", "PAT Margin", "EPS", "PE",
-                                       "Price Target FY 28", "Upside", "Discount 18 %", "Target Price FY 27",
-                                       "Discount 9 %", "Target Price Current"])
-        c = got["cells"]
-        self.assertEqual((c["adrFY"][0], c["oi"][0], c["total"][0], c["margin"][0], c["eps"][0]),
-                         ("28.56", "2,364", "9,419", "51 %", "117.77"))
-        self.assertEqual(c["fwd"], ["4,711", "5,300", "5,889"])
-        self.assertEqual(c["up"], ["+20 %", "+35 %", "+50 %"])   # FY28 targets vs CMP 3,920
-        self.assertEqual((c["d1"][1], c["d2"][1]), ("÷ 1.18", "÷ 1.09"))
+        got = js_eval(VALUATION_JS + ["fmtNum", "rxSignedPct", "valuationPct", "valuationFactor", "valuationTrio", "valuationFYShort", "valuationAdrSteps"],
+                      expr, {"file": _valuation_inputs_16nov()})
+        self.assertEqual([(r[0], r[2]) for r in got], [
+            ("FY28 average ADR", "28.56"), ("Transaction income", "7,055"), ("Total income", "9,419"), ("PAT", "4,804"), ("EPS, ₹", "117.77"),
+            ("Target at FY28 end", "4,711 / 5,300 / 5,889"), ("vs CMP", "+20 % / +35 % / +50 %"),
+            ("Target at FY27 end", "3,992 / 4,491 / 4,990"), ("Target today", "3,663 / 4,120 / 4,578")])
+        self.assertEqual([got[i][1] for i in (2, 3, 7, 8)], ["+ other income 2,364", "× 51 % margin", "÷ 1.18", "÷ 1.09"])
         # Discounts and margins with decimals keep them (the workbook's 6.75 % since Nov 2026)
         got = js_eval(["fmtNum", "valuationPct", "valuationFactor"], "[valuationPct(6.75), valuationFactor(6.75), valuationPct(58.5), valuationFactor(18), valuationPct(51)]")
         self.assertEqual(got, ["6.75 %", "1.0675", "58.5 %", "1.18", "51 %"])
-        self.assertEqual(c["now"], ["3,663", "4,120", "4,578"])
+
+    def test_table_keeps_the_cios_columns(self):
+        t = {"vals": {"reg": [1000, 1200, 1400], "ratio": None, "adr": [900, 1100, 1300]}, "dropped": ["ratio"], "wTotal": 100, "avg": [950, 1150, 1350]}
+        html = js_eval(["escHtml", "fmtNum", "rxSignedPct", "valuationNum", "valuationPct", "valuationUpHTML", "valuationTriPanel"],
+                       "valuationTriPanel({ title: '45 DMA', adr: 20, sub: '', rows: [['reg','Regression',25],['ratio','Ratio',25],['adr','ADR model',50]], t: DATA, cmp: 1000, aria: 'x' })", t)
+        text = lambda row: [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+        self.assertEqual([text(r) for r in re.findall(r"<tr.*?</tr>", html, re.S)], [
+            ["₹ per share, today", "Weight", "Bear", "Base", "Bull"],
+            ["Regression", "25 %", "1,000", "1,200", "1,400"], ["Ratio", "25 %", "—", "—", "—"], ["ADR model", "50 %", "900", "1,100", "1,300"],
+            ["Weighted average", "100 %", "950", "1,150", "1,350"], ["Upside vs CMP", "", "−5.0 %", "+15.0 %", "+35.0 %"]])
+        self.assertIn("rx-val-wx", html)   # a method without a value: its weight is struck through
+
+    def test_sell_side_means(self):
+        names = ["ANALYST_TARGET_STALE_DAYS", "SHARE_EXCHANGE_NAMES", "escHtml", "safeHttpUrl", "fmtNum", "rxRupee", "rxDate", "rxSignedPct", "valuationUpHTML", "valuationSellSideHTML"]
+        expr = """(() => { globalThis.VALUATION_HOW = {}; globalThis.daysSinceIso = d => DATA.age[d];
+          return [DATA.list, DATA.list.slice(2), []].map(l => valuationSellSideHTML('bse', l, 1000)); })()"""
+        note = lambda who, date, tp: {"broker": who, "date": date, "rating": "Buy", "target_price": tp, "methodology": "", "source_url": None}
+        both, old, none = js_eval(names, expr, {"age": {"2026-12-01": 31, "2026-11-01": 61, "2026-05-01": 245},
+                                                "list": [note("B", "2026-11-01", 1100), note("A", "2026-12-01", 1300), note("C", "2026-05-01", 600)]})
+        self.assertIn("Mean <strong>₹1,200</strong> over the last 90 days (2 notes), ₹1,000 over all 3.", both)
+        self.assertLess(both.index(">A<"), both.index(">B<"))     # newest first
+        self.assertLess(both.index('class="is-old"'), both.index(">C<"))
+        self.assertIn("Mean ₹600; every note is over 90 days old.", old)
+        self.assertNotIn("data-sell-old", old)                    # nothing to fold when nothing is recent
+        self.assertIn("No targets on file", none)
 
 
 
@@ -1388,12 +1410,6 @@ class QuarterLabels(unittest.TestCase):
                      " shortQuarterRange(['Q2 FY 2026', 'Q3 FY 2026']), shortQuarterRange(['Q4 FY 2026', 'Q1 FY 2027']), shortQuarterRange(['Q3 FY 2026'])]")
         self.assertEqual(js, ["Q2 FY 2027", "Q4 FY 2026", "Q3 FY 2026", "Q1 FY 2028",
                               "Q2–Q3 FY26", "Q4 FY26–Q1 FY27", "Q3 FY26"])
-
-    def test_analyst_note_month_span(self):
-        js = js_eval(["rxDate", "analystMonths"],
-                     "[analystMonths('2026-05-08', '2026-05-18'), analystMonths('2026-05-08', '2026-08-04'),"
-                     " analystMonths('2025-12-02', '2026-08-04'), analystMonths('2026-05-08', null)]")
-        self.assertEqual(js, ["May 2026", "May–Aug 2026", "Dec 2025–Aug 2026", "May 2026"])
 
 
 @unittest.skipUnless(NODE, "node not installed")

@@ -1,36 +1,36 @@
 {
   "updated_at": "2027-01-01",
-  "notes": "Hand-edited sell-side 12-month targets per exchange, shown on each exchange's Valuation Model tab (js/14-valuation.js); display only, not in the triangulation. One row per house, its newest note with a target. source_url null where the note is for the broker's clients only.",
+  "notes": "Hand-edited sell-side 12-month targets per exchange, shown on each exchange's Valuation Model tab (js/14-valuation.js); display only, not in the triangulation. One row per house, its newest note with a target; rating: the plain word (Buy, Add, Neutral); methodology: one short line, shown as Basis. source_url null where the note is for the broker's clients only.",
   "exchanges": {
     "bse": [
-      { "broker": "Haitong", "date": "2026-12-21", "rating": "Overweight", "target_price": 4990, "methodology": "SoTP; FY28E/FY29E EPS raised 20 %/25 % for the 1 Jan 2027 fee revision; target raised 24 %", "source_url": null },
-      { "broker": "IIFL Capital", "date": "2026-12-18", "rating": "BUY (upgrade from ADD)", "target_price": 5150, "methodology": "40x two-year-forward core EPS; FY27-29E EPS raised 2-9 %; previous ₹3,900 (5 Nov 2026)", "source_url": null },
-      { "broker": "MOSL", "date": "2026-12-17", "rating": "BUY", "target_price": 5100, "methodology": "40x Sep'28E EPS; FY27E/FY28E EPS ₹93.4/₹117.6, raised 4 %/13 % for the 1 Jan 2027 fee revision (Company Update); previous on file Neutral, ₹3,900 (4 Aug 2026)", "source_url": null },
-      { "broker": "Kotak Institutional Equities", "date": "2026-12-08", "rating": "ADD", "target_price": 4400, "methodology": "Fair value, raised from ₹4,000; FY27-29E EPS raised 4-8 % (from Kotak Neo’s summary of the note)", "source_url": null },
-      { "broker": "Jefferies", "date": "2026-12-01", "rating": "Underperform", "target_price": 3500, "methodology": "32x Mar-29E (FY29) EPS ₹108.5; prev PT ₹3,100 (Capital Market Monitor, Nov'26)", "source_url": null },
-      { "broker": "Bernstein", "date": "2026-09-08", "rating": "Underperform (initiation)", "target_price": 2820, "methodology": "32x FY28E EPS ₹87.8 (from a Tusk memo, 1 Oct 2026)", "source_url": null },
-      { "broker": "360 ONE Capital", "date": "2026-08-04", "rating": "Hold", "target_price": 3765, "methodology": "40x FY28E core PAT + CDSL stake (formerly B&K)", "source_url": null },
-      { "broker": "PL Capital", "date": "2026-06-18", "rating": "BUY", "target_price": 4850, "methodology": "Residual income; 50x FY28E P/E (initiating coverage)", "source_url": null },
-      { "broker": "UBS", "date": "2026-05-18", "rating": "Neutral (downgrade from Buy)", "target_price": 4500, "methodology": "Residual income + CDSL; 46x FY28E P/E", "source_url": null },
-      { "broker": "HDFC/HSIE", "date": "2026-05-08", "rating": "ADD", "target_price": 4300, "methodology": "40x core FY28E PAT + CDSL + net cash ex-SGF", "source_url": null }
+      { "broker": "Haitong", "date": "2026-12-21", "rating": "Overweight", "target_price": 4990, "methodology": "Sum of the parts. FY28E / FY29E EPS raised 20 % / 25 % for the 1 Jan 2027 fee revision", "source_url": null },
+      { "broker": "IIFL Capital", "date": "2026-12-18", "rating": "Buy", "target_price": 5150, "methodology": "40× two-year-forward core EPS. Upgraded from Add, ₹3,900 (5 Nov 2026)", "source_url": null },
+      { "broker": "Motilal Oswal", "date": "2026-12-17", "rating": "Buy", "target_price": 5100, "methodology": "40× Sep-28E EPS. FY28E EPS ₹117.6, raised 13 % for the 1 Jan 2027 fee revision. Was Neutral, ₹3,900 (4 Aug 2026)", "source_url": null },
+      { "broker": "Kotak Inst. Equities", "date": "2026-12-08", "rating": "Add", "target_price": 4400, "methodology": "Fair value, raised from ₹4,000. FY27 to FY29 EPS raised 4 % to 8 %. From Kotak Neo’s summary of the note", "source_url": null },
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "Underperform", "target_price": 3500, "methodology": "32× FY29E EPS ₹108.5. Was ₹3,100", "source_url": null },
+      { "broker": "Bernstein", "date": "2026-09-08", "rating": "Underperform", "target_price": 2820, "methodology": "Initiation. 32× FY28E EPS ₹87.8. From a Tusk memo, 1 Oct 2026", "source_url": null },
+      { "broker": "360 ONE Capital", "date": "2026-08-04", "rating": "Hold", "target_price": 3765, "methodology": "40× FY28E core PAT + CDSL stake. Formerly B&K", "source_url": null },
+      { "broker": "PL Capital", "date": "2026-06-18", "rating": "Buy", "target_price": 4850, "methodology": "Initiation. Residual income, 50× FY28E P/E", "source_url": null },
+      { "broker": "UBS", "date": "2026-05-18", "rating": "Neutral", "target_price": 4500, "methodology": "Residual income + CDSL, 46× FY28E P/E. Downgraded from Buy", "source_url": null },
+      { "broker": "HDFC / HSIE", "date": "2026-05-08", "rating": "Add", "target_price": 4300, "methodology": "40× core FY28E PAT + CDSL + net cash ex-SGF", "source_url": null }
     ],
     "mcx": [
-      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 4715, "methodology": "46x Mar-29E (FY29) EPS ₹102.5; prev PT ₹4,300 (Capital Market Monitor, Nov'26)", "source_url": null },
-      { "broker": "Haitong", "date": "2026-11-06", "rating": "Overweight", "target_price": 3840, "methodology": "SoTP: 40x Sep'28E core EPS + net cash; FY27E/FY28E PAT raised 13 %; previous ₹3,150 (6 Aug 2026)", "source_url": null },
-      { "broker": "IIFL Capital", "date": "2026-11-05", "rating": "BUY", "target_price": 3800, "methodology": "40x two-year-forward core EPS; previous ₹3,750 (23 Sep 2026)", "source_url": null },
-      { "broker": "Motilal Oswal", "date": "2026-11-04", "rating": "Neutral", "target_price": 3600, "methodology": "40x FY28E EPS ₹89.2; FY27E/FY28E EPS cut 8 %/1 % on a higher tax rate (2QFY27 Results Update); previous ₹3,500 (11 Sep 2026)", "source_url": null },
-      { "broker": "Bernstein", "date": "2026-09-08", "rating": "Outperform (initiation)", "target_price": 3830, "methodology": "45x FY28E EPS ₹84.9 (from a Tusk memo, 1 Oct 2026)", "source_url": null },
-      { "broker": "UBS", "date": "2026-05-29", "rating": "Neutral", "target_price": 3600, "methodology": "50x FY28E EPS ₹72.3 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
-      { "broker": "ICICI Securities", "date": "2026-05-12", "rating": "Hold", "target_price": 3150, "methodology": "40x FY28E EPS ₹79.8 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null },
-      { "broker": "HDFC Securities", "date": "2026-03-24", "rating": "Buy", "target_price": 2950, "methodology": "43x FY28E EPS ₹72.0 (Tusk workbook, sheet 'MCX Analyst')", "source_url": null }
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "Buy", "target_price": 4715, "methodology": "46× FY29E EPS ₹102.5. Was ₹4,300", "source_url": null },
+      { "broker": "Haitong", "date": "2026-11-06", "rating": "Overweight", "target_price": 3840, "methodology": "Sum of the parts: 40× Sep-28E core EPS + net cash. FY27E / FY28E PAT raised 13 %. Was ₹3,150 (6 Aug 2026)", "source_url": null },
+      { "broker": "IIFL Capital", "date": "2026-11-05", "rating": "Buy", "target_price": 3800, "methodology": "40× two-year-forward core EPS. Was ₹3,750 (23 Sep 2026)", "source_url": null },
+      { "broker": "Motilal Oswal", "date": "2026-11-04", "rating": "Neutral", "target_price": 3600, "methodology": "40× FY28E EPS ₹89.2. FY27E / FY28E EPS cut 8 % / 1 % on a higher tax rate. Was ₹3,500 (11 Sep 2026)", "source_url": null },
+      { "broker": "Bernstein", "date": "2026-09-08", "rating": "Outperform", "target_price": 3830, "methodology": "Initiation. 45× FY28E EPS ₹84.9. From a Tusk memo, 1 Oct 2026", "source_url": null },
+      { "broker": "UBS", "date": "2026-05-29", "rating": "Neutral", "target_price": 3600, "methodology": "50× FY28E EPS ₹72.3. From the Tusk workbook", "source_url": null },
+      { "broker": "ICICI Securities", "date": "2026-05-12", "rating": "Hold", "target_price": 3150, "methodology": "40× FY28E EPS ₹79.8. From the Tusk workbook", "source_url": null },
+      { "broker": "HDFC Securities", "date": "2026-03-24", "rating": "Buy", "target_price": 2950, "methodology": "43× FY28E EPS ₹72.0. From the Tusk workbook", "source_url": null }
     ],
     "nse": [
-      { "broker": "IIFL Capital", "date": "2026-12-10", "rating": "BUY (initiation)", "target_price": 2700, "methodology": "45x FY29E core EPS + NSDL stake + surplus cash; FY28E/FY29E EPS ₹57.5/₹65.7", "source_url": null },
-      { "broker": "Kotak Institutional Equities", "date": "2026-12-08", "rating": "ADD (downgrade from BUY)", "target_price": 2500, "methodology": "Fair value, raised from ₹2,200 (from Kotak Neo’s summary of the note)", "source_url": null },
-      { "broker": "Jefferies", "date": "2026-12-01", "rating": "BUY", "target_price": 2600, "methodology": "41x Mar-29E (FY29) EPS ₹63.94, a 25 % premium to BSE; prev PT ₹2,125 (Capital Market Monitor, Nov'26)", "source_url": null },
-      { "broker": "ICICI Securities", "date": "2026-11-23", "rating": "BUY (initiation)", "target_price": 2650, "methodology": "40x FY29E EPS ₹66.3", "source_url": null },
-      { "broker": "Motilal Oswal", "date": "2026-11-11", "rating": "BUY (initiation)", "target_price": 2300, "methodology": "40x Sep'28E EPS", "source_url": null },
-      { "broker": "JM Financial", "date": "2026-11-06", "rating": "BUY (initiation)", "target_price": 2310, "methodology": "42x FY29E EPS ₹55.1", "source_url": null },
+      { "broker": "IIFL Capital", "date": "2026-12-10", "rating": "Buy", "target_price": 2700, "methodology": "Initiation. 45× FY29E core EPS + NSDL stake + surplus cash. FY28E / FY29E EPS ₹57.5 / ₹65.7", "source_url": null },
+      { "broker": "Kotak Inst. Equities", "date": "2026-12-08", "rating": "Add", "target_price": 2500, "methodology": "Fair value, raised from ₹2,200. Downgraded from Buy. From Kotak Neo’s summary of the note", "source_url": null },
+      { "broker": "Jefferies", "date": "2026-12-01", "rating": "Buy", "target_price": 2600, "methodology": "41× FY29E EPS ₹63.94, a 25 % premium to BSE. Was ₹2,125", "source_url": null },
+      { "broker": "ICICI Securities", "date": "2026-11-23", "rating": "Buy", "target_price": 2650, "methodology": "Initiation. 40× FY29E EPS ₹66.3", "source_url": null },
+      { "broker": "Motilal Oswal", "date": "2026-11-11", "rating": "Buy", "target_price": 2300, "methodology": "Initiation. 40× Sep-28E EPS", "source_url": null },
+      { "broker": "JM Financial", "date": "2026-11-06", "rating": "Buy", "target_price": 2310, "methodology": "Initiation. 42× FY29E EPS ₹55.1", "source_url": null },
       { "broker": "PL Capital", "date": "2026-09-23", "rating": "Accumulate", "target_price": 1950, "methodology": "Method not on file", "source_url": null }
     ]
   }

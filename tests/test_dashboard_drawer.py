@@ -33,6 +33,18 @@ class DrawerClosedIsGone(unittest.TestCase):
         self.assertIn("d.box.hidden = true", close)
         self.assertIn("d.scrim.hidden = true", close)
 
+    def test_docked_panel_leaves_the_page_in_use(self):
+        # On a wide screen the Valuation Model's inputs sit beside the tables: no scrim, no scroll lock, no Tab trap
+        opened = CORE[CORE.index("function openRxDrawer("):]
+        opened = opened[:opened.index("\n}\n")]
+        self.assertIn("d.scrim.hidden = docked", opened)
+        self.assertIn("classList.toggle('rx-drawer-on', !docked)", opened)
+        self.assertIn("removeAttribute('aria-modal')", opened)
+        self.assertIn("box.classList.contains('is-docked')", CORE)
+        # closing takes it out of the tab, whose HTML may be replaced
+        close = CORE[CORE.index("function closeRxDrawer()"):]
+        self.assertIn("document.body.append(d.box)", close[:close.index("\n}\n")])
+
 
 if __name__ == "__main__":
     unittest.main()

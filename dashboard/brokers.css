@@ -217,32 +217,36 @@ body.brk-tags-on .brk-tag-key { display: inline; }
 }
 .brk-pat-inputs .rx-in.is-edited { border-color: #D9A54A; }
 
-/* Valuation: the method weights as inputs (js/34-brokers-valuation.js, brkValWeightInputs) */
-.rx-table.brk-val-table td.brk-val-w { white-space: nowrap; }
-.rx-table.brk-val-table .brk-val-w .rx-num-in { width: 58px; }
-.brk-val-unit { margin-left: 4px; color: var(--rx-muted); }
-.rx-table.brk-val-table td.brk-val-off { color: #8a5a00; box-shadow: inset 0 -2px 0 #D9A54A; }
-.brk-val-wbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 8px 12px 0; }
-.brk-val-wbar .rx-foot { margin: 0; }
-.brk-val-wbar .rx-btn:disabled { opacity: .5; cursor: default; }
-/* the ADR the regression and ratio methods use (AB, 14 Nov 2026) */
-.brk-val-adr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; padding: 10px 12px 12px; }
-.brk-val-adr .rx-lbl { display: block; margin-bottom: 4px; }
-.brk-val-adr-in { white-space: nowrap; }
-.brk-val-adr .rx-num-in { width: 76px; background: var(--rx-xl-key, #FFF2CC); }
-.brk-val-adr .rx-num-in.is-edited { border-color: #D9A54A; }
-.brk-val-adr .rx-btn:disabled { opacity: .5; cursor: default; }
-.brk-val-adr .rx-foot { margin: 0; flex-basis: 100%; }
-/* each Valuation chart's own Timeline */
-.brk-val-cw { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--rx-muted); letter-spacing: .02em; }
-.brk-val-cw select.rx-in { width: auto; text-align: left; padding: 2px 6px; font-size: 12px; cursor: pointer; }
-@media (max-width: 640px) {
-  /* the weight inputs keep the table within a phone's width */
-  .rx-table.brk-val-table td, .rx-table.brk-val-table th { padding-left: 4px; padding-right: 4px; }
-  .rx-table.brk-val-table .brk-val-w .rx-num-in { width: 40px; padding: 3px 4px; }
-  .brk-val-unit { margin-left: 2px; }
-  .brk-val-wbar { padding: 8px 0 0; }
-  .brk-val-adr { padding: 10px 0 12px; }
+/* Valuation Model: Motilal Oswal's price to book (js/34-brokers-valuation.js; the rest is .rx-val in style.css) */
+.brk-pb-now { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 36px; padding: 14px; }
+.brk-pb-now div { display: flex; flex-direction: column; }
+.brk-pb-now strong { font-size: 19px; font-weight: 600; }
+.brk-pb-now .is-main strong { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; }
+.brk-pb-now small { color: var(--rx-muted); font-size: 12.5px; }
+.brk-pb-t { width: 100%; min-width: 680px; table-layout: fixed; border-collapse: collapse; border-top: 1px solid var(--rx-rule); }
+.brk-pb-t th, .brk-pb-t td { padding: 0 10px; text-align: right; border-bottom: 1px solid var(--rx-rule); }
+.brk-pb-t thead th { width: 12%; padding-top: 8px; padding-bottom: 7px; vertical-align: bottom; font: 600 11px/1.3 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rx-muted); }
+.brk-pb-t th:first-child { width: 15%; padding-left: 14px; text-align: left; }
+.brk-pb-t th.brk-pbr { width: 46%; letter-spacing: 0; text-transform: none; }
+.brk-pb-t .rx-link { min-height: 40px; text-align: left; }
+.brk-pbr > div { position: relative; height: 44px; margin: 0 14px; }
+thead .brk-pbr > div { height: 30px; }
+thead .brk-pbr :is(b, span) { position: absolute; transform: translateX(-50%); font-weight: 500; white-space: nowrap; }
+thead .brk-pbr b { top: 0; font-weight: 700; color: var(--rx-ink); }
+thead .brk-pbr span { bottom: 0; }
+.brk-pbr i { position: absolute; }
+.brk-pbr .now { top: 0; bottom: 0; border-left: 1.5px dashed var(--rx-ink); }
+.brk-pbr .sd2 { top: 19px; height: 6px; background: #DCE5F7; }
+.brk-pbr .sd1 { top: 16px; height: 12px; background: #B4C7EF; }
+.brk-pbr .mean { top: 16px; height: 12px; width: 3px; margin-left: -1.5px; background: var(--rx-model); }
+.brk-pb > .rx-foot { padding: 9px 14px 11px; }
+@container (max-width: 640px) {
+  .brk-pb-t { min-width: 0; }
+  .brk-pb-t :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; }
+  .brk-pb-t th:first-child { width: 25%; }
+  .brk-pb-t th.brk-pbr { width: 50%; }
+  .brk-pb-t thead th:last-child { width: 25%; }
+  .brk-pb-t :is(th, td).brk-pbr { padding: 0; }
 }
 
 /* ── All brokers: NSE active clients (js/35-brokers-clients.js), on the .rx components ── */
