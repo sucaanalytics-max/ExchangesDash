@@ -5,7 +5,8 @@
 // VIX WHAT-IF — pick an India VIX level; see the view's daily revenue and its quarter at
 // it, and hand the pace to the Revenue Predictor.
 //   ADR(V)  = ADR45 × (V ÷ VIX45)^β, the fit and base of the tab's level table (vixPanelModel),
-//             at the fees in force on the sessions ahead (vixWiBase)
+//             at the fees in force on the sessions ahead (vixWiBase): the tab's own base
+//             (vixRowsAtFees) unless a fee change is still to come in the quarter
 //   Quarter = revenue banked so far + ADR(V) × the sessions left: the Revenue Predictor's
 //             own arithmetic (predictorContext, predictorScenario), so its Base shows the
 //             same figure once the pace is sent there. Once every session of a quarter is
@@ -120,7 +121,7 @@ function vixWiSetup(model, exs) {
     const saved = readPredictorSaved(ex, q.ctx.cq.quarter);
     if (saved) Object.entries(saved.v).forEach(([k, x]) => { if (k in inputs && isFinite(x) && x >= 0) inputs[k] = k === 'days' ? Math.max(Math.round(x), q.ctx.n) : x; });
     const rev = r => (r && !periodFlags(r, 'total').modelled ? r.total_rev : null);
-    return { ex, q, base, beta: p.beta, r2: p.fit.r2Vix, inputs, prev: rev(q.ctx.prev), ly: rev(q.ctx.ly) };
+    return { ex, q, base, tab: p.adr, beta: p.beta, r2: p.fit.r2Vix, inputs, prev: rev(q.ctx.prev), ly: rev(q.ctx.ly) };
   });
   return out.every(Boolean) ? out : null;
 }
@@ -175,15 +176,22 @@ function vixWiNote(vix, model, hist) {
   return out ? `${out} ${often}` : often;
 }
 
+// What a fee change does to the base: one in force is in the whole tab's figures; one still
+// to come in the quarter is in the slider's alone (tab: the exchange's ADR45 elsewhere on it)
 function vixWiFeeNote(rows) {
-  return rows.filter(r => r.base.from).map(r => `${r.ex.toUpperCase()} is at its fees from ${fmtLongDate(r.base.from)}, which take its 45-session ₹${fmtNum(r.base.paid, 1)} Cr to ₹${fmtNum(r.base.adr, 1)} Cr; the strip above and the tables below are at the fees then charged.`).join(' ');
+  return rows.filter(r => r.base.from).map(r => {
+    const name = r.ex.toUpperCase(), from = fmtLongDate(r.base.from), cr = v => `₹${fmtNum(v, 1)} Cr`;
+    return Math.abs(r.base.adr / r.tab - 1) > 5e-4
+      ? `${name}'s sessions from ${from} are at its fees from that day, which takes its 45-session ${cr(r.tab)} to ${cr(r.base.adr)}; the rest of the tab is at today's fees.`
+      : `The whole tab has ${name} at its fees from ${from}: its last 45 sessions brought in ${cr(r.base.paid)} a day as charged, ${cr(r.base.adr)} at these fees.`;
+  }).join(' ');
 }
 
 function vixWiHow(entries) {
   const pnl = entries.length === 1 && entries[0].ex !== 'mcx';
   return rxHow('How this is worked out', `<ul>
     <li><b>Daily revenue:</b> the last 45 sessions' average × (the VIX picked ÷ its 45-session average)<sup>β</sup>, the link the level table uses: ${entries.map(e => `${e.ex.toUpperCase()} β ${fmtNum(e.beta, 2)}, VIX explains ${fmtNum(e.r2 * 100, 0)} % of daily swings`).join('; ')}. Options, futures and cash scale together, as the link is measured on total revenue.</li>
-    <li><b>Quarter:</b> revenue banked so far + that daily revenue × the sessions left, as if VIX averaged the level picked over all of them. Once a quarter's last session is in, the slider moves to the next quarter.</li>
+    <li><b>Quarter:</b> revenue banked so far + that daily revenue × the sessions left, as if VIX averaged the level picked over all of them. Once a quarter's last session is in, the slider moves to the next quarter. QoQ and YoY are against those quarters' revenue as charged.</li>
     ${pnl ? '<li><b>PAT and EPS:</b> the Revenue Predictor\'s P&amp;L at that revenue, with any assumptions you saved there for the quarter.</li>' : ''}
     <li><b>Against the Predictor's Base:</b> Base runs the quarter's own pace by expiry, pre-expiry and other days, with no view on VIX, so the two differ even at today's VIX.</li>
     <li><b>Not a forecast of VIX:</b> it shows what revenue has gone with each level. Volumes, expiries and fees move revenue too.</li>

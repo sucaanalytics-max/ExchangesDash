@@ -23,7 +23,8 @@ VIX_JS = EXPIRY_JS + ["VIX_FIT_FROM", "VIX_LEVELS", "VIX_MA", "cpWeekStart", "vi
 # vixPanelModel and what it calls: a week's Total ADR is the week-on-week ADR panel's (22-weekly-adr.js)
 MODEL_JS = VIX_JS + ["VIX_EXCHANGES", "VIX_WEEKS", "vixPanelModel", "vixWeeklyAdrTotals", "vixWeeklyFoot", "MONTHS_SHORT",
                      "WEEKLY_ADR_EXCHANGES", "WEEKLY_NORMALISED", "weeklyAdrWeeks", "weeklyAdrContext",
-                     "weeklyAdrCell", "weeklyAdrRow"]
+                     "weeklyAdrCell", "weeklyAdrRow", "fmtNum", "fmtLongDate", "FEE_PRODUCT_NAMES", "feeChangeText",
+                     "FEE_FWD_FIELDS", "vixRowsAtFees", "vixFeeNote"]
 
 
 def weekdays_from(start, count):
@@ -765,7 +766,7 @@ SYNC_HARNESS = r"""(() => {
   return ticks;
 })()"""
 
-SYNC_JS = ["VIX_LEVELS", "VIX_EXCHANGES", "vixSensCols", "vixSensitivityRows", "vixSensitivityBodyHTML", "vixSensitivityFoot",
+SYNC_JS = ["VIX_LEVELS", "VIX_EXCHANGES", "vixSensCols", "vixSensitivityRows", "vixSensitivityBodyHTML", "vixSensitivityFoot", "vixFeeNote",
            "vixTodayKey", "vixPanelSyncToday", "fmtNum", "escHtml", "rxSignedPct"]
 
 
@@ -883,6 +884,71 @@ class VixFeeBasisLabel(unittest.TestCase):
         self.assertEqual(got[0], " BSE comparisons across 1 Jan 2027 include its fee change "
                                  "(options ₹3,250 → ₹3,550, cash ₹375 → ₹300 per Cr per side), not volume alone.")
         self.assertEqual(got[1:], ["", ""])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class VixRowsAtFees(unittest.TestCase):
+    """The whole tab at the fees in force today: sessions before a fee change re-priced from turnover."""
+    FEES = {"before": {"fut": 0, "opt": 3250, "cash": 375},
+            "changes": [{"product": "cash", "effective_from": "2027-01-01", "from_rate": 375, "to_rate": 300},
+                        {"product": "opt", "effective_from": "2027-01-01", "from_rate": 3250, "to_rate": 3550}]}
+
+    @staticmethod
+    def row(date, opt, cash, rates):
+        return {"date": date, "futures_turnover": 0, "options_premium_turnover": opt, "cash_traded_value": cash,
+                "fut_rev": 0, "opt_rev": opt * rates[0] * 2e-7, "fo_rev": opt * rates[0] * 2e-7,
+                "cash_rev": cash * rates[1] * 2e-7, "total_rev": (opt * rates[0] + cash * rates[1]) * 2e-7}
+
+    def at(self, data, now, expr="a"):
+        return js_eval(MODEL_JS, f"(a => {expr})(vixRowsAtFees(DATA.rows, Date.parse('{now}'), ex => DATA.fp[ex]))", data)
+
+    def data(self):
+        old, new = (3250, 375), (3550, 300)
+        bse = [self.row("2026-12-31", 32500, 10000, old), self.row("2027-01-04", 30000, 9000, new)]
+        other = [{"date": "2026-12-31", "total_rev": 40}]
+        return {"rows": {"nse": other, "bse": bse, "mcx": other}, "fp": {"bse": self.FEES, "nse": {"before": {}, "changes": []}}}
+
+    def test_sessions_before_the_change_are_repriced(self):
+        d = self.data()
+        got = self.at(d, "2027-01-04T12:00:00Z")
+        b = got["rowsByEx"]["bse"]
+        self.assertAlmostEqual(b[0]["opt_rev"], 32500 * 3550 * 2e-7)
+        self.assertAlmostEqual(b[0]["cash_rev"], 10000 * 300 * 2e-7)
+        self.assertAlmostEqual(b[0]["total_rev"], b[0]["fo_rev"] + b[0]["cash_rev"])
+        self.assertEqual(b[1], d["rows"]["bse"][1])                     # already at the new fees: never stepped up twice
+        self.assertEqual(got["rowsByEx"]["nse"], d["rows"]["nse"])
+        self.assertEqual(list(got["fees"]), ["bse"])
+        f = got["fees"]["bse"]
+        self.assertEqual(f["from"], "2027-01-01")
+        self.assertAlmostEqual(f["paid"], sum(r["total_rev"] for r in d["rows"]["bse"]) / 2)
+        self.assertAlmostEqual(f["adr"], sum(r["total_rev"] for r in b) / 2)
+
+    def test_a_change_counts_from_its_day_in_india(self):
+        d = self.data()
+        self.assertEqual(self.at(d, "2026-12-31T18:00:00Z"), {"rowsByEx": d["rows"], "fees": {}})   # 23:30 IST, 31 Dec
+        self.assertEqual(list(self.at(d, "2026-12-31T19:00:00Z", "a.fees")), ["bse"])               # 00:30 IST, 1 Jan
+
+    def test_missing_turnover_keeps_the_published_revenue(self):
+        d = self.data()
+        d["rows"]["bse"][0]["cash_traded_value"] = None
+        self.assertAlmostEqual(self.at(d, "2027-01-04T12:00:00Z", "a.rowsByEx.bse[0].cash_rev"), 0.75)
+        d["rows"]["bse"] = None                                          # a file that failed to load
+        self.assertEqual(self.at(d, "2027-01-04T12:00:00Z")["fees"], {})
+
+    def test_notes(self):
+        d = self.data()
+        note = self.at(d, "2027-01-04T12:00:00Z", "[vixFeeNote(a.fees, ['nse', 'bse']), vixFeeNote(a.fees, ['bse'], true), vixFeeNote(a.fees, ['nse']), vixFeeNote({}, ['bse'])]")
+        self.assertEqual(note, [" BSE's sessions before 1 Jan 2027 are re-priced at its fees from that day (cash ₹375 → ₹300, options ₹3,250 → ₹3,550 per Cr per side).",
+                                " BSE's sessions before 1 Jan 2027 are re-priced at its fees from that day.", "", ""])
+
+    def test_same_turnover_shows_no_step_across_the_change(self):
+        dates = weekdays_from("2026-10-05", 90)
+        bse = [self.row(x, 32500, 10000, (3250, 375) if x < "2027-01-01" else (3550, 300)) for x in dates]
+        nse = [{"date": x, "total_rev": 50, "vix": 14 + i % 3} for i, x in enumerate(dates)]
+        d = {"rows": {"nse": nse, "bse": bse, "mcx": nse}, "fp": {"bse": self.FEES}}
+        m = self.at(d, "2027-02-08T12:00:00Z", "vixPanelModel(a.rowsByEx, Date.parse('2027-02-08T12:00:00Z'), 'bse', a.fees)")
+        self.assertAlmostEqual(m["perEx"]["bse"]["adr"], (32500 * 3550 + 10000 * 300) * 2e-7)
+        self.assertTrue(all(abs(w["totalPct"]) < 1e-9 for w in m["weekly"] if w["totalPct"] is not None))
 
 
 if __name__ == "__main__":

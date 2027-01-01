@@ -7,6 +7,7 @@ import trading_calendar as tc
 JS = ["MONTHS_SHORT", "EQUITY_HOLIDAYS", "isExchangeHoliday", "MCX_HOLIDAYS", "VIX_MA", "vixBase", "FEE_FWD_FIELDS",
       "PREDICTOR_SEGMENTS", "shiftQuarter", "predictorNextIso", "quarterEndIso", "predictorContext", "predictorScenario",
       "vixWiSessions", "vixWiQuarter", "vixWiBase", "vixWiScenario", "vixWiModel"]
+NOTE_JS = ["MONTHS_SHORT", "fmtNum", "fmtLongDate", "vixWiFeeNote"]
 STUB = "globalThis.ENRICHED_DATA = {}, "
 BSE_FEES = {"before": {"fut": 0, "opt": 3250, "cash": 375}, "forward": {"fut": 0, "opt": 3550, "cash": 300},
             "changes": [{"product": "opt", "effective_from": "2027-01-01", "from_rate": 3250, "to_rate": 3550},
@@ -71,6 +72,14 @@ class VixWhatIf(unittest.TestCase):
         new = js_eval(JS, STUB + base % ("false", "2027-01-20", "2027-03-31"), {"rows": bse_rows(DEC, rates=(3550, 300)), "fp": BSE_FEES})
         self.assertAlmostEqual(new["adr"], new["paid"])
         self.assertIsNone(new["from"])
+
+    def test_fee_note_says_whether_the_tab_has_the_change(self):
+        row = {"ex": "bse", "base": {"from": "2027-01-01", "paid": 22.43, "adr": 24.27}}
+        on, ahead, none = js_eval(NOTE_JS, "DATA.map(r => vixWiFeeNote([r]))", [
+            {**row, "tab": 24.27}, {**row, "tab": 22.43}, {**row, "tab": 24.27, "base": {"from": None, "paid": 24, "adr": 24}}])
+        self.assertEqual(on, "The whole tab has BSE at its fees from 1 Jan 2027: its last 45 sessions brought in ₹22.4 Cr a day as charged, ₹24.3 Cr at these fees.")
+        self.assertIn("the rest of the tab is at today's fees", ahead)
+        self.assertEqual(none, "")
 
     def test_level_to_quarter(self):
         ctx = {"segs": ["opt", "fut"], "n": 40, "banked": {"opt": 400, "fut": 100}, "bankedTotal": 500, "cq": {"quarter": "Q4 FY 2027"}}
