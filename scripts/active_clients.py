@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""NSE active clients by broker, month by month, from NSE's Report 1C.
+
+An "active client" is a client who traded at least once in the last twelve months in the CM, CD,
+FO or COM segment (NSE's own footnote). NSE publishes the count per trading member inside its
+complaints report ("Report 1C"), one .xls per financial year:
+
+    nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_<FY>.xls    (2627 = FY27)
+
+and OVERWRITES that file each month (around the 7th, as at the previous month end). It keeps no
+monthly archive, so each daily run stores the month it finds, and a stored month is replaced only
+when NSE republishes that month. Past months (--backfill) come from the Internet Archive's copies
+of the same NSE file; years before FY21 have one point each, the year's last file.
+
+What the file does and does not say, and how it is stored:
+  - The layout moves: from FY27 the column that used to hold active clients holds registered UCCs.
+    Columns are found by their headings, never by position; no heading, no figures (an error).
+  - It lists members with a complaint that year (plus a few), not every member, so a small broker can
+    be missing from a month. Missing, or "-", is null, never 0; `total` is NSE's own exchange-wide
+    figure and is a little above the sum of the rows.
+  - The month comes from the footnote's period ("… to November 30, 2026"), else from the sheet name
+    (isc_report1C_2627_301126), else from the file's Last-Modified (the month end before it). NSE
+    leaves old sheet names in place, so a sheet date more than MAX_LAG_DAYS before the file was
+    saved, or after it, is not believed.
+  - The file has no member code. A broker's rows are joined on its name without case, punctuation
+    and company suffixes, plus RENAMES, a hand-kept list of renamed companies. Nothing else is merged.
+
+Output: dashboard/data/active_clients.json
+    {updated_at, months: [{month, as_of, basis, total, listed, members, source, url, modified}],
+     brokers: [{id, name, member, clients: [one per month, null = not listed]}]}
+rewritten only when something but updated_at changed.
+
+    python scripts/active_clients.py [--backfill] [--check] [--out FILE]
+
+--check reads NSE's current file and writes nothing. In GitHub Actions the number of new or revised
+months goes to $GITHUB_OUTPUT (new_days) and the latest month to the job summary.
+"""
+import argparse
+import calendar
+import json
+import os
+import re
+import sys
+import time
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_PATH = ROOT / "dashboard" / "data" / "active_clients.json"
+
+NSE_URL = "https://nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_{fy}.xls"
+NSE_REFERER = "https://www.nseindia.com/"
+# the addresses NSE has served the file at, as the Internet Archive knows them
+ARCHIVED_PATHS = (
+    "nsearchives.nseindia.com/miscellaneous/ArbitrationReports/isc_report1C_{fy}.xls",
+    "nsearchives.nseindia.com/content/assist/isc_report1C_{fy}.xls",
+    "archives.nseindia.com/content/assist/isc_report1C_{fy}.xls",
+    "www1.nseindia.com/content/assist/isc_report1C_{fy}.xls",
+    "www.nseindia.com/content/assist/isc_report1C_{fy}.xls",
+)
+CDX_URL = ("https://web.archive.org/cdx/search/cdx?url={url}&output=json&fl=timestamp,original,digest"
+           "&filter=statuscode:200&collapse=digest")
+WAYBACK_URL = "https://web.archive.org/web/{ts}id_/{original}"
+
+FIRST_FY = 2014              # FY14: the first report with active clients (before: registered codes)
+MONTHLY_FROM_FY = 2021       # monthly copies exist from FY21
+MAX_LAG_DAYS = 45            # a file is saved within this of its month end
+STALE_DAYS = 51              # the latest month end is never older than this (20th of the month after next)
+PAUSE_S = 1.0                # between Internet Archive requests
+IST = timezone(timedelta(hours=5, minutes=30))
+
+MONTH_NAMES = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
+
+
+class SourceError(Exception):
+    """The file could not be fetched, or does not read as Report 1C."""
+
+
+# ═══════════════════════════════════════════════════════════════
+# NAMES
+# ═══════════════════════════════════════════════════════════════
+
+SUFFIXES = {"PRIVATE", "PVT", "LIMITED", "LTD", "LLP", "P", "CO", "COMPANY", "INDIA", "THE"}
+
+
+def name_key(name):
+    """A member's name without case, punctuation, bracketed notes and company suffixes."""
+    s = re.sub(r"\(.*?\)", " ", str(name).upper()).replace("&", " AND ")
+    words = re.sub(r"[^A-Z0-9]+", " ", s).split()
+    return " ".join(w for w in words if w not in SUFFIXES) or " ".join(words)
+
+
+# name_key of an older or other name → name_key the broker is stored under
+RENAMES = {}
+
+# name_key → the name people use
+SHORT = {}
+
+
+def broker_key(name):
+    k = name_key(name)
+    return RENAMES.get(k, k)
+
+
+def broker_id(key):
+    return re.sub(r"[^a-z0-9]+", "-", key.lower()).strip("-")
+
+
+def tidy(name):
+    """The member's name as filed, in title case when NSE shouts it."""
+    s = re.sub(r"\s+", " ", str(name)).strip()
+    return s.title() if s.isupper() else s
+
+
+# ═══════════════════════════════════════════════════════════════
+# PARSING
+# ═══════════════════════════════════════════════════════════════
+
+def _count(v):
+    """A published count as int; "-" and blanks are not published (None)."""
+    if isinstance(v, (int, float)):
+        return int(round(v))
+    t = str(v).replace(",", "").strip()
+    return int(t) if t.isdigit() else None
+
+
+def parse_rows(rows, sheet_name=""):
+    """Report 1C's cells → {total, members: [(name, clients)], note_end, sheet_end}."""
+    head = next((i for i, r in enumerate(rows)
+                 if any("NAME OF THE TM" in str(c).upper() for c in r)), None)
+    if head is None:
+        raise SourceError("no 'NAME OF THE TM' heading")
+    name_col = next(i for i, c in enumerate(rows[head]) if "NAME OF THE TM" in str(c).upper())
+    first = next((i for i in range(head + 1, len(rows)) if isinstance(rows[i][0], (int, float))), None)
+    if first is None:
+        raise SourceError("no member rows")
+    cols = {i for r in rows[head:first] for i, c in enumerate(r)
+            if i != name_col and "ACTIVE CLIENTS" in " ".join(str(c).upper().split())
+            and "PERCENTAGE" not in str(c).upper()}
+    if len(cols) != 1:
+        raise SourceError(f"{len(cols)} 'active clients' columns, expected 1")
+    col = cols.pop()
+
+    total = None
+    for r in rows[:head]:
+        for i, c in enumerate(r):
+            if str(c).strip().lower().startswith("total number of active clients"):
+                total = next((n for n in map(_count, r[i + 1:]) if n is not None), None)
+    if not total:
+        raise SourceError("no exchange-wide active clients total")
+
+    members = [(str(r[name_col]).strip(), _count(r[col])) for r in rows[first:]
+               if isinstance(r[0], (int, float)) and str(r[name_col]).strip()]
+    listed = sum(n or 0 for _, n in members)
+    if listed > total * 1.001 or listed < total * 0.8:
+        raise SourceError(f"members add up to {listed:,}, the exchange total is {total:,}")
+
+    note_end = None
+    for r in rows[first:]:
+        m = re.search(r"active client.*?\bto\s+([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})", str(r[0]), re.I | re.S)
+        if m and m.group(1).lower() in MONTH_NAMES:
+            note_end = month_end(int(m.group(3)), MONTH_NAMES[m.group(1).lower()])
+    return {"total": total, "members": members, "note_end": note_end, "sheet_end": sheet_date(sheet_name)}
+
+
+def month_end(y, m):
+    return date(y, m, calendar.monthrange(y, m)[1])
+
+
+def sheet_date(name):
+    """isc_report1C_2627_301126 → 30 Nov 2026; None without a date in the sheet's name."""
+    m = re.search(r"_(\d{2})(\d{2})(\d{2}|\d{4})$", str(name).strip())
+    if not m:
+        return None
+    y = int(m.group(3))
+    try:
+        d = date(y if y > 99 else 2000 + y, int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    return month_end(d.year, d.month)
+
+
+def resolve_month(parsed, saved, fy):
+    """(month end, basis) of a file of financial year `fy` last saved on `saved` (a date)."""
+    fy_first, fy_last = date(fy - 1, 4, 30), date(fy, 3, 31)
+
+    def believable(d):
+        return d and fy_first <= d <= fy_last and (saved is None or 0 <= (saved - d).days <= MAX_LAG_DAYS)
+
+    if believable(parsed["note_end"]):
+        return parsed["note_end"], "note"
+    if believable(parsed["sheet_end"]):
+        return parsed["sheet_end"], "sheet"
+    if saved is None:
+        raise SourceError("no month in the file and no save date")
+    d = saved.replace(day=1) - timedelta(days=1)
+    if d > fy_last:
+        return fy_last, "year_end"       # a finished year's file, saved again later
+    if d < fy_first:
+        raise SourceError(f"saved {saved}, before FY{fy % 100}'s first month end")
+    return d, "saved"
+
+
+def parse_xls(content):
+    import xlrd
+    try:
+        sheet = xlrd.open_workbook(file_contents=content).sheet_by_index(0)
+    except Exception as e:  # xlrd raises several types on a damaged or non-Excel file
+        raise SourceError(f"not an Excel file ({type(e).__name__}: {e})") from e
+    return parse_rows([sheet.row_values(i) for i in range(sheet.nrows)], sheet.name)
+
+
+# ═══════════════════════════════════════════════════════════════
+# FETCHING
+# ═══════════════════════════════════════════════════════════════
+
+def fy_code(fy):
+    return f"{(fy - 1) % 100:02d}{fy % 100:02d}"
+
+
+def fy_of(d):
+    return d.year + (1 if d.month >= 4 else 0)
+
+
+def http_date(s):
+    try:
+        return parsedate_to_datetime(s).astimezone(IST).date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _get(session, url, headers=None, tries=1):
+    err = None
+    for i in range(tries):
+        if i:
+            time.sleep(5 * i)
+        try:
+            r = session.get(url, impersonate="chrome", timeout=60, headers=headers or {})
+        except Exception as e:  # curl_cffi raises its own error types
+            err = f"{type(e).__name__}: {e}"
+            continue
+        if r.status_code in (200, 404):
+            return r
+        err = f"HTTP {r.status_code}"
+    raise SourceError(f"{url}: {err}")
+
+
+def fetch_nse(session, fy):
+    """One year's file as NSE serves it now, or None when it has none (404: the year's first
+    file comes out in May)."""
+    url = NSE_URL.format(fy=fy_code(fy))
+    r = _get(session, url, {"Referer": NSE_REFERER}, tries=3)
+    if r.status_code == 404:
+        return None
+    return reading(r.content, fy, http_date(r.headers.get("last-modified")), "nse", url)
+
+
+def reading(content, fy, saved, source, url):
+    p = parse_xls(content)
+    d, basis = resolve_month(p, saved, fy)
+    return {"month": d.isoformat()[:7], "as_of": d.isoformat(), "basis": basis, "total": p["total"],
+            "members": p["members"], "source": source, "url": url,
+            "modified": saved.isoformat() if saved else None,
+            "evidence": f"note {p['note_end']}, sheet {p['sheet_end']}"}
+
+
+def archived_readings(session, fy):
+    """Every distinct copy of a year's file in the Internet Archive, oldest first."""
+    seen, out = set(), []
+    for path in ARCHIVED_PATHS:
+        r = _get(session, CDX_URL.format(url=path.format(fy=fy_code(fy))), tries=5)
+        rows = json.loads(r.content or b"[]") if r.status_code == 200 else []
+        time.sleep(PAUSE_S)
+        for ts, original, digest in rows[1:]:
+            if digest not in seen:
+                seen.add(digest)
+                out.append((ts, original))
+    for ts, original in sorted(out):
+        url = WAYBACK_URL.format(ts=ts, original=original)
+        try:
+            r = _get(session, url, tries=5)
+            if r.status_code != 200:
+                raise SourceError("HTTP 404")
+            saved = (http_date(r.headers.get("x-archive-orig-last-modified"))
+                     or datetime.strptime(ts[:8], "%Y%m%d").date())
+            yield reading(r.content, fy, saved, "archive", url.replace("id_/", "/"))
+        except SourceError as e:
+            print(f"::warning::FY{fy % 100} copy of {ts} left out: {e}")
+        time.sleep(PAUSE_S)
+
+
+# ═══════════════════════════════════════════════════════════════
+# STORE
+# ═══════════════════════════════════════════════════════════════
+
+def by_broker(members):
+    """{broker key: (name as filed, clients)}. NSE repeats some members on two rows with the same
+    count (one member, counted once); two rows with different counts are two registrations, added."""
+    out = {}
+    for name, n in members:
+        k = broker_key(name)
+        old = out.get(k)
+        if old is None or old[1] is None:
+            out[k] = (name, n)
+        elif n is not None and n != old[1]:
+            out[k] = (old[0] if old[1] >= n else name, old[1] + n)
+    return out
+
+
+def load_store(path):
+    """{month: {meta…, clients: {broker key: (name, n)}}} from the published file."""
+    try:
+        doc = json.loads(Path(path).read_text())
+    except OSError:
+        return {}
+    store = {}
+    for i, m in enumerate(doc["months"]):
+        store[m["month"]] = {**m, "clients": {b["key"]: (b["member"], b["clients"][i])
+                                              for b in doc["brokers"] if b["clients"][i] is not None}}
+    return store
+
+
+def add_reading(store, r, replace=True):
+    """Store one reading; True when the month is new or its figures changed."""
+    clients = {k: v for k, v in by_broker(r["members"]).items() if v[1] is not None}
+    row = {k: r[k] for k in ("month", "as_of", "basis", "total", "source", "url", "modified")}
+    row.update(listed=sum(n for _, n in clients.values()), members=sum(1 for _, n in clients.values() if n),
+               clients=clients)
+    old = store.get(r["month"])
+    if old is not None:
+        same = (old["total"] == row["total"]
+                and {k: n for k, (_, n) in old["clients"].items()} == {k: n for k, (_, n) in clients.items()})
+        if same or not replace:
+            return False
+    store[r["month"]] = row
+    return True
+
+
+def document(store, now):
+    months = [store[m] for m in sorted(store)]
+    names, keys = {}, set()
+    for m in months:
+        for k, (name, n) in m["clients"].items():
+            names[k] = name              # the latest name filed
+            if n:
+                keys.add(k)              # a member that never had an active client is left out
+    last = {k: next((m["clients"][k][1] for m in reversed(months) if k in m["clients"]), 0) for k in keys}
+    brokers = [{"id": broker_id(k), "key": k, "name": SHORT.get(k) or tidy(names[k]), "member": tidy(names[k]),
+                "clients": [m["clients"][k][1] if k in m["clients"] else None for m in months]}
+               for k in sorted(keys, key=lambda k: (-last[k], k))]
+    return {"updated_at": now, "months": [{k: v for k, v in m.items() if k != "clients"} for m in months],
+            "brokers": brokers}
+
+
+def write_if_changed(path, doc):
+    path = Path(path)
+    try:
+        old = json.loads(path.read_text())
+    except (OSError, ValueError):
+        old = {}
+    if {**old, "updated_at": 0} == {**doc, "updated_at": 0}:
+        return False
+    head = json.dumps(doc["months"], separators=(",", ":"), ensure_ascii=False).replace("},{", "},\n{")
+    body = json.dumps(doc["brokers"], separators=(",", ":"), ensure_ascii=False).replace("},{", "},\n{")
+    path.write_text(f'{{"updated_at":{json.dumps(doc["updated_at"])},\n"months":{head},\n"brokers":{body}}}\n')
+    return True
+
+
+# ═══════════════════════════════════════════════════════════════
+# RUN
+# ═══════════════════════════════════════════════════════════════
+
+def backfill(session, store, today):
+    """Every year's last file from NSE, then every month the Internet Archive kept. The first
+    copy of a month wins over later ones, so months compare as first published."""
+    for fy in range(FIRST_FY, fy_of(today) + 1):
+        if fy >= MONTHLY_FROM_FY:
+            for r in archived_readings(session, fy):
+                new = add_reading(store, r, replace=False)
+                print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
+                      f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} {r['url']}")
+        r = fetch_nse(session, fy)
+        if r:
+            new = add_reading(store, r, replace=False)
+            print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
+                  f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} (NSE, FY{fy % 100})")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--backfill", action="store_true", help="rebuild the past months too")
+    ap.add_argument("--check", action="store_true", help="read NSE's current file, write nothing")
+    ap.add_argument("--out", default=str(OUT_PATH))
+    args = ap.parse_args(argv)
+    from curl_cffi import requests as cffi_requests
+    session = cffi_requests.Session()
+    today = datetime.now(IST).date()
+    store = load_store(args.out)
+    changed = 0
+    if args.backfill:
+        before = len(store)
+        backfill(session, store, today)
+        changed += len(store) - before
+    # April to June: last year's file still gets March; this year's first file comes out in May
+    fys = [fy_of(today)] if today.month not in (4, 5, 6) else [fy_of(today) - 1, fy_of(today)]
+    for fy in fys:
+        r = fetch_nse(session, fy)
+        if r is None:
+            print(f"FY{fy % 100}: no file yet")
+            continue
+        new = add_reading(store, r)
+        changed += new
+        print(f"FY{fy % 100}: {r['month']} ({r['basis']}), {r['total']:,} active clients, "
+              f"{len(r['members'])} members listed{', new or revised' if new else ''}")
+    if not store:
+        raise SourceError("no month read")
+    latest = store[max(store)]
+    age = (today - date.fromisoformat(latest["as_of"])).days
+    if age > STALE_DAYS:
+        print(f"::warning::NSE active clients stop at {latest['as_of']}, {age} days ago; has the file moved?")
+    if not args.check:
+        written = write_if_changed(args.out, document(store, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
+        print(f"{args.out}: {'written' if written else 'unchanged'}, {len(store)} months to {latest['month']}")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+            fh.write(f"new_days={changed}\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+            fh.write(f"NSE active clients: {latest['total']:,} at {latest['as_of']}; {changed} new or revised month(s)\n")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SourceError as e:
+        print(f"::error::{e}")
+        sys.exit(1)

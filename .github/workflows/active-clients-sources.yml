@@ -1,0 +1,41 @@
+name: Active clients source check
+
+# Read-only: rebuilds NSE's active clients by broker from nothing (NSE's Report 1C files and the
+# Internet Archive's monthly copies of them) with scripts/active_clients.py, and uploads the result
+# as an artifact. Nothing is committed. Runs on demand, and on a pull request that changes this file
+# or the script; fails when NSE's current file can't be read or parsed.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/active-clients-sources.yml'
+      - 'scripts/active_clients.py'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install curl_cffi xlrd
+
+      - name: Rebuild every month
+        run: python scripts/active_clients.py --backfill --out active_clients.json
+
+      - name: Upload the rebuilt file
+        uses: actions/upload-artifact@v4
+        with:
+          name: active-clients-rebuild
+          path: active_clients.json
+          retention-days: 7
