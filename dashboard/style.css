@@ -3851,44 +3851,95 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .vix-chg { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .vix-chg--up { color: var(--vix-up); }
 .vix-chg--dn { color: var(--vix-dn); }
-#vixPanel { margin-top: var(--space-4); }
-#tab-vix > #vixPanel { margin-top: 0; }   /* the VIX tab's first panel */
-#vixPanel:empty { display: none; }
-/* India VIX: 10-year mean ± σ (js/25-vix-history.js), below #vixPanel */
-#vixHistoryPanel { margin-top: var(--space-4); }
-#vixHistoryPanel:empty { display: none; }
-/* Low VIX and rising ADR, and the commodity VIX panel (js/25-vix-history.js), below #vixHistoryPanel */
-#vixLowRisingPanel, #commodityVixPanel { margin-top: var(--space-4); }
-#vixLowRisingPanel:empty, #commodityVixPanel:empty { display: none; }
-#commodityVixPanel .rx-legend { margin-bottom: 8px; }
-#commodityVixPanel .rx-chip, #vixLowRisingPanel .rx-chip { text-transform: none; }
-/* Four series buttons don't fit one row on a phone: two by two */
-@media (max-width: 640px) {
-  #commodityVixPanel .rx-seg[data-rx-seg="cvixKey"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+/* The VIX tab: its panels stack with one gap, in the view's order (vixPanelOrder) */
+#tab-vix > * + * { margin-top: var(--space-4); }
+#tab-vix > .rx:empty { display: none; }
+#tab-vix .rx-chip { text-transform: none; }   /* σ, z and β stay lower case */
+#tab-vix .rx-panel > .rx-foot, #tab-vix .rx-pb > .rx-foot { max-width: 110ch; }
+#tab-vix .rx-legend { margin-bottom: 8px; }
+#tab-vix .rx-legend i.rx-ln--dash { width: 18px; }   /* wide enough to read as dashes */
+#vixPanel .rx-table th { white-space: normal; }
+/* Wide screens: the level table and the weeks side by side */
+@media (min-width: 1360px) {
+  #vixPanel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  #vixPanel .rx-table th, #vixPanel .rx-table td { padding-left: 6px; padding-right: 6px; }
+  #vixPanel .rx-table th:first-child, #vixPanel .rx-table td:first-child { padding-left: 14px; }
+  #vixPanel .rx-table th:last-child, #vixPanel .rx-table td:last-child { padding-right: 14px; }
 }
-#commodityVixPanel .cvix-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
-#vixHistoryPanel .rx-legend { margin-bottom: 8px; }
-/* σ and z stay lower case: the chip's capitals would turn σ into Σ */
-#vixHistoryPanel .rx-chip { text-transform: none; }
-#adrDriversPanel { margin-top: var(--space-4); }
-#adrDriversPanel:empty { display: none; }
-#adrDriversPanel .rx-legend { margin: 8px 0 4px; }
+.vix-head { max-width: 1320px; padding-top: var(--space-4); }
+.vix-head h2 { margin: 0; font-family: var(--font-body); font-size: 17px; font-weight: 600; line-height: 1.3; }
+.vix-head p { margin: 2px 0 0; max-width: none; font-size: 13px; color: #62656D; }
+.vix-lift { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; border-bottom: 1px solid var(--rx-rule); }
+.vix-h { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.vix-chart-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-bottom: 8px; }
+.rx-kpis + .vix-chart-bar { margin-top: 16px; }
+.chart-wrapper + .vix-h { margin-top: 16px; }
+/* Share of days: a thin meter */
+.vix-meter { display: block; height: 4px; margin: 7px 0 6px; background: var(--rx-rule); }
+.vix-meter i { display: block; height: 100%; background: var(--vix-accent); }
+/* Commodity tiles: each picks the chart's series */
+#tab-vix .vix-picks { border-width: 0 0 1px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.vix-pick { display: block; width: 100%; border: 0; border-radius: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color 150ms cubic-bezier(.2,.7,.1,1); }
+.vix-pick > span { display: block; }
+.vix-pick .vix-pick-i { font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+.vix-pick:hover { background: var(--rx-sunk); }
+.vix-pick[aria-pressed="true"] { box-shadow: inset 0 3px 0 var(--vix-accent); }
+.vix-pick[aria-pressed="false"] .vix-meter i { opacity: 0.45; }
+.vix-pick:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.vix-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border-top: 1px solid var(--rx-rule); }
+.vix-split > .rx-pb + .rx-pb { border-left: 1px solid var(--rx-rule); }
+.vix-split .rx-pb > .rx-foot { margin: 2px 0 8px; }
+.vix-split .rx-table th { white-space: normal; }
+.vix-split .rx-table th, .vix-split .rx-table td { padding-left: 6px; padding-right: 6px; }
+.vix-split .rx-table tbody th { white-space: nowrap; }
+.vix-split .vix-lr-why { display: block; margin: 2px 0 0; max-width: 200px; white-space: normal; font-size: 12px; }
+.vix-split .vix-lr-n { display: block; margin-left: 0; }
+@media (max-width: 1359px) {
+  .vix-split { grid-template-columns: minmax(0, 1fr); }
+  .vix-split > .rx-pb + .rx-pb { border-left: 0; border-top: 1px solid var(--rx-rule); }
+}
+/* Row names read as text, on the same hairline as their cells */
+.rx-table.vix-fits tbody th, .rx-table.vix-lr tbody th {
+  font: 500 12.5px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--rx-ink);
+  border-bottom-color: var(--rx-rule); vertical-align: middle;
+}
+.rx-table.vix-fits th.vix-nar { text-transform: none; }   /* β, not a Latin B */
+.vix-r2-row { display: flex; align-items: center; gap: 8px; }
+.vix-r2-bar { flex: 1 1 auto; min-width: 40px; height: 10px; }
+.vix-r2-bar i { display: block; height: 100%; background: var(--vix-accent); opacity: 0.45; }
+.vix-r2-v { flex: 0 0 46px; text-align: right; }
+.rx-table.vix-lr .vix-lr-g { border-left: 1px solid var(--rx-rule); }
+.rx-table.vix-lr thead tr + tr th:first-child { text-align: right; }
+.vix-lr-why { margin-left: 8px; color: var(--rx-muted); }
+.vix-lr-n { margin-left: 3px; font-size: 11px; font-weight: 400; color: var(--rx-muted); }
+@media (max-width: 1359px) {
+  .vix-lr-why { display: block; margin: 2px 0 0; max-width: 200px; white-space: normal; font-size: 12px; }
+  .vix-lr-n { display: block; margin-left: 0; }
+}
+.vix-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #adrDriversPanel .rx-ph-right { flex-wrap: wrap; gap: 6px; }
+.rx-table.vix-sens .vix-foc { background: var(--rx-model-bg); }
+.rx-table.vix-sens tbody tr:hover td.vix-foc { background: #E1E9F9; }
 .rx-table.vix-sens tr.vix-today td { background: var(--vix-today-bg); font-weight: 600; }
 .rx-table.vix-sens tr.vix-today td:first-child { box-shadow: inset 3px 0 0 var(--vix-today-rule); }
 .rx-table.vix-sens tbody tr.vix-today:hover td { background: var(--vix-today-bg); }
 .rx-table.vix-sens tr.vix-base td { background: var(--vix-base-bg); }
 .rx-table.vix-sens tr.vix-outside td { color: var(--vix-outside-ink); }
-.rx-table.vix-sens tr.vix-outside td.rx-strong { font-weight: 400; }
+.rx-table.vix-sens tr.vix-outside td.rx-strong { font-weight: 400; color: var(--vix-outside-ink); }
 .vix-tag { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--rx-muted); }
 .rx-table.vix-weekly .rx-chip { margin-left: 6px; font-size: 10.5px; }
-/* β and n stay lower case: the chip's capitals would turn β into a Latin B */
-.vix-fit .rx-chip { text-transform: none; }
 @media (max-width: 640px) {
   .lvc--vix { flex: 1 1 100%; width: auto; }
   /* Phones: Total in view without scrolling. Drop the columns the rest implies
      (% vs average VIX; sessions and points change), stack labels and units */
-  .rx-table.vix-sens .vix-pv, .rx-table.vix-weekly .vix-nar { display: none; }
+  .rx-table.vix-sens .vix-pv, .rx-table.vix-weekly .vix-nar, .rx-table.vix-fits .vix-nar,
+  .rx-table.vix-lr .vix-lr-c, .rx-table.vix-lr .vix-lr-why { display: none; }
+  .rx-table.vix-lr th, .rx-table.vix-fits th, .vix-split .rx-table tbody th { white-space: normal; }
+  .rx-table.vix-lr th, .rx-table.vix-lr td { padding-left: 5px; padding-right: 5px; }
+  .vix-lr-n { display: block; margin-left: 0; }
+  #tab-vix .rx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tab-vix .rx-kpi { padding: 10px 11px; }
+  #tab-vix .rx-kpi-v { white-space: normal; }
   .rx-table.vix-sens th, .rx-table.vix-weekly th { white-space: normal; }
   .rx-table.vix-sens th, .rx-table.vix-sens td,
   .rx-table.vix-weekly th, .rx-table.vix-weekly td { padding-left: 5px; padding-right: 5px; }

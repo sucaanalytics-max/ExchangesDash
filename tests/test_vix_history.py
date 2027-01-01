@@ -200,6 +200,23 @@ class DashboardModel(unittest.TestCase):
         self.assertEqual(js_eval(HIST_JS, f"vixHistTickIdx({json.dumps(dates)}, true)"), [2, 5])
         self.assertEqual(js_eval(HIST_JS, f"vixHistTickIdx({json.dumps(dates)}, false)"), [1, 2, 4, 5])
 
+    def test_chart_top_only_for_a_far_spike(self):
+        cap = "vixHistCap({mean: DATA.mean, sd: DATA.sd, rows: DATA.v.map((vix, i) => ({date: '2020-03-0' + (i + 1), vix}))})"
+        names = HIST_JS + ["vixHistCap"]
+        self.assertEqual(js_eval(names, cap, {"mean": 16, "sd": 6, "v": [15, 84, 20]}),
+                         {"top": 50, "i": 1, "date": "2020-03-02", "vix": 84})
+        self.assertEqual(js_eval(names, cap, {"mean": 41, "sd": 20, "v": [325, 40]})["top"], 160)
+        self.assertIsNone(js_eval(names, cap, {"mean": 32, "sd": 14, "v": [30, 111]}))   # only just past mean + 5 sd
+
+    def test_mcx_view_opens_on_its_commodities(self):
+        mcx, nse = js_eval(["vixPanelOrder"], "['mcx', 'nse'].map(vixPanelOrder)")
+        self.assertEqual(mcx[:3], ["commodityVixPanel", "vixIndiaHead", "vixNowPanel"])
+        self.assertEqual(nse[:2], ["vixNowPanel", "vixPanel"])
+        self.assertEqual(sorted(mcx), sorted(nse))
+        html = (ROOT / "dashboard" / "index.html").read_text()
+        for el in mcx:
+            self.assertEqual(html.count(f'id="{el}"'), 1)
+
     def test_z_label_and_leap_day(self):
         self.assertEqual(js_eval(HIST_JS, "[vixHistZ(0.0655), vixHistZ(-1.254), vixHistZ(null)]"),
                          ["+0.07σ", "−1.25σ", "—"])

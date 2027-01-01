@@ -2,7 +2,7 @@
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 // ========================
-// INDIA VIX — 10-YEAR MEAN ± σ. Daily closes of the last 10 years from
+// INDIA VIX OVER 10 YEARS, mean ± σ. Daily closes of the last 10 years from
 // data/india_vix_history.json (scripts/india_vix_history.py: Yahoo ^INDIAVIX,
 // written by the NSE job each slot), with the window's mean and sample σ as
 // published there, drawn as a mean line and ±1σ / ±2σ bands. The 5- and 1-year
@@ -68,15 +68,25 @@ function vixHistZ(z) {
   return z == null || !isFinite(z) ? '—' : `${z >= 0 ? '+' : '−'}${fmtNum(Math.abs(z), 2)}σ`;
 }
 
-function vixHistLegend(m, name = 'India VIX', what = 'daily close') {
+function vixHistLegend(m, name = 'India VIX') {
   const b = m.bands, f = v => fmtNum(v, 2);
   return rxLegend([
-    { label: `${escHtml(name)}${what ? ` (${what})` : ''}`, color: 'var(--vix-accent)', kind: 'line' },
+    { label: escHtml(name), color: 'var(--vix-accent)', kind: 'line' },
     { label: `10-year mean ${f(m.mean)}`, color: RX.ink, kind: 'dash' },
     { label: `±1σ ${f(b.m1)}–${f(b.p1)}`, color: RX.modelBand },
-    { label: `±2σ ${f(b.m2)}–${f(b.p2)} (σ ${f(m.sd)})`, color: RX.modelBand2, style: `outline:1px solid ${RX.modelBand}` },
-    { label: `Latest ${f(m.latest.vix)} · z ${vixHistZ(m.latest.z)}`, color: 'var(--vix-accent)', kind: 'tick' },
+    { label: `±2σ ${f(b.m2)}–${f(b.p2)}`, color: RX.modelBand2, style: `outline:1px solid ${RX.modelBand}` },
   ]);
+}
+
+// The chart's top when a spike would flatten everything else (March 2020: India VIX 84 on a
+// mean of 16, OVX 325 on 41): { top, i, date, vix } with the peak to name, or null when the
+// view's highest close is not far past mean + 5σ. The line runs off the top; the peak is written there.
+function vixHistCap(m) {
+  const lim = m.mean + 5 * m.sd;
+  const step = lim > 100 ? 20 : 10;   // the axis's own tick steps, so the top is one of them
+  const i = m.rows.reduce((best, r, k) => (r.vix > m.rows[best].vix ? k : best), 0);
+  const peak = m.rows[i];
+  return peak.vix > 1.25 * lim ? { top: Math.ceil(lim / step) * step, i, date: peak.date, vix: peak.vix } : null;
 }
 
 // Low VIX + rising ADR, per session of one exchange: [{ date, z, gap (ADR20 ÷ ADR45 − 1),
@@ -108,22 +118,24 @@ function vixLowRising(rows, vixMap, mean, sd, s = LT_DEFAULTS) {
 }
 
 // The low-VIX test as a table: one row per [label, result]
-function vixLowRisingHTML(items, vixName) {
-  const pct = v => rxSignedPct(v);
+// needs: the ADR20-over-ADR45 gap the test asks for, a fraction
+function vixLowRisingHTML(items, vixName, needs = LT_DEFAULTS.momentum.moderate / 100) {
+  const n = v => `<span class="vix-lr-n">n ${fmtNum(v, 0)}</span>`;
   const share = v => (v == null ? '—' : `${fmtNum(v * 100, 0)} %`);
   const rows = items.map(([label, t]) => {
     if (!t || !t.n) return `<tr><th scope="row" class="rx-l">${label}</th><td colspan="6" class="rx-l rx-foot">no sessions with ${vixName} and 45 sessions of revenue</td></tr>`;
-    const now = t.now;
+    const now = t.now, low = now.z < 0, up = now.gap >= needs;
     return `<tr><th scope="row" class="rx-l">${label}</th>
-      <td class="rx-l">${now.flag ? rxChip('Low VIX + rising ADR', 'ok') : rxChip('No')} <span class="rx-foot">${escHtml(rxDate(now.date))}: z ${vixHistZ(now.z)}, ADR20 ${pct(now.gap)} vs ADR45</span></td>
-      <td>${fmtNum(t.flagged, 0)} of ${fmtNum(t.n, 0)}</td>
-      <td>${pct(t.fwdFlag)} <span class="rx-foot">(${fmtNum(t.nFwdFlag, 0)})</span></td><td>${pct(t.fwdOther)} <span class="rx-foot">(${fmtNum(t.nFwdOther, 0)})</span></td>
-      <td>${share(t.upFlag)}</td><td>${share(t.upOther)}</td></tr>`;
+      <td class="rx-l">${now.flag ? rxChip('On', 'ok') : rxChip('Off')}<span class="vix-lr-why">VIX ${low ? 'below' : 'above'} its mean (z&nbsp;${vixHistZ(now.z)}) · recent ADR ${rxSignedPct(now.gap)}${up ? '' : `, needs +${fmtNum(needs * 100, 0)} %`}</span></td>
+      <td class="vix-lr-c">${fmtNum(t.flagged, 0)} of ${fmtNum(t.n, 0)}</td>
+      <td class="rx-strong vix-lr-g">${rxSignedPct(t.fwdFlag)} ${n(t.nFwdFlag)}</td><td>${rxSignedPct(t.fwdOther)} ${n(t.nFwdOther)}</td>
+      <td class="rx-strong vix-lr-g">${share(t.upFlag)}</td><td>${share(t.upOther)}</td></tr>`;
   }).join('');
   return `<div class="rx-scroll"><table class="rx-table vix-lr">
-    <thead><tr><th scope="col" class="rx-l"></th><th scope="col" class="rx-l">Latest session</th><th scope="col">Sessions flagged</th>
-      <th scope="col" title="Mean revenue of the next 45 sessions ÷ the 45 to that session − 1">Next 45 vs last 45: flagged</th><th scope="col">Other sessions</th>
-      <th scope="col" title="Share of sessions after which the next 45 averaged more than the last 45">Higher after: flagged</th><th scope="col">Other sessions</th></tr></thead>
+    <thead><tr><th scope="col" rowspan="2" class="rx-l"><span class="vix-sr">Series</span></th><th scope="col" rowspan="2" class="rx-l">Now</th><th scope="col" rowspan="2" class="vix-lr-c">Days on</th>
+      <th scope="colgroup" colspan="2" class="rx-c vix-lr-g" title="Mean revenue of the next 45 sessions ÷ the 45 to that session − 1">Next 45 sessions' ADR</th>
+      <th scope="colgroup" colspan="2" class="rx-c vix-lr-g" title="Share of sessions after which the next 45 averaged more than the last 45">How often higher</th></tr>
+      <tr><th scope="col" class="vix-lr-g">When on</th><th scope="col">Otherwise</th><th scope="col" class="vix-lr-g">When on</th><th scope="col">Otherwise</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -136,8 +148,22 @@ function vixHistDraw(key, canvasId, m, yrs, label) {
   const band = (lbl, data, fill, color, order) => ({ label: lbl, data, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill, backgroundColor: color, pointHoverRadius: 0, band: true, order });
   const yearTicks = yrs > 1;
   const tickIdx = vixHistTickIdx(rows.map(r => r.date), yearTicks);
+  const cap = vixHistCap(m);
+  // Names the peak where the line leaves the top of a capped chart
+  const peakNote = { id: 'vixPeak', afterDatasetsDraw(chart) {
+    if (!cap) return;
+    const { ctx, chartArea: a, scales } = chart, x = scales.x.getPixelForValue(cap.i);
+    const right = x < (a.left + a.right) / 2;
+    ctx.save();
+    ctx.font = `500 11px ${RX_FONT}`; ctx.fillStyle = RX.ink2; ctx.textBaseline = 'top'; ctx.textAlign = right ? 'left' : 'right';
+    ctx.fillText(`↑ peak ${fmtNum(cap.vix, 1)}, ${rxDate(cap.date)}`, x + (right ? 8 : -8), a.top + 3);
+    ctx.restore();
+  } };
+  const box = document.getElementById(canvasId);
+  if (box) box.parentElement.dataset.fixed = '1';   // before the chart is made: one height at any width (rxFixHeight)
   rxChart(key, canvasId, 300, {
     type: 'line',
+    plugins: [peakNote],
     data: {
       labels: rows.map(r => r.date),
       datasets: [
@@ -165,7 +191,7 @@ function vixHistDraw(key, canvasId, m, yrs, label) {
         x: { grid: { display: false }, afterBuildTicks: sc => { sc.ticks = tickIdx.map(value => ({ value })); },
           ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 10,
             callback(v) { const d = this.getLabelForValue(v); return yearTicks ? d.slice(0, 4) : fmtChartDate(d); } } },
-        y: { min: 0, ticks: { callback: v => fmtNum(v, 0) } },
+        y: { min: 0, ...(cap ? { max: cap.top } : {}), ticks: { callback: v => fmtNum(v, 0) } },
       },
     },
   });
@@ -176,30 +202,27 @@ function vixHistHowHTML(m) {
     <li><b>Data:</b> India VIX's daily close from Yahoo Finance (^INDIAVIX), the same feed as the VIX on NSE's daily rows, for the ${fmtNum(m.n, 0)} sessions from ${rxDate(m.from)} to ${rxDate(m.to)}: every close dated after the same day ten years before the latest. It is refreshed with NSE's data each run; before 16:00 IST today's unfinished bar is left out.</li>
     <li><b>Mean and σ:</b> the plain average of those closes and their sample standard deviation (n − 1, Excel's STDEV.S). The bands are mean ± 1σ and ± 2σ; z = (close − mean) ÷ σ. The 5- and 1-year views zoom in on the same 10-year mean and bands.</li>
     <li><b>Reading it:</b> VIX is skewed: it spends most days below its mean and spikes far above it (${fmtNum(Math.max(...m.rows.map(r => r.vix)), 2)} at most in the view shown), so the bands are a yardstick, not a normal range: mean − 2σ (${fmtNum(m.bands.m2, 2)}) sits below anything VIX has closed at. The latest close is above ${fmtNum(m.latest.pctBelow * 100, 0)} % of the window's closes.</li>
+    <li><b>Scale:</b> where a spike goes far past mean + 5σ the chart stops there and names the peak, so ordinary days stay readable; hover shows the true figure.</li>
   </ul>`);
 }
 
 function renderVixHistPanel(el) {
   const yrs = (VIX_HIST_RANGES.find(r => r[0] === VIX_HIST.range) || VIX_HIST_RANGES[0])[2];
   const m = vixHistModel(VIX_HIST.doc, yrs);
-  const title = 'India VIX: 10-year mean ± SD';   // h2 is set in capitals: σ would become Σ
+  const title = 'India VIX over 10 years';
   if (!m) {
     el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>No India VIX history</b>The 10-year file couldn\'t be read.</div>' });
     return;
   }
-  const L = m.latest;
   el.innerHTML = rxPanel({
     title,
-    meta: `daily closes · mean and σ over all ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
-    right: rxChip(`Latest ${fmtNum(L.vix, 2)} · ${escHtml(rxDate(L.date))}`, 'data') + ' '
-      + rxChip(`z ${vixHistZ(L.z)}`, Math.abs(L.z) >= 1 ? 'warn' : '') + ' '
-      + rxChip(`mean ${fmtNum(m.mean, 2)} · σ ${fmtNum(m.sd, 2)}`)
-      + rxSeg('vixHistRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), VIX_HIST.range, 'Years shown'),
+    meta: `daily closes to ${escHtml(rxDate(m.to))} · mean and bands always over the full 10 years`,
+    right: rxSeg('vixHistRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), VIX_HIST.range, 'Years shown'),
     body: `<div class="rx-pb">${vixHistLegend(m)}${rxCanvas('vixHistChart')}</div>`,
     how: vixHistHowHTML(m),
     attrs: 'id="vixHistPanelInner"',
   });
-  rxOnSeg(el, 'vixHistRange', v => { VIX_HIST.range = v; renderVixHistPanel(el); });
+  rxOnSeg(el, 'vixHistRange', v => { VIX_HIST.range = v; vixRedraw(el, () => renderVixHistPanel(el)); });
   vixHistDraw('vixHist', 'vixHistChart', m, yrs, 'India VIX');
 }
 
@@ -212,11 +235,19 @@ function vixHistMap(doc) {
 function vixLowRisingPanelHTML(rowsByEx, doc) {
   const v = vixHistMap(doc);
   if (!v || !rowsByEx) return '';
-  const items = [['bse', 'BSE'], ['mcx', 'MCX'], ['nse', 'NSE']].map(([ex, label]) => [label, vixLowRising(rowsByEx[ex], v.map, v.mean, v.sd)]);
+  const own = ['bse', 'mcx', 'nse'].includes(currentExchange) ? currentExchange : null;   // the view's exchange first
+  const items = [['bse', 'BSE'], ['mcx', 'MCX'], ['nse', 'NSE']].sort((a, b) => (b[0] === own) - (a[0] === own))
+    .map(([ex, label]) => [label, vixLowRising(rowsByEx[ex], v.map, v.mean, v.sd)]);
   return rxPanel({ title: 'Low VIX and rising ADR',
-    meta: `India VIX below its 10-year mean and 20-session ADR ≥ ${fmtNum(LT_DEFAULTS.momentum.moderate, 0)} % above the 45-session ADR`,
+    meta: 'does a quiet market with revenue picking up lead to higher revenue?',
     body: vixLowRisingHTML(items, 'India VIX'),
-    foot: `The 26 Nov test, on every session the daily data hold (NSE and BSE from Apr 2023, MCX's actual days from Sep 2024). Flagged: India VIX's z < 0 that day and the Logic Tree's Check 1 Strong or Moderate. Then: the next 45 sessions' average revenue against the 45 to the flagged session. Descriptive, not a backtest: z uses today's 10-year mean and σ, and the 45-session windows overlap, so neighbouring sessions are nearly the same observation.` });
+    foot: `On: India VIX below its 10-year mean and the 20-session ADR at least ${fmtNum(LT_DEFAULTS.momentum.moderate, 0)} % above the 45-session ADR. Descriptive, not a backtest.`,
+    how: rxHow('How this is worked out', `<ul>
+      <li><b>Sessions:</b> the 26 Nov test, on every session the daily data hold: NSE and BSE from Apr 2023, MCX's actual days from Sep 2024.</li>
+      <li><b>On:</b> India VIX's z below 0 that day and the Logic Tree's Check 1 Strong or Moderate.</li>
+      <li><b>Next 45 sessions' ADR:</b> their average revenue against that of the 45 sessions to the day tested; n is how many days have 45 sessions after them.</li>
+      <li><b>Care:</b> z uses today's 10-year mean and σ, which were not known then, and the 45-session windows overlap, so neighbouring sessions are nearly the same observation.</li>
+    </ul>`) });
 }
 
 async function buildVixHistoryPanel() {
@@ -228,6 +259,7 @@ async function buildVixHistoryPanel() {
   if (seq !== vixHistBuildSeq) return;   // a later build took over while loading
   VIX_HIST.doc = doc;
   renderVixHistPanel(el);
+  renderVixNow();   // its "Against 10 years" needs this file
   // The low-VIX test needs every exchange's rows: drawn below the chart once they are in
   const { rowsByEx, sigs } = await loadCrossExchangeRows(['bse', 'mcx', 'nse']);
   if (seq !== vixHistBuildSeq) return;
@@ -240,12 +272,12 @@ async function buildVixHistoryPanel() {
 
 // ── Commodity VIX (MCX and All views) ───────────────────────────────────────
 const CVIX_URL = './data/commodity_vix_history.json';
-// [key, label, short name], in the commodity tables' order; a series the file lacks (natural
+// [key, commodity, index], in the commodity tables' order; a series the file lacks (natural
 // gas, until the first run that has it) is not shown
-const CVIX_SERIES = [['vxslv', 'VXSLV (silver)', 'VXSLV'], ['gvz', 'GVZ (gold)', 'GVZ'], ['ovx', 'OVX (crude oil)', 'OVX'],
-  ['ngrv', 'Nat gas (realised)', 'Nat gas realised']];
+const CVIX_SERIES = [['vxslv', 'Silver', 'VXSLV'], ['gvz', 'Gold', 'GVZ'], ['ovx', 'Crude oil', 'OVX'],
+  ['ngrv', 'Natural gas', 'realised']];
 let cvixBuildSeq = 0;
-let CVIX = { doc: null, rowsByEx: null, key: 'ovx', range: '10y' };
+let CVIX = { doc: null, rowsByEx: null, key: 'vxslv', range: '10y' };
 
 // One series of the commodity file in the India VIX file's shape, for vixHistModel
 function cvixSeriesDoc(doc, key) {
@@ -272,28 +304,65 @@ function cvixLagMap(dates, closes) {
 
 // MCX's elasticity to each VIX (vixFit on vixFitSample from VIX_FIT_FROM, as the India VIX
 // panel fits it): India VIX on the same day, each commodity VIX at the previous US close.
-// [{ key, label, fit }]
+// [{ key, label, name, fit }]
 function cvixMcxFits(mcxRows, nseRows, doc) {
   const dates = (mcxRows || []).filter(r => r && r.date && !r.modelled).map(r => r.date);
-  const out = [{ key: 'india', label: 'India VIX, same day', fit: nseRows ? vixFit(vixFitSample(mcxRows, vixByDate(nseRows), VIX_FIT_FROM, 'mcx')) : null }];
-  cvixShown(doc).forEach(([key, label]) => {
+  const out = [{ key: 'india', label: 'India VIX', fit: nseRows ? vixFit(vixFitSample(mcxRows, vixByDate(nseRows), VIX_FIT_FROM, 'mcx')) : null }];
+  cvixShown(doc).forEach(([key, label, index]) => {
     const sd = cvixSeriesDoc(doc, key);
-    out.push({ key, label: `${label}, previous US close`, fit: sd ? vixFit(vixFitSample(mcxRows, cvixLagMap(dates, sd.daily), VIX_FIT_FROM, 'mcx')) : null });
+    out.push({ key, label: `${label} (${index})`, name: label, fit: sd ? vixFit(vixFitSample(mcxRows, cvixLagMap(dates, sd.daily), VIX_FIT_FROM, 'mcx')) : null });
   });
   return out;
 }
 
 function cvixFitsHTML(fits) {
-  const rows = fits.map(({ label, fit }) => `<tr><th scope="row" class="rx-l">${escHtml(label)}</th>
-    <td>${fit ? fmtNum(fit.beta, 2) : '—'}</td><td>${fit ? fmtNum(fit.r2Vix * 100, 1) + ' %' : '—'}</td><td>${fit ? fmtNum(fit.n, 0) : '—'}</td></tr>`).join('');
-  return `<div class="rx-scroll"><table class="rx-table">
-    <thead><tr><th scope="col" class="rx-l">MCX revenue against</th><th scope="col" title="% change in revenue against its 45-session average for a 1 % move in the VIX against its 45-session average">Elasticity (β)</th>
-      <th scope="col" title="R² the VIX term adds over the weekday dummies">R² added</th><th scope="col">Sessions</th></tr></thead>
+  const max = Math.max(0.01, ...fits.map(f => (f.fit ? f.fit.r2Vix : 0)));
+  const ordered = [...fits].sort((a, b) => (b.fit ? b.fit.r2Vix : -1) - (a.fit ? a.fit.r2Vix : -1));
+  const rows = ordered.map(({ label, fit }) => `<tr><th scope="row" class="rx-l">${escHtml(label)}</th>
+    <td class="vix-r2">${fit ? `<span class="vix-r2-row"><span class="vix-r2-bar" aria-hidden="true"><i style="width:${fmtNum(Math.max(0, fit.r2Vix) / max * 100, 1)}%"></i></span><span class="vix-r2-v">${fmtNum(fit.r2Vix * 100, 1)} %</span></span>` : '—'}</td>
+    <td class="rx-strong">${fit ? rxSignedPct(vixLift10(fit.beta)) : '—'}</td><td class="vix-nar">${fit ? fmtNum(fit.beta, 2) : '—'}</td></tr>`).join('');
+  return `<div class="rx-scroll"><table class="rx-table vix-fits">
+    <thead><tr><th scope="col" class="rx-l">Volatility of</th><th scope="col" class="rx-l" title="R² the VIX term adds over the weekday dummies">MCX's daily swings explained</th>
+      <th scope="col" title="Change in MCX revenue that goes with a 10 % higher index, each against its 45-session average: 1.1^β − 1">If 10 % higher</th><th scope="col" class="vix-nar" title="Elasticity: % change in revenue for a 1 % move in the index">β</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
+// The sentence above the table: which commodity's volatility MCX follows most, beside India VIX
+function cvixTakeaway(fits) {
+  const c = fits.filter(f => f.key !== 'india' && f.fit).sort((a, b) => b.fit.r2Vix - a.fit.r2Vix)[0];
+  const india = fits.find(f => f.key === 'india');
+  if (!c) return '';
+  return `${c.name} volatility tracks MCX's revenue best: it explains ${fmtNum(c.fit.r2Vix * 100, 0)} % of the daily swings`
+    + `${india && india.fit ? `, India VIX ${fmtNum(india.fit.r2Vix * 100, 0)} %` : ''}.`;
+}
+
+// One commodity's tile: its latest close, the change on the day and where it stands in
+// 10 years; pressing it draws that series below
+function cvixTileHTML([key, name, index], on) {
+  const sd = cvixSeriesDoc(CVIX.doc, key), m = vixHistModel(sd, 10);
+  if (!m) return '';
+  const prev = m.rows.length > 1 ? m.rows[m.rows.length - 2].vix : null, d = prev ? m.latest.vix - prev : null;
+  return `<button type="button" class="rx-kpi vix-pick" data-value="${key}" aria-pressed="${on}">
+    <span class="rx-lbl">${name} <span class="vix-pick-i">${index}</span></span>
+    <span class="rx-kpi-v">${fmtNum(m.latest.vix, 2)}${d == null ? '' : ` <small>${d >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(d), 2)}</small>`}</span>
+    ${vixMeter(m.latest.pctBelow)}
+    <span class="rx-kpi-s">higher than ${fmtNum(m.latest.pctBelow * 100, 0)} % of days · z&nbsp;${vixHistZ(m.latest.z)}</span>
+  </button>`;
+}
+
+function cvixHowHTML(shown) {
+  const has = k => shown.some(x => x[0] === k);
+  return rxHow('How this is worked out', `<ul>
+    <li><b>Gold, silver, crude oil:</b> CBOE's indices of the volatility options price for the next 30 days (GVZ, VXSLV, OVX), daily US closes.${has('vxslv') ? ' Silver is CBOE\'s file, with Yahoo\'s closes for Feb 2022 to May 2025, which it lacks.' : ''}</li>
+    ${has('ngrv') ? '<li><b>Natural gas:</b> our own realised volatility, not an index, as CBOE\'s (VXUNG) stopped in Dec 2026 and CME\'s (NGVL) is licensed: the standard deviation of the UNG ETF\'s last 21 daily returns, annualised, in %. It measures moves already made, so compare its place in its own history, not its level, with the others.</li>' : ''}
+    <li><b>Mean, bands and z:</b> as for India VIX, over each series' own 10 years. Where a spike goes far past mean + 5σ the chart stops there and names the peak.</li>
+    <li><b>Link to MCX's revenue:</b> ln(revenue ÷ its 45-session average) on ln(index ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. Each MCX session (it trades to 23:30 IST, into the US session) takes the previous US close; India VIX is the same day's. "Explained" is the R² the index adds over the weekday dummies.</li>
+    <li><b>Low volatility and rising ADR:</b> the India VIX test with that index: on when it is below its 10-year mean and MCX's 20-session ADR is at least ${fmtNum(LT_DEFAULTS.momentum.moderate, 0)} % above the 45-session ADR. Descriptive, as z uses today's 10-year mean and σ, and neighbouring 45-session windows overlap.</li>
+  </ul>`);
+}
+
 function renderCommodityVixPanel(el) {
-  const title = 'Commodity VIX: 10-year mean ± SD';   // h2 is set in capitals: σ would become Σ
+  const title = 'Commodity volatility';
   const yrs = (VIX_HIST_RANGES.find(r => r[0] === CVIX.range) || VIX_HIST_RANGES[0])[2];
   const shown = cvixShown(CVIX.doc);
   const series = shown.find(x => x[0] === CVIX.key) || shown[0] || CVIX_SERIES[0];
@@ -302,31 +371,28 @@ function renderCommodityVixPanel(el) {
     el.innerHTML = rxPanel({ title, body: '<div class="rx-empty"><b>No commodity VIX history yet</b>The file is written by the NSE job; it appears after its first run.</div>' });
     return;
   }
-  const latest = shown.map(([k, , short]) => {
-    const mm = vixHistModel(cvixSeriesDoc(CVIX.doc, k), 10);
-    return mm ? rxChip(`${short} ${fmtNum(mm.latest.vix, 2)} · z ${vixHistZ(mm.latest.z)}`, Math.abs(mm.latest.z) >= 1 ? 'warn' : '') : '';
-  }).join(' ');
   const mcx = CVIX.rowsByEx && CVIX.rowsByEx.mcx;
   const fits = mcx ? cvixMcxFits(mcx, CVIX.rowsByEx.nse, CVIX.doc) : null;
   const dates = mcx ? mcx.filter(r => r && !r.modelled).map(r => r.date) : [];
-  const tests = mcx ? shown.map(([k, , short]) => {
+  const tests = mcx ? shown.map(([k, name]) => {
     const sd = cvixSeriesDoc(CVIX.doc, k), mm = sd && vixHistModel(sd, 10);
-    return [`MCX · ${short}`, mm ? vixLowRising(mcx, cvixLagMap(dates, sd.daily), mm.mean, mm.sd) : null];
+    return [name, mm ? vixLowRising(mcx, cvixLagMap(dates, sd.daily), mm.mean, mm.sd) : null];
   }) : null;
+  const what = series[0] === 'ngrv' ? 'Natural gas realised volatility, % (21 days, UNG ETF)' : `${series[1]} (${series[2]})`;
   el.innerHTML = rxPanel({
     title,
-    meta: `${series[0] === 'ngrv' ? 'Our own figure, not an index: UNG ETF\'s last 21 daily returns, annualised, %' : 'CBOE, daily US closes'} · mean and σ over ${fmtNum(m.n, 0)}, ${escHtml(rxDate(m.from))} – ${escHtml(rxDate(m.to))}${yrs < 10 ? ` · showing the last ${yrs === 1 ? 'year' : `${yrs} years`}` : ''}`,
-    right: latest + ' ' + rxSeg('cvixKey', shown.map(([k, label]) => [k, label]), series[0], 'Series')
-      + rxSeg('cvixRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), CVIX.range, 'Years shown'),
-    body: `<div class="rx-pb">${(series[0] === 'ngrv' ? vixHistLegend(m, 'Nat gas realised volatility, %', '') : vixHistLegend(m, series[1]))}${rxCanvas('cvixChart')}</div>
-      ${fits ? `<div class="rx-pb"><h3 class="cvix-h">MCX's sensitivity to each VIX</h3>${cvixFitsHTML(fits)}</div>` : ''}
-      ${tests ? `<div class="rx-pb"><h3 class="cvix-h">Low commodity VIX and rising MCX ADR</h3>${vixLowRisingHTML(tests, 'that VIX')}</div>` : ''}`,
-    foot: `MCX's revenue is mostly crude and bullion options, so these are its VIX. ${shown.some(x => x[0] === 'vxslv') ? 'Silver is CBOE\'s file, with Yahoo\'s closes for Feb 2022 to May 2025, which it lacks. ' : ''}${shown.some(x => x[0] === 'ngrv') ? 'Natural gas is our own realised volatility, as CBOE\'s index for it (VXUNG) stopped in Dec 2026 and CME\'s (NGVL) is licensed: the standard deviation of the UNG ETF\'s last 21 daily returns, annualised. It measures moves already made, where the CBOE indices are what options price for the next 30 days, so compare its z, not its level, with theirs. ' : ''}Each MCX session (it trades to 23:30 IST, into the US session) is paired with the previous US close. Elasticity: ln(revenue ÷ its 45-session average) on ln(VIX ÷ its 45-session average) with weekday dummies, MCX's actual sessions from ${escHtml(rxDate(VIX_FIT_FROM))}, as the India VIX panel fits it. The low-VIX test is the India VIX one with that VIX: descriptive, as z uses today's 10-year mean and σ.`,
+    meta: `what moves MCX's options premiums · US closes to ${escHtml(rxDate(m.to))}`,
+    body: `<div class="rx-kpis vix-picks" role="group" aria-label="Commodity shown in the chart" data-rx-seg="cvixKey">${shown.map(s => cvixTileHTML(s, s[0] === series[0])).join('')}</div>
+      <div class="rx-pb"><div class="vix-chart-bar"><h3 class="vix-h">${series[1]} over ${yrs === 1 ? '1 year' : `${yrs} years`}</h3>${rxSeg('cvixRange', VIX_HIST_RANGES.map(([k, label]) => [k, label]), CVIX.range, 'Years shown')}</div>
+      ${vixHistLegend(m, what)}${rxCanvas('cvixChart')}</div>
+      ${fits ? `<div class="vix-split"><div class="rx-pb"><h3 class="vix-h">What MCX's revenue follows</h3><p class="rx-foot">${cvixTakeaway(fits)}</p>${cvixFitsHTML(fits)}</div>
+      <div class="rx-pb"><h3 class="vix-h">Low volatility and rising MCX ADR</h3><p class="rx-foot">On: the index below its 10-year mean while MCX's 20-session ADR runs ${fmtNum(LT_DEFAULTS.momentum.moderate, 0)} % or more above its 45-session ADR.</p>${vixLowRisingHTML(tests, 'that index')}</div></div>` : ''}`,
+    how: cvixHowHTML(shown),
     attrs: 'id="commodityVixInner"',
   });
-  rxOnSeg(el, 'cvixKey', v => { CVIX.key = v; renderCommodityVixPanel(el); });
-  rxOnSeg(el, 'cvixRange', v => { CVIX.range = v; renderCommodityVixPanel(el); });
-  vixHistDraw('cvix', 'cvixChart', m, yrs, series[2]);
+  rxOnSeg(el, 'cvixKey', v => { CVIX.key = v; vixRedraw(el, () => renderCommodityVixPanel(el)); });
+  rxOnSeg(el, 'cvixRange', v => { CVIX.range = v; vixRedraw(el, () => renderCommodityVixPanel(el)); });
+  vixHistDraw('cvix', 'cvixChart', m, yrs, series[0] === 'ngrv' ? 'Nat gas realised' : series[2]);
 }
 
 async function buildCommodityVixPanel() {
@@ -345,14 +411,25 @@ async function buildCommodityVixPanel() {
 }
 
 // ── The VIX tab (10 Dec 2026: the VIX and ADR drivers panels moved off the Revenue Summary) ──
-// Builds the tab's five panels: India VIX sensitivity and week-on-week VIX (21-vix.js),
-// ADR drivers: contracts and India VIX (28-adr-drivers.js), India VIX's 10-year mean ± SD
-// with the low-VIX test below it, and commodity VIX (MCX and All views only). Each loads
-// its own data and is not awaited. The tab is hidden while they build, so showing it
-// redraws the two VIX charts from what they loaded. ADR drivers' charts keep a fixed
-// height (rxFixHeight) and need only the resize every chart gets when a tab is shown:
-// redrawing them here left a canvas at its first, taller size now and then.
+// Builds the tab's panels: the VIX-now strip, revenue at each India VIX level and VIX week by
+// week (21-vix.js), what moved ADR (28-adr-drivers.js; not on MCX's view), India VIX's 10
+// years with the low-VIX test below it, and commodity volatility (MCX and All views only).
+// MCX's view puts its commodities first, as India VIX explains little of its revenue
+// (vixPanelOrder). Each loads its own data and is not awaited. The tab is hidden while they
+// build, so showing it redraws the two VIX charts from what they loaded. ADR drivers' charts
+// keep a fixed height (rxFixHeight) and need only the resize every chart gets when a tab is
+// shown: redrawing them here left a canvas at its first, taller size now and then.
+function vixPanelOrder(view) {
+  const india = ['vixNowPanel', 'vixPanel', 'adrDriversPanel', 'vixHistoryPanel', 'vixLowRisingPanel'];
+  return view === 'mcx' ? ['commodityVixPanel', 'vixIndiaHead', ...india] : [...india, 'commodityVixPanel', 'vixIndiaHead'];
+}
+
 function buildVixTab() {
+  const tab = document.getElementById('tab-vix');
+  // Moved in the page, not with CSS order, so the keyboard and screen readers follow it too
+  if (tab) vixPanelOrder(currentExchange).forEach(id => { const el = document.getElementById(id); if (el) tab.append(el); });
+  const head = document.getElementById('vixIndiaHead');
+  if (head) head.hidden = currentExchange !== 'mcx';
   buildVixPanel().catch(err => console.warn('VIX panel failed:', err));
   buildAdrDriversPanel().catch(err => console.warn('ADR drivers panel failed:', err));
   buildVixHistoryPanel().catch(err => console.warn('VIX history panel failed:', err));

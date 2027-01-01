@@ -148,16 +148,21 @@
     <!-- TAB: VIX, under every exchange view (after Regression where there is one): the India VIX,
          ADR drivers and commodity VIX panels, built by buildVixTab in js/25-vix-history.js (moved off the Revenue Summary, 10 Dec 2026) -->
     <section class="tab-content" id="tab-vix">
-      <!-- India VIX sensitivity and week-on-week VIX: NSE, BSE, MCX and Total in every view (buildVixPanel in js/21-vix.js) -->
+      <!-- The order below is NSE's and BSE's; MCX's view puts its commodities first (vixPanelOrder in js/25-vix-history.js) -->
+      <!-- India VIX now, its place in 10 years and what it means for the view's revenue (renderVixNow in js/21-vix.js) -->
+      <div id="vixNowPanel" class="rx"></div>
+      <!-- Revenue at each India VIX level, and India VIX week by week (buildVixPanel in js/21-vix.js) -->
       <div id="vixPanel" class="rx"></div>
-      <!-- ADR drivers: ADR, F&O contracts and India VIX by week, and ADR changes split by driver, NSE or BSE (buildAdrDriversPanel in js/28-adr-drivers.js) -->
+      <!-- What moved ADR: contracts or India VIX, by week, NSE or BSE; not on MCX's view (buildAdrDriversPanel in js/28-adr-drivers.js) -->
       <div id="adrDriversPanel" class="rx"></div>
-      <!-- India VIX: 10-year daily closes with mean and ±1σ / ±2σ bands, in every view (buildVixHistoryPanel in js/25-vix-history.js) -->
+      <!-- India VIX: 10 years of daily closes with mean and ±1σ / ±2σ bands, in every view (buildVixHistoryPanel in js/25-vix-history.js) -->
       <div id="vixHistoryPanel" class="rx"></div>
       <!-- Low India VIX and rising ADR (the 26 Nov test), BSE, MCX and NSE in every view (vixLowRisingPanelHTML in js/25-vix-history.js) -->
       <div id="vixLowRisingPanel" class="rx"></div>
-      <!-- Commodity VIX: CBOE VXSLV, GVZ and OVX with 10-year mean ± σ, MCX's elasticity to each; MCX and All views (buildCommodityVixPanel in js/25-vix-history.js) -->
+      <!-- Commodity volatility: silver, gold, crude oil and natural gas over 10 years, and MCX's link to each; MCX and All views (buildCommodityVixPanel in js/25-vix-history.js) -->
       <div id="commodityVixPanel" class="rx"></div>
+      <!-- Heads the India VIX panels on MCX's view, where they come second -->
+      <div id="vixIndiaHead" class="vix-head" hidden><h2>India VIX</h2><p>Nifty volatility: a weak guide to MCX's revenue, which has its own indices above.</p></div>
     </section>
 
     <!-- TAB: Commodities, under the MCX view, between VIX and Valuation Model -->
