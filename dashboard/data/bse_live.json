@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T10:45:26Z",
+  "updated_at": "2027-01-01T10:50:28Z",
   "sensex": {
     "last": 82154.55,
     "change": -94.64,
@@ -8,7 +8,7 @@
     "open": 82051.02,
     "high": 82373.7,
     "low": 81782.66,
-    "datetime": "01 Jan 27 | 15:59",
+    "datetime": "01 Jan 27 | 16:00",
     "status": "Closed"
   },
   "market_stat": {
