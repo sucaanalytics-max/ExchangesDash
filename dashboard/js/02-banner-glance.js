@@ -466,8 +466,8 @@ function rebuildAll() {
     const sources = DATA.components.map(c => ({ ex: c.exchange, date: lastTradeDate(c.daily_all) }));
     (EXCHANGE_TABS[currentExchange] || []).forEach(t => { VIEW_SOURCES[t.id] = sources; });
   }
-  // buildNseCommodityMemo hides itself outside the NSE view; buildMcxTopCommodities empties itself outside MCX's
-  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildVixTab, buildLiveCards, buildNseCommodityMemo, buildMcxTopCommodities];
+  // buildNseCommodityMemo hides itself outside the NSE view
+  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildVixTab, buildLiveCards, buildNseCommodityMemo];
   const byExchange = {
     nsebse: [() => buildMarketSharePanel(['nse', 'bse']), buildMarketShareTrend, buildTradedVolume, buildContractsPremium],
     all:    [() => buildMarketSharePanel(['nse', 'bse', 'mcx']), buildContractsPremium, buildSignals, buildBasis, buildBasisTracker],
@@ -475,7 +475,7 @@ function rebuildAll() {
              () => buildLivePredictor('nse'), buildTradedVolume, buildContractsPremium, () => buildParticipants('nse')],
     bse:    [() => buildAdrBridge('bse'), () => buildRevenuePredictor('bse'), () => buildShareAnalysis('bse'), () => buildValuation('bse'), () => buildLogicTree('bse'),
              () => buildLivePredictor('bse'), buildTradedVolume, buildContractsPremium, () => buildParticipants('bse')],
-    mcx:    [buildMcxCommodityLedgers, () => buildRevenuePredictor('mcx'), () => buildShareAnalysis('mcx'), () => buildValuation('mcx'), () => buildLogicTree('mcx'),
+    mcx:    [buildMcxCommodityLedgers, buildMcxTopCommodities, () => buildRevenuePredictor('mcx'), () => buildShareAnalysis('mcx'), () => buildValuation('mcx'), () => buildLogicTree('mcx'),
              buildMcxCompetition],
   };
   runSections(common.concat(byExchange[currentExchange] || []));
