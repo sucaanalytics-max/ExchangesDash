@@ -197,6 +197,13 @@ class DashboardPieces(unittest.TestCase):
         self.assertEqual(js_eval(CVIX_JS, shown, doc), ["gvz", "ovx", "ngrv"])
         self.assertEqual(js_eval(CVIX_JS, "cvixSeriesDoc(DATA, 'ngrv').daily[0][1]", doc), 60)
 
+    def test_takeaway_names_the_closest_commodity(self):
+        fits = [{"key": "india", "fit": {"r2Vix": 0.02}}, {"key": "gvz", "name": "Gold", "fit": {"r2Vix": 0.08}},
+                {"key": "vxslv", "name": "Silver", "fit": {"r2Vix": 0.14}}, {"key": "ovx", "name": "Crude oil", "fit": None}]
+        text = js_eval(["fmtNum", "cvixTakeaway"], "cvixTakeaway(DATA)", fits)
+        self.assertEqual(text, "Silver volatility tracks MCX's revenue best: it explains 14 % of the daily swings, India VIX 2 %.")
+        self.assertEqual(js_eval(["fmtNum", "cvixTakeaway"], "cvixTakeaway(DATA)", fits[:1]), "")
+
     def test_each_session_takes_the_previous_us_close(self):
         closes = [["2026-12-04", 41.45], ["2026-12-07", 40.92], ["2026-12-08", 38.65]]
         got = js_eval(CVIX_JS, "cvixLagMap(['2026-12-09', '2026-12-04', '2026-12-08', '2026-12-07'], DATA)", closes)

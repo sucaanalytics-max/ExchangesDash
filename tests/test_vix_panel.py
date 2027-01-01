@@ -21,7 +21,7 @@ EXPIRY_JS = ["EXPIRY_RULES", "EXPIRY_DOW_NAMES", "expiryRuleFor", "isScheduledEx
 VIX_JS = EXPIRY_JS + ["VIX_FIT_FROM", "VIX_LEVELS", "VIX_MA", "cpWeekStart", "vixByDate", "vixFitSample", "vixOLS",
                       "vixFit", "vixBase", "vixMean", "vixSensitivityRows", "vixWeeklyRows"]
 # vixPanelModel and what it calls: a week's Total ADR is the week-on-week ADR panel's (22-weekly-adr.js)
-MODEL_JS = VIX_JS + ["VIX_EXCHANGES", "vixPanelModel", "vixWeeklyAdrTotals", "vixWeeklyFoot", "MONTHS_SHORT",
+MODEL_JS = VIX_JS + ["VIX_EXCHANGES", "VIX_WEEKS", "vixPanelModel", "vixWeeklyAdrTotals", "vixWeeklyFoot", "MONTHS_SHORT",
                      "WEEKLY_ADR_EXCHANGES", "WEEKLY_NORMALISED", "weeklyAdrWeeks", "weeklyAdrContext",
                      "weeklyAdrCell", "weeklyAdrRow"]
 
@@ -441,6 +441,58 @@ def nse_week(dates, vix):
 
 
 @unittest.skipUnless(NODE, "node not installed")
+class VixOwnView(unittest.TestCase):
+    """An exchange's own view: its figures lead (vixPanelModel's focus), and the VIX-now strip."""
+
+    def rows(self):
+        nse = synthetic_rows(count=120)
+        return {"nse": nse, "bse": [{"date": r["date"], "total_rev": r["total_rev"] / 5} for r in nse],
+                "mcx": [{"date": r["date"], "total_rev": r["total_rev"] / 4} for r in nse]}
+
+    def test_weekly_adr_is_the_views_exchange(self):
+        now = "Date.parse('2026-12-01T06:00:00Z')"
+        own, total = js_eval(MODEL_JS, f"[vixPanelModel(DATA, {now}, 'bse').weekly, vixPanelModel(DATA, {now}).weekly]", self.rows())
+        self.assertEqual(len(own), 13)
+        for a, b in zip(own, total):
+            self.assertAlmostEqual(a["totalAdr"], b["totalAdr"] * 0.2 / 1.45, places=6)
+            self.assertEqual(a["avgVix"], b["avgVix"])
+        # another exchange's failed load leaves it alone; its own blanks the ADR
+        part = {**self.rows(), "mcx": None}
+        own, mcx = js_eval(MODEL_JS, f"[vixPanelModel(DATA, {now}, 'bse').weekly, vixPanelModel(DATA, {now}, 'mcx').weekly]", part)
+        self.assertTrue(all(w["totalAdr"] > 0 for w in own))
+        self.assertTrue(all(w["totalAdr"] is None for w in mcx))
+
+    def test_own_columns_lead_the_level_table(self):
+        names = VIX_JS + ["VIX_EXCHANGES", "vixSensCols", "vixSensitivityBodyHTML", "escHtml", "rxSignedPct", "fmtNum"]
+        cols = "k => vixSensCols(k).map(c => c[0])"
+        self.assertEqual(js_eval(names, f"[null, 'bse'].map({cols})"),
+                         [["nse", "bse", "mcx", "total", "totalPct"], ["bse", "pct", "nse", "mcx", "total"]])
+        model = {"perEx": {"nse": {"adr": 50, "beta": 0.7}, "bse": {"adr": 10, "beta": 1}, "mcx": {"adr": 5, "beta": 0.2}},
+                 "vix45": 10, "range": None, "focus": "bse"}
+        html = js_eval(names, "vixSensitivityBodyHTML(DATA, null)", model)
+        self.assertIn('<td class="rx-strong vix-foc">20.00</td><td class="vix-foc">+100.0 %</td>', html)   # VIX 20, β 1
+
+    def test_strip_figures(self):
+        names = VIX_JS + ["vixNowModel"]
+        fit = {"r2Vix": 0.2, "n": 300}
+        model = {"perEx": {"nse": {"adr": 50, "beta": 1, "fit": fit}, "bse": {"adr": 10, "beta": 0, "fit": fit},
+                           "mcx": {"adr": 5, "beta": None, "fit": None}}, "vix45": 10}
+        hist = {"mean": 16, "sd": 4, "rows": [{"vix": v} for v in (10, 11, 12, 30)]}
+        one, two, three, none = js_eval(names, "[vixNowModel({last: 12}, DATA.m, ['nse'], DATA.h), vixNowModel({last: 12}, DATA.m, ['nse', 'bse']),"
+                                        " vixNowModel({last: 12}, DATA.m, ['nse', 'bse', 'mcx']), vixNowModel(null, DATA.m, ['nse'])]",
+                                        {"m": model, "h": hist})
+        self.assertAlmostEqual(one["adr"], 60)
+        self.assertAlmostEqual(one["pct"], 0.2)
+        self.assertAlmostEqual(one["lift10"], 0.1)
+        self.assertEqual((one["r2"], one["z"], one["pctBelow"]), (0.2, -1, 0.5))
+        self.assertAlmostEqual(two["adr"], 70)
+        self.assertAlmostEqual(two["lift10"], 5 / 60)
+        self.assertEqual((two["r2"], two["z"], two["pctBelow"]), (None, None, None))
+        self.assertEqual((three["adr"], three["lift10"]), (None, None))   # MCX has no fit: no understated sum
+        self.assertIsNone(none)
+
+
+@unittest.skipUnless(NODE, "node not installed")
 class VixWeekly(unittest.TestCase):
     W1 = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"]
     W2 = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"]
@@ -699,6 +751,8 @@ SYNC_HARNESS = r"""(() => {
   globalThis.document = { getElementById: () => el };
   globalThis.fmtTradeDate = iso => iso;
   globalThis.renderVixPanel = () => { redraws++; };
+  let strips = 0;
+  globalThis.renderVixNow = () => { strips++; };
   const model = { perEx: { nse: { adr: 50, beta: 0.7, fit: {} }, bse: { adr: 10, beta: 0.7, fit: {} }, mcx: { adr: 5, beta: 0.2, fit: {} } },
                   vix45: 14.5, range: { min: 0.5, max: 2.5 } };
   globalThis.VIX_PANEL = { model, today: '14|live|' };
@@ -706,12 +760,12 @@ SYNC_HARNESS = r"""(() => {
   for (const last of [14, 15.2, 15.2]) {
     globalThis.vixTickerNow = () => ({ kind: 'live', last, source: 'nse', when: '2026-11-19T06:00:00Z' });
     vixPanelSyncToday();
-    ticks.push({ rows: tbody.innerHTML, foot: foot.innerHTML, redraws, today: VIX_PANEL.today });
+    ticks.push({ rows: tbody.innerHTML, foot: foot.innerHTML, redraws, strips, today: VIX_PANEL.today });
   }
   return ticks;
 })()"""
 
-SYNC_JS = ["VIX_LEVELS", "VIX_EXCHANGES", "vixSensitivityRows", "vixSensitivityBodyHTML", "vixSensitivityFoot",
+SYNC_JS = ["VIX_LEVELS", "VIX_EXCHANGES", "vixSensCols", "vixSensitivityRows", "vixSensitivityBodyHTML", "vixSensitivityFoot",
            "vixTodayKey", "vixPanelSyncToday", "fmtNum", "escHtml", "rxSignedPct"]
 
 
@@ -726,6 +780,7 @@ class VixPanelLiveTick(unittest.TestCase):
         self.assertEqual(changed["redraws"], 0)                                  # panel not redrawn
         self.assertEqual(changed["today"], "15.2|live|")
         self.assertEqual((again["rows"], again["redraws"]), (changed["rows"], 0))
+        self.assertEqual([same["strips"], changed["strips"], again["strips"]], [0, 1, 1])   # the VIX-now strip follows
 
     def test_tick_without_table_redraws(self):
         ticks = js_eval(SYNC_JS, SYNC_HARNESS, {"noTable": True})
