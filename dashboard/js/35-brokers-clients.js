@@ -313,6 +313,15 @@ function acKpisHTML() {
   ], 'NSE active clients');
 }
 
+// The largest gainer's part of a year's additions. Dividing its gain by NSE's net change instead
+// overstates it, because the net change is after other brokers' losses.
+function acGrossHTML(doc, month) {
+  const b = acBridge(doc, month, 'd12'), top = b?.parts[0];
+  if (!top || top.net <= 0) return '';
+  const lost = b.losers ? ` and ${b.losers} lost ${acShort(-b.lost)}` : '';
+  return `<p class="ac-gross">Over a year, of the brokers listed in both months, ${b.gainers} added ${acShort(b.added)} clients${lost}. <b>${escHtml(top.name)}</b> added the most, ${acShort(top.net)}: <b>${acPct(top.net / b.added, 0)} of all additions</b>.${b.total && b.total.net > 0 && b.total.net < b.added ? ` NSE’s net change (${acSigned(b.total.net, acShort)}) is after the losses, so dividing a broker’s gain by it overstates its share.` : ''}</p>`;
+}
+
 const AC_COLS = {
   clients: r => r.clients, share: r => r.share, d1: r => r.d1?.net, d1p: r => r.d1?.pct, d3: r => r.d3?.net,
   fy: r => r.fy?.net, d12: r => r.d12?.net, d12p: r => r.d12?.pct, name: r => r.name.toLowerCase(),
@@ -426,6 +435,7 @@ function acBuildClients(el) {
       <p class="rx-foot">${AC_SOURCE}</p>
     </div>
     ${acKpisHTML()}
+    ${acGrossHTML(AC.doc, AC.month)}
     ${acChartPair('NSE active clients', ['acTotalChart', 'acNetChart'])}
     ${rxPanel({ title: 'Brokers', meta: '<span data-ac-el="count"></span>',
       right: `<input type="search" class="ac-find" placeholder="Find a broker" aria-label="Find a broker" value="${escHtml(AC.find)}">${rxSeg('acLimit', [['25', 'Top 25'], ['50', '50'], ['0', 'All']], AC.limit, 'Brokers shown')}`,
