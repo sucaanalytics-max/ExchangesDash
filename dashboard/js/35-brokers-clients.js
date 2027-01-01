@@ -133,6 +133,17 @@ function acTopShare(doc, i, n) {
   return acShare(v, doc.months[i].total);
 }
 
+// The total less the brokers shown, at doc.months[i] and [j]: { now, was }. A shown broker without
+// both counts stays in the remainder, so the shown changes and this one add up to the total's.
+// With j null, only doc.months[i] counts
+function acOthers(doc, shown, i, j) {
+  const ends = j == null ? [i] : [i, j];
+  if (ends.some(k => doc.months[k].total == null)) return { now: null, was: null };
+  const out = shown.filter(c => ends.every(k => c[k] != null));
+  const left = k => doc.months[k].total - out.reduce((s, c) => s + c[k], 0);
+  return { now: left(i), was: j == null ? null : left(j) };
+}
+
 // Months in a row, up to doc.months[i], that a series moved the same way: { dir, n }; a month
 // that is missing ends the run
 function acStreak(doc, series, i) {
@@ -330,7 +341,7 @@ function acLeagueHTML() {
     <td class="rx-strong">${acNum(r.clients)}</td><td>${acPct(r.share, 2)}</td>
     ${net(r.d1)}${pct(r.d1)}${net(r.d3, 'ac-ph')}${net(r.fy, 'ac-ph')}${net(r.d12)}${pct(r.d12, 'ac-ph')}
     <td class="ac-ph">${acSpark(series.get(r.key).slice(from, i + 1))}</td></tr>`).join('');
-  const foot = `<tr class="rx-sub"><td></td><td class="rx-l">NSE total</td><td>${acNum(t.clients)}</td><td>100 %</td>
+  const foot = `<tr class="rx-sub"><td></td><td class="rx-l">NSE total</td><td>${acNum(t.clients)}</td><td>${t.clients == null ? '—' : '100 %'}</td>
     ${net(t.d1)}${pct(t.d1)}${net(t.d3, 'ac-ph')}${net(t.fy, 'ac-ph')}${net(t.d12)}${pct(t.d12, 'ac-ph')}
     <td class="ac-ph">${acSpark(doc.months.slice(from, i + 1).map(m => m.total))}</td></tr>`;
   return {
@@ -477,41 +488,38 @@ function acMatrixHTML() {
   const league = acLeague(doc, AC.month).slice(0, AC.rows);
   const series = new Map(doc.brokers.map(b => [b.key, b.clients]));
   const totals = doc.months.map(m => m.total);
-  // "other brokers": the total less the brokers shown, where all of them have a count
-  const others = doc.months.map((m, i) => (m.total != null && league.every(r => series.get(r.key)[i] != null) ? m.total - league.reduce((s, r) => s + series.get(r.key)[i], 0) : null));
-  const val = (s, c) => {
-    if (measure === 'clients') return s[c.at];
-    if (measure === 'share') return acShare(s[c.at], totals[c.at]);
-    const d = acDelta(s[c.at], s[c.j]);
-    return d && (measure === 'net' ? d.net : d.pct);
+  // A row is a function (month index, earlier index or null) → its counts { now, was }
+  const counts = c => (i, j) => ({ now: c[i], was: j == null ? null : c[j] });
+  const shown = league.map(r => series.get(r.key));
+  const others = (i, j) => acOthers(doc, shown, i, j);
+  const moved = (f, i, j) => {
+    const { now, was } = f(i, j);
+    if (measure === 'share') return acDiff(acShare(now, totals[i]), acShare(was, totals[j]));
+    const d = acDelta(now, was);
+    return d && (measure === 'pct' ? d.pct : d.net);
   };
-  const vsPrev = (s, c) => {
-    if (measure === 'net' || measure === 'pct') return val(s, c);
-    const a = s[c.at], b = s[c.j];
-    return measure === 'clients' ? acDiff(a, b) : acDiff(acShare(a, totals[c.at]), acShare(b, totals[c.j]));
-  };
+  const val = (f, c) => (measure === 'clients' ? f(c.at, null).now : measure === 'share' ? acShare(f(c.at, null).now, totals[c.at]) : moved(f, c.at, c.j));
   const fmt = v => (measure === 'net' ? acSigned(v) : measure === 'pct' ? acSignedPct(v) : measure === 'clients' ? acNum(v) : acPct(v, 2));
   // full tint at the 95th percentile of the moves shown in the same row group
-  const moves = league.flatMap(r => cols.map(c => Math.abs(vsPrev(series.get(r.key), c) || 0))).sort((a, b) => a - b);
+  const moves = league.flatMap(r => cols.map(c => Math.abs(moved(counts(series.get(r.key)), c.at, c.j) || 0))).sort((a, b) => a - b);
   const max = moves[Math.floor(moves.length * 0.95)] || 1;
   const base = cols.length ? cols[cols.length - 1].j : 0;
-  const sum = s => {
-    const d = acDelta(s[end], s[base]);
-    if (!d) return '<td class="ac-none ac-sum">—</td>';
-    if (measure === 'share') { const pp = acDiff(acShare(s[end], totals[end]), acShare(s[base], totals[base])); return `<td class="ac-sum ${acCls(pp)}">${acPp(pp)}</td>`; }
-    return `<td class="ac-sum ${acCls(d.net)}">${measure === 'pct' ? acSignedPct(d.pct) : acSigned(d.net)}</td>`;
+  const sum = f => {
+    const v = moved(f, end, base);
+    return v == null ? '<td class="ac-none ac-sum">—</td>'
+      : `<td class="ac-sum ${acCls(v)}">${measure === 'share' ? acPp(v) : measure === 'pct' ? acSignedPct(v) : acSigned(v)}</td>`;
   };
-  const row = (name, s, { cls = '', key = '', tint = true } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
-    <td class="rx-l ac-name">${key ? `<button type="button" class="ac-open">${escHtml(name)}</button>` : name}</td>${sum(s)}${cols.map(c => {
-      const v = val(s, c), mv = vsPrev(s, c);
+  const row = (name, f, { cls = '', key = '', tint = true } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
+    <td class="rx-l ac-name">${key ? `<button type="button" class="ac-open">${escHtml(name)}</button>` : name}</td>${sum(f)}${cols.map(c => {
+      const v = val(f, c), mv = moved(f, c.at, c.j), { now, was } = f(c.at, c.j);
       if (v == null) return '<td class="ac-none">—</td>';
-      const title = mv == null ? '' : ` title="${escHtml(`${name}, ${acMonthLong(doc.months[c.at].month)}: ${acNum(s[c.at])}, ${acSigned(s[c.at] - s[c.j])} on ${acMonthLong(doc.months[c.j].month)}`)}"`;
+      const title = mv == null ? '' : ` title="${escHtml(`${name}, ${acMonthLong(doc.months[c.at].month)}: ${acNum(now)}, ${acSigned(now - was)} on ${acMonthLong(doc.months[c.j].month)}`)}"`;
       return `<td${tint && mv ? ` style="${acTint(mv, max)}"` : ''}${title}>${fmt(v)}</td>`;
     }).join('')}</tr>`;
   const html = `<table class="rx-table ac-matrix"><thead><tr><th scope="col" class="rx-l">Broker</th><th scope="col" class="ac-sum">${cols.length ? `Since ${acMonthLabel(doc.months[base].month)}` : ''}</th>${cols.map(c =>
     `<th scope="col">${acMonthLabel(doc.months[c.at].month)}${c.gap > 1 ? acGapMark(c.gap) : ''}</th>`).join('')}</tr></thead>
-    <tbody>${league.map(r => row(r.name, series.get(r.key), { cls: 'ac-row', key: r.key })).join('')}</tbody>
-    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', totals, { cls: 'rx-sub', tint: false })}</tfoot></table>`;
+    <tbody>${league.map(r => row(r.name, counts(series.get(r.key)), { cls: 'ac-row', key: r.key })).join('')}</tbody>
+    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', counts(totals), { cls: 'rx-sub', tint: false })}</tfoot></table>`;
   return { html, gaps: cols.some(c => c.gap > 1) };
 }
 
@@ -536,7 +544,7 @@ function acBuildMonths(el) {
     </div>
     ${rxPanel({ title: `Additions and reductions in ${acMonthLong(AC.month)}`, meta: 'net change in each broker’s active clients on the month', body: acMoversHTML(acBridge(AC.doc, AC.month, 'd1')) })}
     ${rxPanel({ title: 'Month by month', meta: 'largest brokers first · green = clients added on the month, red = reduced, deeper = larger', body: '<div class="rx-scroll" data-ac-el="matrix"></div>',
-      foot: '<span data-ac-el="gapnote"></span>— NSE did not list the broker that month. Hover a cell for both counts; select a broker for its full history.' })}
+      foot: '<span data-ac-el="gapnote"></span>— no figure: NSE did not list the broker that month (its clients are then in “All other brokers”), or gave no exchange total. Hover a cell for both counts; select a broker for its full history.' })}
     <p class="rx-foot">${AC_SOURCE}</p>
   </div>`;
   const draw = () => {
@@ -624,7 +632,7 @@ function acAboutHTML() {
     <li><b>Net additions are not account openings.</b> They are clients whose first trade in a year came this month, less clients whose last trade is now over a year old. A fall can therefore reflect a busy month a year ago dropping out as much as weak trading now.</li>
     <li><b>Small brokers come and go.</b> NSE’s file lists members in its complaints report, not every member, so a small broker can be missing (—) for months, mostly early in a financial year. The NSE total is NSE’s own and includes members not listed.</li>
     <li><b>Renamed companies are joined</b> (RKSV and Upstox, NextBillion and Groww, Moneylicious and Raise / Dhan, Angel Broking and Angel One, and others), from a hand-kept list.</li>
-    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No copy exists for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${noTotal.length ? `
+    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${noTotal.length ? `
     <li><b>No exchange total for ${noTotal.map(m => acMonthLabel(m.month)).join(', ')}.</b> NSE printed the sum of the listed brokers there instead, so the total, shares and the change in the total are left out; brokers’ own counts stand.</li>` : ''}
   </ul></div>`;
 }

@@ -9,7 +9,7 @@ import unittest
 from helpers import DASHBOARD, NODE, js_eval, js_source
 
 HELPERS = ["acShift", "acGap", "acFyBase", "acIndex", "acPrev", "acDelta", "acShare", "acDiff", "acBefore",
-           "acHorizons", "acLeague", "acTotal", "acBridge", "acTopShare", "acStreak", "acYears", "AC_COLS", "acSort"]
+           "acHorizons", "acLeague", "acTotal", "acBridge", "acTopShare", "acOthers", "acStreak", "acYears", "AC_COLS", "acSort"]
 
 
 def js(expr, data=None):
@@ -66,6 +66,12 @@ class Changes(unittest.TestCase):
         self.assertIsNone(js("acTopShare(DATA,3,3)", DOC))
         self.assertIsNone(js("acLeague(DATA,'2026-09')[0].share", DOC))
         self.assertIsNone(js("acBridge(DATA,'2026-11','d12')", DOC))
+
+    def test_the_rest_absorbs_a_shown_broker_without_both_counts(self):
+        shown = "['A','NEW'].map(k=>DATA.brokers.find(b=>b.key===k).clients)"
+        self.assertEqual(js(f"acOthers(DATA,{shown},5,4)", DOC), {"now": 1180 - 620, "was": 1200 - 600})
+        self.assertEqual(js(f"acOthers(DATA,{shown},5,null).now", DOC), 1180 - 620 - 25)
+        self.assertEqual(js(f"acOthers(DATA,{shown},4,3)", DOC), {"now": None, "was": None})
 
     def test_the_change_after_a_month_without_a_figure_spans_it(self):
         total = "DATA.months.map(m=>m.total)"
