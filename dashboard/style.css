@@ -3669,7 +3669,9 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .pt-share { display: block; font-size: 11px; color: var(--rx-muted, #62656D); }
 .pt-table td, .pt-table th { white-space: nowrap; }
 
-/* MCX Competition tab: top commodities by month (19-mcx-competition.js) */
+/* MCX Revenue Summary: top commodities by month (19-mcx-top-commodities.js); .cc-top-h and .cc-ctl also on the Competition tab */
+#mcxTopCommodities { margin-top: var(--space-4); }
+#mcxTopCommodities:empty { display: none; }
 .cc-top-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 8px; }
 .cc-top-h { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--rx-ink, #16181D); }
 .cc-top-h .rx-meta { font-weight: 400; margin-left: 6px; }

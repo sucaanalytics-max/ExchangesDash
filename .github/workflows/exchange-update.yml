@@ -106,7 +106,7 @@ jobs:
         continue-on-error: true
         run: python scripts/india_vix_history.py
 
-      # Commodity VIX (CBOE OVX crude, GVZ gold, from FRED): 10 years of closes, mean and σ,
+      # Commodity VIX (CBOE OVX crude and GVZ gold from FRED, VXSLV silver from CBOE): 10 years of closes, mean and σ,
       # for the MCX view's commodity VIX panel; same rules as India VIX's history
       - name: Commodity VIX history
         continue-on-error: true

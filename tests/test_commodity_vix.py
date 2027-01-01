@@ -7,7 +7,7 @@ pairing for MCX sessions, and the low-VIX + rising-ADR test."""
 import json
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -17,7 +17,7 @@ import commodity_vix as cv
 import india_vix_history as vh
 
 WORKFLOW = ROOT / ".github" / "workflows" / "exchange-update.yml"
-CVIX_JS = ["fmtNum", "vixHistYearsBefore", "vixHistModel", "CVIX_SERIES", "cvixSeriesDoc", "cvixLagMap"]
+CVIX_JS = ["fmtNum", "vixHistYearsBefore", "vixHistModel", "CVIX_SERIES", "cvixSeriesDoc", "cvixShown", "cvixLagMap"]
 LR_JS = ["LT_DEFAULTS", "ltMean", "ltMomentum", "vixLowRising"]
 
 
@@ -33,6 +33,10 @@ def weekday_closes(start, end, f):
 
 def ten_years(f, end=date(2026, 12, 8)):
     return weekday_closes(date(2016, 11, 1), end, f)
+
+
+def no_silver(old):
+    return []
 
 
 class FredCsv(unittest.TestCase):
@@ -69,26 +73,63 @@ class Document(unittest.TestCase):
         good = {"OVXCLS": ten_years(lambda i: 30 + i % 23), "GVZCLS": ten_years(lambda i: 14 + i % 7)}
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "cvix.json"
-            cv.main(out, fetch=lambda sid: good[sid])
+            cv.main(out, fetch=lambda sid: good[sid], silver=no_silver)
             first = out.read_text()
             self.assertEqual(json.loads(first)["to"], "2026-12-08")
             with mock.patch.object(Path, "write_text") as w:       # unchanged: left alone
-                cv.main(out, fetch=lambda sid: good[sid])
+                cv.main(out, fetch=lambda sid: good[sid], silver=no_silver)
                 w.assert_not_called()
             short = dict(good, GVZCLS=dict(list(good["GVZCLS"].items())[-100:]))
-            cv.main(out, fetch=lambda sid: short[sid])            # a partial history
+            cv.main(out, fetch=lambda sid: short[sid], silver=no_silver)            # a partial history
             self.assertEqual(out.read_text(), first)
             stale = dict(good, OVXCLS={d: v for d, v in good["OVXCLS"].items() if d < "2026-12-01"})
-            cv.main(out, fetch=lambda sid: stale[sid])            # OVX older than the file's
+            cv.main(out, fetch=lambda sid: stale[sid], silver=no_silver)            # OVX older than the file's
             self.assertEqual(out.read_text(), first)
 
             def down(sid):
                 raise RuntimeError("FRED down")
-            self.assertEqual(cv.main(out, fetch=down), 0)         # never fails the job
+            self.assertEqual(cv.main(out, fetch=down, silver=no_silver), 0)         # never fails the job
             self.assertEqual(out.read_text(), first)
             newer = {k: dict(v, **{"2026-12-09": 33.0}) for k, v in good.items()}
-            cv.main(out, fetch=lambda sid: newer[sid])
+            cv.main(out, fetch=lambda sid: newer[sid], silver=no_silver)
             self.assertEqual(json.loads(out.read_text())["to"], "2026-12-09")
+
+
+class Silver(unittest.TestCase):
+    """CBOE's file, Yahoo's closes only inside its span, both over the stored ones."""
+
+    def setUp(self):
+        self.full = ten_years(lambda i: 20 + i % 11)
+        self.cboe = {d: v for d, v in self.full.items() if not "2022-02-14" <= d < "2025-05-15"}
+        self.yahoo = {d: v + 0.1 for d, v in self.full.items() if d >= "2022-02-14"}
+        self.yahoo["2026-12-09"] = 99.0                            # a running US session
+
+    def test_cboe_csv_and_the_unfinished_day(self):
+        text = "DATE,OPEN,HIGH,LOW,CLOSE\n12/30/2026,48.8,49,48,48.94\n12/31/2026,51.87,52.58,51.18,52.2\n"
+        at = lambda h: datetime(2026, 12, 31, h, tzinfo=timezone.utc)
+        self.assertEqual(cv.parse_cboe_csv(text, at(20)), {"2026-12-30": 48.94})              # 15:00 New York
+        self.assertEqual(cv.parse_cboe_csv(text, at(23)), {"2026-12-30": 48.94, "2026-12-31": 52.2})
+        with self.assertRaises(ValueError):
+            cv.parse_cboe_csv("<html>", at(23))
+
+    def test_yahoo_fills_only_the_gap(self):
+        got = dict(cv.silver_window(None, lambda: self.cboe, lambda: self.yahoo))
+        self.assertEqual(got["2023-06-01"], self.yahoo["2023-06-01"])
+        self.assertEqual(got["2026-12-08"], self.cboe["2026-12-08"])
+        self.assertNotIn("2026-12-09", got)
+
+    def test_a_failed_source_keeps_the_stored_closes(self):
+        def down():
+            raise RuntimeError("down")
+        fred = {k: vh.trim_window(ten_years(lambda i: 30 + i % 23)) for k in cv.SERIES}
+        rows = cv.silver_window(None, lambda: self.cboe, lambda: self.yahoo)
+        old = json.loads(vh.dumps_doc(cv.build_doc({**fred, "vxslv": rows})))
+        self.assertEqual(len(old["daily"][-1]), 4)
+        self.assertEqual(cv.silver_window(old, down, down), rows)
+        self.assertEqual(cv.silver_window(old, lambda: self.cboe, down), rows)
+        self.assertEqual(cv.silver_window(None, lambda: self.cboe, down), [])   # too few, none stored
+        without = cv.build_doc({**fred, "vxslv": []})
+        self.assertEqual((list(without["series"]), len(without["daily"][-1])), (["ovx", "gvz"], 3))
 
 
 class Workflow(unittest.TestCase):
@@ -111,6 +152,10 @@ class DashboardPieces(unittest.TestCase):
         self.assertEqual(m[0]["mean"], doc["series"]["ovx"]["stats"]["mean"])
         self.assertEqual(len(m[0]["rows"]) - 1, len(m[1]["rows"]))       # the null GVZ day is dropped
         self.assertIsNone(js_eval(CVIX_JS, "cvixSeriesDoc(DATA, 'gvz')", {"daily": []}))
+        shown = "cvixShown(DATA).map(x => x[0])"                   # silver only once the file has it
+        self.assertEqual(js_eval(CVIX_JS, shown, doc), ["gvz", "ovx"])
+        doc = cv.build_doc({k: vh.trim_window(ten_years(lambda i: 14 + i % 7)) for k in ("ovx", "gvz", "vxslv")})
+        self.assertEqual(js_eval(CVIX_JS, shown, doc), ["vxslv", "gvz", "ovx"])
 
     def test_each_session_takes_the_previous_us_close(self):
         closes = [["2026-12-04", 41.45], ["2026-12-07", 40.92], ["2026-12-08", 38.65]]
