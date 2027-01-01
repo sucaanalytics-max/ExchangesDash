@@ -965,15 +965,67 @@
       "fo_contracts": 108642445,
       "opt_contracts": 108079961,
       "fut_contracts": 562484
+    },
+    {
+      "captured_ist": "2027-01-01T15:35:30",
+      "elapsed_minutes": 380,
+      "total_revenue": 46.3,
+      "cash_revenue": 4.27,
+      "options_revenue": 40.58,
+      "futures_revenue": 1.45,
+      "predicted_eod": 48.16,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 111593164,
+      "opt_contracts": 111004230,
+      "fut_contracts": 588934
+    },
+    {
+      "captured_ist": "2027-01-01T15:40:33",
+      "elapsed_minutes": 385,
+      "total_revenue": 46.54,
+      "cash_revenue": 4.27,
+      "options_revenue": 40.82,
+      "futures_revenue": 1.46,
+      "predicted_eod": 48.02,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 112644800,
+      "opt_contracts": 112050603,
+      "fut_contracts": 594197
+    },
+    {
+      "captured_ist": "2027-01-01T15:45:28",
+      "elapsed_minutes": 390,
+      "total_revenue": 46.9,
+      "cash_revenue": 4.29,
+      "options_revenue": 41.13,
+      "futures_revenue": 1.49,
+      "predicted_eod": 48.01,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 114242290,
+      "opt_contracts": 113638584,
+      "fut_contracts": 603706
+    },
+    {
+      "captured_ist": "2027-01-01T15:50:37",
+      "elapsed_minutes": 395,
+      "total_revenue": 46.9,
+      "cash_revenue": 4.29,
+      "options_revenue": 41.13,
+      "futures_revenue": 1.49,
+      "predicted_eod": 47.63,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 114242290,
+      "opt_contracts": 113638584,
+      "fut_contracts": 603706
     }
   ],
   "india_vix": {
-    "last": 13.3,
-    "previous_close": 13.43,
-    "change": -0.12,
-    "pct_change": -0.93,
-    "as_of": "2027-01-01T10:00:53Z",
-    "source": "yfinance",
-    "trade_date": null
+    "last": 13.28,
+    "previous_close": 13.37,
+    "change": -0.09,
+    "pct_change": -0.61,
+    "as_of": "2027-01-01T10:20:37Z",
+    "source": "nse",
+    "trade_date": "2027-01-01"
   }
 }

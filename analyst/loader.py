@@ -378,6 +378,18 @@ def _cash_delivery(d):
     return out
 
 
+def _active_clients(d):
+    """active_clients: one row per (month, broker NSE listed), with the share of NSE's total."""
+    out = []
+    for i, m in enumerate(d.get("months") or []):
+        for b in d.get("brokers") or []:
+            n = b["clients"][i]
+            if n is not None:
+                out.append({"month": m["month"], "as_of": m["as_of"], "broker_id": b["id"], "broker": b["name"],
+                            "member": b["member"], "clients": n, "share": n / m["total"] if m["total"] else None})
+    return out
+
+
 def _futures_basis_trades(d):
     """futures_basis' signal tracker: one row per trade and entry (`signal` close, a day `late`)."""
     out = []
@@ -665,6 +677,21 @@ _reg("cash_delivery", f"{D}cash_delivery.json", _cash_delivery,
          "is its own DELIVERY VAL. deliv_share_* are fractions (0.4 = 40 %).",
          "Over a period, sum deliv_qty and qty (or the values) before dividing; never average the daily shares. "
          "Traded totals for the whole cash market are cash_quantity / cash_traded_value in nse_daily / bse_daily."))
+_reg("active_clients", f"{D}active_clients.json", _active_clients,
+     "NSE active clients (traded in the last 12 months) by broker at each month end, NSE Report 1C", "clients",
+     date_key="month", caveats=_static(
+         "A month's change is clients with a first trade in a year less clients whose last trade is now over a year "
+         "old, not account openings. A client with two brokers counts at both.",
+         "NSE lists mostly members with a complaint in the year: a small broker can be absent from a month (no row), "
+         "which is not zero. March only to FY20, monthly from September 2020 with a few months missing, so check "
+         "`month` before calling a difference monthly.",
+         "Renamed companies are joined through a hand-kept list (RENAMES in scripts/active_clients.py); `member` is "
+         "the latest name filed. Published 5 to 12 days after the month end: use .raw['months'][i]['modified'] for "
+         "point-in-time work."))
+_reg("active_clients_total", f"{D}active_clients.json", _key("months"),
+     "NSE's exchange-wide active clients at each month end", "clients", date_key="month", caveats=_static(
+         "total is null where NSE printed the exact sum of the listed rows as the exchange total (kept in "
+         "total_rows_only)."))
 _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
      "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
      "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",

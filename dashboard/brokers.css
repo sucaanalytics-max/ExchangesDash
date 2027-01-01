@@ -244,3 +244,46 @@ body.brk-tags-on .brk-tag-key { display: inline; }
   .brk-val-wbar { padding: 8px 0 0; }
   .brk-val-adr { padding: 10px 0 12px; }
 }
+
+/* ── All brokers: NSE active clients (js/35-brokers-clients.js), on the .rx components ── */
+.ac-select, .ac-find { font: inherit; font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--rx-rule-2); border-radius: 0; background: var(--rx-surface); color: var(--rx-ink); }
+.ac-find { width: 160px; }
+.ac-select:focus-visible, .ac-find:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 1px; }
+.ac-none { color: var(--rx-muted); }
+.rx-table th.ac-grp { text-align: center; color: var(--rx-ink-2); }
+.ac-table thead th { vertical-align: bottom; }
+.ac-sort, .ac-open { all: unset; cursor: pointer; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
+.ac-sort:hover { color: var(--rx-ink); }
+.ac-sort:focus-visible, .ac-open:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 2px; }
+th[aria-sort="descending"] .ac-sort::after { content: " ↓"; }
+th[aria-sort="ascending"] .ac-sort::after { content: " ↑"; }
+.ac-row { cursor: pointer; }
+.ac-open { font-weight: 500; }
+.ac-row:hover .ac-open { text-decoration: underline; text-underline-offset: 2px; }
+.ac-rank { white-space: nowrap; color: var(--rx-muted); }
+.ac-rk { font-size: 10.5px; }
+.ac-spark { display: inline-block; vertical-align: middle; }
+.ac-dag { color: var(--rx-warn); cursor: help; margin-left: 1px; }
+.ac-table tfoot td, .ac-matrix tfoot tr:first-child td { border-top: 1px solid var(--rx-rule-2); }
+/* Month by month: the broker column stays put while the months scroll */
+.ac-matrix th:first-child, .ac-matrix td:first-child { position: sticky; left: 0; z-index: 1; background: var(--rx-surface); box-shadow: 1px 0 0 var(--rx-rule-2); }
+.ac-matrix .ac-sum { font-weight: 600; border-right: 1px solid var(--rx-rule-2); }
+.ac-matrix td { padding-left: 8px; padding-right: 8px; }
+/* Largest additions and reductions */
+.ac-mv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); padding: 10px 14px 12px; }
+.ac-mv-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; padding-bottom: 4px; border-bottom: 1px solid var(--rx-rule-2); }
+.ac-mv-h span { color: var(--rx-muted); }
+.ac-mv .ac-name { width: 34%; }
+.ac-mv-bar { width: 34%; }
+.ac-mv-bar span { display: block; height: 10px; min-width: 1px; border-radius: 0 2px 2px 0; }
+.ac-read { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; }
+.ac-about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; line-height: 1.5; }
+.ac-drawer { display: grid; gap: 8px; padding: 12px 16px 20px; }
+@media (max-width: 760px) {
+  .ac-ph { display: none; }
+  .ac-mv-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ac-table td, .ac-table th { padding-left: 5px; padding-right: 5px; }
+  .ac-name { white-space: normal !important; }
+  .ac-matrix .ac-name { min-width: 96px; max-width: 110px; }
+  .ac-find { width: 130px; }
+}

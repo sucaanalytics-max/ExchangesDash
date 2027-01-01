@@ -1,0 +1,119 @@
+"""The All brokers page's calculations (dashboard/js/35-brokers-clients.js), run in Node: months,
+changes between two published counts, the league, the split of the exchange's change by broker,
+runs and year-ends. The page itself is checked in a browser."""
+
+import json
+import re
+import unittest
+
+from helpers import DASHBOARD, NODE, js_eval, js_source
+
+HELPERS = ["acShift", "acGap", "acFyBase", "acIndex", "acPrev", "acDelta", "acShare", "acDiff", "acBefore",
+           "acHorizons", "acLeague", "acTotal", "acBridge", "acTopShare", "acOthers", "acStreak", "acYears", "AC_COLS", "acSort"]
+
+
+def js(expr, data=None):
+    return js_eval(HELPERS, expr, data)
+
+
+def doc(months, **brokers):
+    return {"months": [{"month": m, "total": t} for m, t in months],
+            "brokers": [{"key": k, "name": k, "member": k, "clients": v} for k, v in brokers.items()]}
+
+
+DOC = doc([("2025-10", 1000), ("2026-03", 1100), ("2026-08", 1150), ("2026-09", None), ("2026-10", 1200), ("2026-11", 1180)],
+          A=[400, 500, 560, 570, 600, 620], B=[500, 480, 450, 440, 430, 400], C=[None, 20, 30, 35, 40, 30],
+          NEW=[None, None, None, None, None, 25], GONE=[50, 40, 30, 20, 10, None])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Calendar(unittest.TestCase):
+    def test_months_shift_across_years_and_measure_gaps(self):
+        self.assertEqual(js("[acShift('2026-01',-1),acShift('2026-11',-12),acShift('2026-12',1),acGap('2025-11','2026-02')]"),
+                         ["2025-12", "2025-11", "2027-01", 3])
+
+    def test_the_financial_year_is_measured_from_last_march(self):
+        self.assertEqual(js("['2026-11','2027-03','2026-04','2026-01'].map(acFyBase)"),
+                         ["2026-03", "2026-03", "2026-03", "2025-03"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Changes(unittest.TestCase):
+    def test_a_change_needs_both_counts(self):
+        self.assertEqual(js("[acDelta(5,null),acDelta(null,5),acDelta(110,100).net,acDelta(3,0)]"),
+                         [None, None, 10, {"net": 3, "pct": None, "from": 0}])
+        self.assertEqual(js("[acShare(5,null),acShare(null,5),acShare(1,4),acDiff(null,1),acDiff(3,1)]"), [None, None, 0.25, None, 2])
+
+    def test_the_league_ranks_and_leaves_unlisted_brokers_out(self):
+        rows = {r["key"]: r for r in js("acLeague(DATA,'2026-11')", DOC)}
+        self.assertEqual([rows[k]["rank"] for k in ("A", "B", "C", "NEW")], [1, 2, 3, 4])
+        self.assertNotIn("GONE", rows)
+        self.assertEqual((rows["A"]["d1"]["net"], rows["A"]["fy"]["net"], rows["A"]["d3"]["net"]), (20, 120, 60))
+        self.assertIsNone(rows["A"]["d12"])          # November 2025 is not on file
+        self.assertIsNone(rows["NEW"]["d1"])         # first listed: not an addition of 25
+        self.assertIsNone(rows["NEW"]["rankBefore"])
+        self.assertAlmostEqual(rows["A"]["share"], 620 / 1180)
+
+    def test_the_split_by_broker_adds_up_to_the_exchange(self):
+        b = js("acBridge(DATA,'2026-11','d1')", DOC)
+        self.assertEqual((b["total"]["net"], b["added"], b["lost"], b["gainers"], b["losers"]), (-20, 20, -40, 1, 2))
+        self.assertEqual(sum(p["net"] for p in b["parts"]) + b["rest"], -20)
+
+    def test_without_an_exchange_total_brokers_still_move_but_nothing_is_a_share(self):
+        b = js("acBridge(DATA,'2026-10','d1')", DOC)
+        self.assertEqual((b["total"], b["rest"], b["added"], b["lost"]), (None, None, 35, -20))
+        self.assertTrue(all(p["baseShare"] is None for p in b["parts"]))
+        self.assertIsNone(js("acTopShare(DATA,3,3)", DOC))
+        self.assertIsNone(js("acLeague(DATA,'2026-09')[0].share", DOC))
+        self.assertIsNone(js("acBridge(DATA,'2026-11','d12')", DOC))
+
+    def test_the_rest_absorbs_a_shown_broker_without_both_counts(self):
+        shown = "['A','NEW'].map(k=>DATA.brokers.find(b=>b.key===k).clients)"
+        self.assertEqual(js(f"acOthers(DATA,{shown},5,4)", DOC), {"now": 1180 - 620, "was": 1200 - 600})
+        self.assertEqual(js(f"acOthers(DATA,{shown},5,null).now", DOC), 1180 - 620 - 25)
+        self.assertEqual(js(f"acOthers(DATA,{shown},4,3)", DOC), {"now": None, "was": None})
+
+    def test_the_change_after_a_month_without_a_figure_spans_it(self):
+        total = "DATA.months.map(m=>m.total)"
+        self.assertEqual(js(f"[acBefore(DATA,{total},4),acBefore(DATA,{total},5),acBefore(DATA,{total},0)]", DOC),
+                         [{"i": 2, "gap": 2}, {"i": 4, "gap": 1}, None])
+
+    def test_a_run_ends_at_a_turn_and_at_a_missing_month(self):
+        self.assertEqual(js("DATA.brokers.map(b=>acStreak(DATA,b.clients,5))", DOC)[:3],
+                         [{"dir": 1, "n": 3}, {"dir": -1, "n": 3}, {"dir": -1, "n": 1}])
+        self.assertEqual(js("acStreak(DATA,DATA.months.map(m=>m.total),4).n", DOC), 0)
+
+    def test_year_ends(self):
+        d = doc([("2025-03", 100), ("2025-09", 150), ("2026-03", 120)], A=[40, 90, 50], B=[60, 60, 70])
+        rows = js("acYears(DATA)", d)
+        self.assertEqual([(r["fy"], r["leader"], r["d"] and r["d"]["net"]) for r in rows], [(2025, "B", None), (2026, "B", 20)])
+
+    def test_sorting_puts_missing_figures_last_either_way(self):
+        for d in (1, -1):
+            keys = js(f"acSort(acLeague(DATA,'2026-11'),'d1',{d}).map(r=>r.key)", DOC)
+            self.assertEqual(keys, ["B", "C", "A", "NEW"] if d > 0 else ["A", "C", "B", "NEW"])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class PublishedFile(unittest.TestCase):
+    def test_the_published_file_fits_the_page(self):
+        d = json.loads((DASHBOARD / "data" / "active_clients.json").read_text())
+        months = [m["month"] for m in d["months"]]
+        self.assertEqual(months, sorted(set(months)))
+        self.assertTrue(all(len(b["clients"]) == len(months) for b in d["brokers"]))
+        for i, m in enumerate(d["months"]):
+            listed = sum(b["clients"][i] or 0 for b in d["brokers"])
+            self.assertEqual(listed, m["listed"], m["month"])
+            if m["total"] is None:
+                self.assertEqual(m["total_rows_only"], listed)
+            else:
+                self.assertTrue(0.8 * m["total"] < listed < m["total"] * 1.001, m["month"])
+        b = js(f"acBridge(DATA,'{months[-1]}','d1')", d)
+        if b and b["total"]:
+            self.assertEqual(sum(p["net"] for p in b["parts"]) + b["rest"], b["total"]["net"])
+        keys = {b["key"] for b in d["brokers"]}
+        self.assertTrue(set(re.findall(r"\['([A-Z0-9 ]+)'", js_source("AC_LINES"))) <= keys)
+
+
+if __name__ == "__main__":
+    unittest.main()

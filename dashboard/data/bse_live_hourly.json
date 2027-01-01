@@ -926,6 +926,58 @@
       "fo_contracts": 13781277,
       "opt_contracts": 13781277,
       "fut_contracts": null
+    },
+    {
+      "captured_ist": "2027-01-01T15:35:32",
+      "elapsed_minutes": 380,
+      "total_revenue": 7.38,
+      "cash_revenue": 0.33,
+      "options_revenue": 7.05,
+      "futures_revenue": 0.0,
+      "predicted_eod": 7.64,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 13909113,
+      "opt_contracts": 13909113,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2027-01-01T15:40:46",
+      "elapsed_minutes": 385,
+      "total_revenue": 7.43,
+      "cash_revenue": 0.33,
+      "options_revenue": 7.1,
+      "futures_revenue": 0.0,
+      "predicted_eod": 7.64,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 14064102,
+      "opt_contracts": 14064102,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2027-01-01T15:45:29",
+      "elapsed_minutes": 390,
+      "total_revenue": 7.47,
+      "cash_revenue": 0.33,
+      "options_revenue": 7.14,
+      "futures_revenue": 0.0,
+      "predicted_eod": 7.62,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 14241215,
+      "opt_contracts": 14241215,
+      "fut_contracts": null
+    },
+    {
+      "captured_ist": "2027-01-01T15:50:37",
+      "elapsed_minutes": 395,
+      "total_revenue": 7.47,
+      "cash_revenue": 0.33,
+      "options_revenue": 7.14,
+      "futures_revenue": 0.0,
+      "predicted_eod": 7.57,
+      "pred_method": "historical/normal/wd4",
+      "fo_contracts": 14241214,
+      "opt_contracts": 14241214,
+      "fut_contracts": null
     }
   ]
 }
