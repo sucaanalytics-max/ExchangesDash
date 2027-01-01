@@ -21,7 +21,7 @@ from helpers import DASHBOARD, JS_FILES, NODE, js_eval
 import bse_pipeline as bse
 import nse_pipeline as nse
 
-CV_JS = ["quarterSortKey", "FY_MONTH_ORDER", "monthSortKey", "combineRawData", "combineEnrichedData",
+CV_JS = ["quarterSortKey", "FY_MONTH_ORDER", "monthSortKey", "combineRawData", "combineEnrichedData", "alignEnriched",
          "WEEKDAYS", "CONTRACTS_PER_CRORE", "contractsNum", "contractsRound", "contractsPySum",
          "contractsWeekLabel", "contractsGroup", "contractsDailyRows", "contractsSegSummary",
          "contractsAggregates", "contractsView", "CONTRACTS_JOINED_ROWS", "contractsViewRows", "contractsRatio",
@@ -673,6 +673,34 @@ class Page(unittest.TestCase):
             + sum(r["options_premium_turnover"] for r in bse_rows if r["date"] in both)
         self.assertEqual(num(h["xlFYRat0-total"]), f"{round(c / p):,}")
         self.assertTrue(snap["dataUnchanged"])
+
+    def test_combined_periods_wait_for_every_exchange(self):
+        # BSE a day into a quarter NSE has not reached: the combined months, quarters and weekday × quarter
+        # figures are those without that day; its trailing days still count it
+        fx, _, rows = page_fixture()
+        last = rows[-1]
+        ahead = next(r for r in revenue_rows(last["date"], 70) if r["fy_quarter"] != last["fy_quarter"])
+        out = bse.build_outputs(copy.deepcopy(rows) + [{**ahead, "total_contracts": 2e7, "options_premium_turnover": 4000.0}])
+        nse_side = {"raw": fx["raw"]["nse"], "enriched": fx["enr"]["nse"]}
+        expr = """((list) => ({ raw: combineRawData(list.map((e, i) => ({ exchange: 'x' + i, raw: e.raw }))),
+                                enr: combineEnrichedData(alignEnriched(list)) }))(DATA)"""
+        before = run(expr, [nse_side, {"raw": fx["raw"]["bse"], "enriched": fx["enr"]["bse"]}])
+        after = run(expr, [nse_side, {"raw": out["dashboard"], "enriched": out["enriched"]}])
+        self.assertEqual(after["raw"]["quarterly"], before["raw"]["quarterly"])
+        self.assertEqual(after["raw"]["monthly"], before["raw"]["monthly"])
+        self.assertEqual(out["dashboard"]["quarterly"][-1]["quarter"], ahead["fy_quarter"])   # BSE itself has moved on
+        quarter_keys = ("prev_q_label", "prev_q_avg", "cur_q_label", "cur_q_avg", "yoy_q_label", "yoy_q_avg", "qoq", "yoy")
+        for seg in ("summary_total", "seg_options", "seg_cash"):
+            b, a = before["enr"][seg], after["enr"][seg]
+            for block in ("quarterly", "monthly"):
+                for k in ("current", "previous"):
+                    self.assertEqual(a[block][k]["label"], b[block][k]["label"])
+                    self.assertAlmostEqual(a[block][k]["value"], b[block][k]["value"], places=3)
+            for day in b["day_of_week"]:
+                for k in quarter_keys:
+                    x, y = a["day_of_week"][day][k], b["day_of_week"][day][k]
+                    self.assertEqual(x, y) if isinstance(y, (str, type(None))) else self.assertAlmostEqual(x, y, places=3)
+        self.assertNotEqual(after["enr"]["summary_total"]["weekly"]["last5"], before["enr"]["summary_total"]["weekly"]["last5"])
 
     def test_share_panel_matches_months_by_name_when_one_exchange_is_ahead(self):
         # The same BSE history with and without one day of a new month: NSE has not reached it, so
