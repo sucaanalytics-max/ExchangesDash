@@ -18,6 +18,9 @@ What the file does and does not say, and how it is stored:
   - It lists members with a complaint that year (plus a few), not every member, so a small broker can
     be missing from a month. Missing, or "-", is null, never 0; `total` is NSE's own exchange-wide
     figure and is a little above the sum of the rows.
+  - In a few months (May 2022, December 2023, February 2025) NSE printed the exact sum of the rows
+    as the exchange total, which leaves out every member not listed. `total` is null there and the
+    printed figure is kept as `total_rows_only`.
   - The month is the last month end before the file was saved (Last-Modified): NSE saves a month's
     file on the 5th to 12th of the next. The footnote's period ("… to November 30, 2026") and the
     sheet name (isc_report1C_2627_301126) confirm it, but never override it, because NSE leaves old
@@ -29,7 +32,8 @@ What the file does and does not say, and how it is stored:
     and company suffixes, plus RENAMES, a hand-kept list of renamed companies. Nothing else is merged.
 
 Output: dashboard/data/active_clients.json
-    {updated_at, months: [{month, as_of, basis, total, listed, members, source, url, modified}],
+    {updated_at, months: [{month, as_of, basis, total, listed, members, source, url, modified,
+               total_rows_only?}],
      brokers: [{id, name, member, clients: [one per month, null = not listed]}]}
 rewritten only when something but updated_at changed.
 
@@ -90,11 +94,64 @@ def name_key(name):
     return " ".join(w for w in words if w not in SUFFIXES) or " ".join(words)
 
 
-# name_key of an older or other name → name_key the broker is stored under
-RENAMES = {}
+# name_key of an older or other name → name_key the broker is stored under (its latest name).
+# In each pair the old name stops as the new one starts with about the same count, and the two
+# are never listed in the same month with clients. Pairs that could not be shown to be one broker
+# stay apart (Flattrade: the older Fortune Capital Services still files its own count).
+RENAMES = {
+    "RKSV SECURITIES": "UPSTOX SECURITIES",
+    "NEXTBILLION TECHNOLOGY": "GROWW INVEST TECH",
+    "ANGEL BROKING": "ANGEL ONE",
+    "ZERODHA": "ZERODHA BROKING",
+    "MONEYLICIOUS SECURITIES": "RAISE SECURITIES",
+    "INDMONEY": "INDSTOCKS",
+    "INFOLINE": "IIFL CAPITAL SERVICES",                 # India Infoline
+    "IIFL SECURITIES": "IIFL CAPITAL SERVICES",
+    "MOTILAL OSWAL SECURITIES": "MOTILAL OSWAL FINANCIAL SERVICES",
+    "GEOJIT BNP PARIBAS FINANCIAL SERVICES": "GEOJIT INVESTMENTS",
+    "GEOJIT FINANCIAL SERVICES": "GEOJIT INVESTMENTS",
+    "EDELWEISS BROKING": "NUVAMA WEALTH AND INVESTMENT",
+    "RELIGARE SECURITIES": "RELIGARE BROKING",
+    "RELIANCE SECURITIES": "INDUSIND SECURITIES",
+    "INDIABULLS VENTURES": "INDIABULLS SECURITIES",
+    "DHANI STOCKS": "INDIABULLS SECURITIES",
+    "JAINAM SHARE CONSULTANTS": "JAINAM BROKING",
+    "SHCIL SERVICES": "STOCKHOLDING SERVICES",
+    "SHAREKHAN COMTRADE": "ESPRESSO FINANCIAL SERVICES",
+    "FNO SECURITIES": "MARKETWOLF SECURITIES",
+    "VNS FINANCE AND CAPITAL SERVICES": "TRADESMART FINTECH SECURITIES",
+    "SKY COMMODITIES": "GOPOCKET INVEST TECH",
+    "ARHAM SHARE CONSULTANTS": "ARHAM SHARE",
+    "ALANKIT ASSIGNMENTS": "ALANKIT IMAGINATIONS",
+    "SHAH INVESTOR S HOME": "SHAH INVESTORS HOME",
+    "IDBI CAPITAL MARKET SERVICES": "IDBI CAPITAL MARKETS AND SECURITIES",
+    "INDIANIVESH SECURITIES": "INDIANIVESH SHARES AND SECURITIES",
+    "SHREE BAHUBALI INTERNATIONAL": "SHREE BAHUBALI STOCK BROKING",
+    "KISAN RATILAL CHOKSEY SHARES AND SECURITIES LIMTIED": "KRCHOKSEY SHARES AND SECURITIES",   # NSE's spelling
+    "JM FINANCIAL": "JM FINANCIAL SERVICES",            # June 2024: the same count filed under both names
+}
 
-# name_key → the name people use
-SHORT = {}
+# name_key → the name people use (the app's, where the company's differs)
+SHORT = {
+    "GROWW INVEST TECH": "Groww", "ANGEL ONE": "Angel One", "ZERODHA BROKING": "Zerodha",
+    "ICICI SECURITIES": "ICICI Direct", "UPSTOX SECURITIES": "Upstox", "KOTAK SECURITIES": "Kotak Securities",
+    "HDFC SECURITIES": "HDFC Securities", "RAISE SECURITIES": "Dhan", "SBICAP SECURITIES": "SBI Securities",
+    "MOTILAL OSWAL FINANCIAL SERVICES": "Motilal Oswal", "INDSTOCKS": "INDmoney", "PAYTM MONEY": "Paytm Money",
+    "SHAREKHAN": "Sharekhan", "AXIS SECURITIES": "Axis Direct", "AARITYA BROKING": "Sahi",
+    "IIFL CAPITAL SERVICES": "IIFL Capital", "5PAISA CAPITAL": "5paisa", "CHOICE EQUITY BROKING": "Choice",
+    "PHONEPE WEALTH BROKING": "PhonePe Share.Market", "NU INVESTORS TECHNOLOGIES": "Lemonn", "GEOJIT INVESTMENTS": "Geojit",
+    "FYERS SECURITIES": "Fyers", "MIRAE ASSET CAPITAL MARKETS": "Mirae Asset m.Stock", "JAINAM BROKING": "Jainam",
+    "SMC GLOBAL SECURITIES": "SMC Global", "ANAND RATHI SHARE AND STOCK BROKERS": "Anand Rathi",
+    "NUVAMA WEALTH AND INVESTMENT": "Nuvama", "NIRMAL BANG SECURITIES": "Nirmal Bang",
+    "MARWADI SHARES AND FINANCE": "Marwadi", "RELIGARE BROKING": "Religare", "JM FINANCIAL SERVICES": "JM Financial",
+    "VENTURA SECURITIES": "Ventura", "ALICE BLUE FIN SVCS": "Alice Blue", "YES SECURITIES": "YES Securities",
+    "FINVASIA SECURITIES": "Finvasia (Shoonya)", "TRADEBULLS SECURITIES": "Tradebulls", "NJ INVEST": "NJ India Invest",
+    "STOCKHOLDING SERVICES": "StockHolding", "BAJAJ FINANCIAL SECURITIES": "Bajaj Broking",
+    "FINWIZARD TECHNOLOGY": "Fisdom", "ESPRESSO FINANCIAL SERVICES": "Espresso (Sharekhan)", "SAMCO SECURITIES": "Samco",
+    "INDUSIND SECURITIES": "IndusInd Securities", "INDIABULLS SECURITIES": "Indiabulls Securities",
+    "MARKETWOLF SECURITIES": "MarketWolf", "TRADESMART FINTECH SECURITIES": "TradeSmart",
+    "IDBI CAPITAL MARKETS AND SECURITIES": "IDBI Capital", "FLATTRADE BROKING": "Flattrade",
+}
 
 
 def broker_key(name):
@@ -333,6 +390,8 @@ def add_reading(store, r, replace=True):
     row = {k: r[k] for k in ("month", "as_of", "basis", "total", "source", "url", "modified")}
     row.update(listed=sum(n for _, n in clients.values()), members=sum(1 for _, n in clients.values() if n),
                clients=clients)
+    if row["total"] == row["listed"]:
+        row.update(total=None, total_rows_only=row["listed"])     # see the docstring
     old = store.get(r["month"])
     if old is not None:
         same = (old["total"] == row["total"]
@@ -383,7 +442,8 @@ def backfill(session, store, today):
     for fy in range(FIRST_FY, fy_of(today) + 1):
         if fy >= MONTHLY_FROM_FY:
             for r in archived_readings(session, fy):
-                new = add_reading(store, r, replace=False)
+                no_total = r["month"] in store and store[r["month"]]["total"] is None
+                new = add_reading(store, r, replace=no_total)     # a later copy may have the real total
                 print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
                       f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} {r['url']}")
         try:
@@ -428,7 +488,7 @@ def main(argv=None):
         # a finished year's re-saved file adds March only if it was missed
         new = add_reading(store, r, replace=r["basis"] != "year_end")
         changed += new
-        print(f"FY{fy % 100}: {r['month']} ({r['basis']}), {r['total']:,} active clients, "
+        print(f"FY{fy % 100}: {r['month']} ({r['basis']}), {r['total']:,} active clients as filed, "
               f"{len(r['members'])} members listed{', new or revised' if new else ''}")
     if not store:
         raise SourceError("no month read")
@@ -445,7 +505,7 @@ def main(argv=None):
             fh.write(f"new_days={changed}\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
-            fh.write(f"NSE active clients: {latest['total']:,} at {latest['as_of']}; {changed} new or revised month(s)\n")
+            fh.write(f"NSE active clients: {latest['total'] or latest['listed']:,} at {latest['as_of']}; {changed} new or revised month(s)\n")
     # NSE refuses a runner now and then; that matters only once a month is missing
     return 1 if failed and (overdue or args.check) else 0
 

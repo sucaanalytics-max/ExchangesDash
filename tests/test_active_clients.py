@@ -143,6 +143,20 @@ class Store(unittest.TestCase):
         self.assertEqual(store["2026-11"]["clients"]["ANGEL ONE"][1], 655)
 
 
+class RowsOnlyTotal(unittest.TestCase):
+    def test_a_total_that_is_just_the_sum_of_the_rows_is_not_an_exchange_total(self):
+        rows = [list(r) for r in NEW]
+        rows[0][2] = 1090.0
+        store = {}
+        self.assertTrue(ac.add_reading(store, reading(rows, "", date(2026, 12, 7), 2027)))
+        month = ac.document(store, "x")["months"][0]
+        self.assertEqual((month["total"], month["total_rows_only"], month["listed"]), (None, 1090, 1090))
+        self.assertFalse(ac.add_reading(store, reading(rows, "", date(2026, 12, 8), 2027)))
+        self.assertTrue(ac.add_reading(store, reading(NEW, "", date(2026, 12, 9), 2027)))
+        self.assertEqual(store["2026-11"]["total"], 1100)
+        self.assertNotIn("total_rows_only", store["2026-11"])
+
+
 class Fake:
     """A session that answers every address with one status and body."""
     def __init__(self, status, content=b"", headers=None):
