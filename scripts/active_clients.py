@@ -20,7 +20,7 @@ What the file does and does not say, and how it is stored:
     figure and is a little above the sum of the rows.
   - In a few months (May 2022, December 2023, February 2025) NSE printed the exact sum of the rows
     as the exchange total, which leaves out every member not listed. `total` is null there and the
-    printed figure is kept as `total_rows_only`.
+    printed figure is kept as `total_rows_only`. (May 2022's total is on NSE's web page of it, below.)
   - The month is the last month end before the file was saved (Last-Modified): NSE saves a month's
     file on the 5th to 12th of the next. The footnote's period ("… to November 30, 2026") and the
     sheet name (isc_report1C_2627_301126) confirm it, but never override it, because NSE leaves old
