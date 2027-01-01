@@ -1,47 +1,47 @@
 {
-  "updated_at": "2027-01-01T03:55:32Z",
+  "updated_at": "2027-01-01T04:00:29Z",
   "sensex": {
-    "last": 81920.29,
-    "change": -328.9,
-    "pct_change": -0.4,
+    "last": 81961.84,
+    "change": -287.35,
+    "pct_change": -0.35,
     "prev_close": 82249.19,
     "open": 82051.02,
     "high": 82051.02,
     "low": 81782.66,
-    "datetime": "01 Jan 27 | 09:25",
+    "datetime": "01 Jan 27 | 09:30",
     "status": "Open"
   },
   "market_stat": {
-    "market_cap_cr": 50416167.03,
+    "market_cap_cr": 50434571.27,
     "market_cap_usd_t": 5.38,
-    "turnover_cr": 377.32,
+    "turnover_cr": 454.71,
     "listed_companies": 5362,
-    "advances": 1075,
-    "declines": 1574,
-    "unchanged": 158
+    "advances": 1103,
+    "declines": 1660,
+    "unchanged": 168
   },
   "revenue": {
     "trade_date": "01/01/27",
-    "equity_turnover": 385.62,
-    "derivatives_notional": 177833.97,
-    "options_premium": 603.3,
-    "cash_revenue": 0.0231,
-    "options_revenue": 0.4283,
+    "equity_turnover": 471.48,
+    "derivatives_notional": 223853.18,
+    "options_premium": 752.76,
+    "cash_revenue": 0.0283,
+    "options_revenue": 0.5345,
     "futures_revenue": 0.0,
-    "total_revenue": 0.4515,
+    "total_revenue": 0.5627,
     "has_data": true,
     "options_pending": false,
-    "fo_contracts": 864853,
-    "opt_contracts": 864853,
+    "fo_contracts": 1088944,
+    "opt_contracts": 1088944,
     "fut_contracts": null,
     "source": "live"
   },
   "stock_price": {
-    "last_price": 4164.9,
+    "last_price": 4158.0,
     "previous_close": 4135.0,
     "open": 4117.0,
-    "day_high": 4170.0,
+    "day_high": 4172.9,
     "day_low": 4107.6,
-    "pct_change": 0.72
+    "pct_change": 0.56
   }
 }
