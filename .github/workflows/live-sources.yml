@@ -2,7 +2,8 @@ name: Live source check
 
 # Read-only: reads NSE's getMarketTurnoverSummary and BSE's MTurnover/w (and BSE's
 # F&O summary for today) through the live pollers' own fetchers and parsers
-# (scripts/nse_live_poller.py --check, scripts/bse_live_poller.py --check), and
+# (scripts/nse_live_poller.py --check, scripts/bse_live_poller.py --check), and the
+# MCX relay's latest session from Supabase (scripts/mcx_live_poller.py --check), and
 # prints every field each row carries, with what the poller makes of it, in the
 # job summary: the check that the turnover and F&O contract fields the pollers
 # read are still where they expect. Nothing is written or committed. Runs on
@@ -15,6 +16,7 @@ on:
       - '.github/workflows/live-sources.yml'
       - 'scripts/nse_live_poller.py'
       - 'scripts/bse_live_poller.py'
+      - 'scripts/mcx_live_poller.py'
       - 'scripts/live_common.py'
 
 permissions:
@@ -50,3 +52,9 @@ jobs:
       - name: Read BSE's live turnover
         if: ${{ !cancelled() }}
         run: python scripts/bse_live_poller.py --check
+
+      - name: Read the MCX relay's latest session
+        if: ${{ !cancelled() }}
+        env:
+          MCX_SUPABASE_KEY: ${{ secrets.MCX_SUPABASE_KEY }}
+        run: python scripts/mcx_live_poller.py --check

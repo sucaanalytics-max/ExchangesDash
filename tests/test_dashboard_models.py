@@ -1275,30 +1275,62 @@ class LiveCards(unittest.TestCase):
         self.assertEqual(c["actual"], 10.30)
         self.assertAlmostEqual(c["predError"], (43 / 0.6) / 10.30 - 1, places=9)   # the share-of-day estimate vs the close
 
-    def banner(self, ex, card):
-        return js_eval(["bannerReadingFromCard"], f"bannerReadingFromCard('{ex}', DATA)", card)
+    def bar(self, ex, card, ctr=None, delayed=False):
+        return js_eval(["liveBarReading"], f"(globalThis.liveCardTip = () => 'tip', liveBarReading('{ex}', DATA.c, DATA.k, {json.dumps(delayed)}))",
+                       {"c": card, "k": ctr})
 
-    def test_banner_shows_the_cards_reading(self):
-        live = self.banner("nse", self.card())
-        self.assertEqual((live["total_revenue"], live["trade_date"], live["time"], live["live"], live["source"]),
-                         (43.0, "2026-10-26", "14:00", True, "poll"))
-        self.assertFalse(live["options_pending"])
-        closed = self.banner("nse", self.card(status=self.CLOSED))
-        self.assertEqual((closed["total_revenue"], closed["live"]), (43.0, False))
-        actual = self.banner("nse", self.card(status=self.CLOSED, daily=[{"date": "2026-10-26", "total_rev": 75.0}]))
-        self.assertEqual((actual["total_revenue"], actual["source"]), (75.0, "historical"))
-        cash_only = self.banner("bse", self.card(dict(self.POLL, options_revenue=0.0, cash_revenue=0.4)))
-        self.assertTrue(cash_only["options_pending"])
+    def test_bar_shows_the_cards_reading(self):
+        ctr = {"sessDate": "2026-10-26", "booked": 6.65, "pred": 10.54, "actual": None}
+        live = self.bar("nse", self.card(), ctr)
+        self.assertEqual((live["state"], live["time"], live["date"], live["partial"]), ("live", "14:00", "2026-10-26", False))
+        self.assertEqual(live["rev"]["booked"], 43.0)
+        self.assertAlmostEqual(live["rev"]["pred"], 43 / 0.6, places=9)
+        self.assertEqual((live["ctr"]["booked"], live["ctr"]["pred"]), (6.65, 10.54))
+        # the session over: no projection beside what was booked
+        closed = self.bar("nse", self.card(status=self.CLOSED), ctr)
+        self.assertEqual((closed["state"], closed["rev"]["booked"], closed["rev"]["pred"], closed["ctr"]["pred"]), ("over", 43.0, None, None))
+        actual = self.bar("nse", self.card(status=self.CLOSED, daily=[{"date": "2026-10-26", "total_rev": 75.0}]), {**ctr, "actual": 11.4})
+        self.assertEqual((actual["state"], actual["rev"]["booked"], actual["ctr"]["booked"]), ("final", 75.0, 11.4))
+        self.assertTrue(self.bar("bse", self.card(dict(self.POLL, options_revenue=0.0, cash_revenue=0.4)))["partial"])
+        # contracts of another session, or none in the polls: a dash, not a figure
+        self.assertIsNone(self.bar("nse", self.card(), {**ctr, "sessDate": "2026-10-23"})["ctr"])
+        self.assertIsNone(self.bar("nse", self.card(), {"kind": "nocontracts", "sessDate": "2026-10-26"})["ctr"])
 
-    def test_banner_reads_directly_without_a_current_poll(self):
-        for card in (self.card(status={"kind": "stale", "isToday": True, "age": 40}),
-                     self.card(samples=[]), {"kind": "unavailable"}):
+    def test_bar_reads_directly_without_a_current_poll(self):
+        stale = self.card(status={"kind": "stale", "isToday": True, "age": 40})
+        for card in (stale, self.card(samples=[]), {"kind": "unavailable"}):
             with self.subTest(kind=card["kind"]):
-                self.assertIsNone(self.banner("nse", card))
+                self.assertIsNone(self.bar("nse", card))
         # …and falls back to the delayed poll when the direct read fails
-        delayed = js_eval(["bannerReadingFromCard"], "bannerReadingFromCard('nse', DATA, true)",
-                          self.card(status={"kind": "stale", "isToday": True, "age": 40}))
-        self.assertEqual((delayed["total_revenue"], delayed["live"], delayed["time"]), (43.0, False, "14:00"))
+        delayed = self.bar("nse", stale, delayed=True)
+        self.assertEqual((delayed["rev"]["booked"], delayed["state"], delayed["time"]), (43.0, "stale", "14:00"))
+
+    def test_bar_cell(self):
+        names = ["fmtNum", "fmtTradeDate", "LIVE_BAR_STATE", "LIVE_BAR_STATE_TIP", "liveBarCellHTML"]
+        cell = lambda ex, r: js_eval(names, f"liveBarCellHTML('{ex}', DATA)", r)
+        x = lambda b, p: {"booked": b, "pred": p, "tip": "how"}
+        live = cell("nse", {"state": "live", "time": "13:00", "date": "2027-01-01", "rev": x(29.64, 45.8), "ctr": x(6.65, 10.54)})
+        for want in ("Live 13:00", ">Projected<", ">29.6<", ">45.8<", ">6.65<", ">10.54<"):
+            self.assertIn(want, live)
+        over = cell("mcx", {"state": "over", "time": "23:57", "date": "2027-01-04", "rev": x(12.5, None), "ctr": None})
+        self.assertIn("Session over, 4 Jan", over)
+        self.assertIn(">—</span>", over)          # contracts not published: a dash
+        self.assertNotIn("Projected", over)
+        self.assertIn("Cash only so far", cell("bse", {"state": "live", "time": "15:40", "partial": True, "date": "2027-01-01", "rev": x(0.4, 0.5), "ctr": None}))
+        self.assertIn("No live feed", cell("mcx", None))
+
+    def test_mcx_status(self):
+        def st(now, closed=False, close="23:55", at="2027-01-04T20:15:00"):
+            h = {"date": "2027-01-04", "close_ist": close, "session_closed": closed, "samples": [{"captured_ist": at}]}
+            return js_eval(["MCX_STALE_MINUTES", "mcxLiveStatus"], f"mcxLiveStatus(DATA, Date.parse('{now}'))", h)["kind"]
+        self.assertEqual(st("2027-01-04T14:50:00Z"), "live")                   # 20:20 IST
+        self.assertEqual(st("2027-01-04T15:45:00Z"), "stale")                  # 21:15, last reading 20:15
+        self.assertEqual(st("2027-01-04T14:50:00Z", closed=True), "closed")    # a part-day session
+        late = "2027-01-04T23:30:00"
+        self.assertEqual(st("2027-01-04T18:10:00Z", at=late), "live")          # 23:40, US on standard time
+        self.assertEqual(st("2027-01-04T18:10:00Z", at=late, close="23:30"), "closed")
+        self.assertEqual(st("2027-01-04T18:40:00Z", at=late), "closed")        # after midnight
+        self.assertEqual(js_eval(["MCX_STALE_MINUTES", "mcxLiveStatus"], "mcxLiveStatus(null)")["kind"], "closed")
 
     def test_trade_date_forms(self):
         forms = ["2026-10-16T15:30:00", "16/10/26", "16/10/2026", "16-10-26", "16-10-2026", "16-Oct-2026"]
@@ -1375,33 +1407,31 @@ class LiveContractsCards(unittest.TestCase):
         self.assertEqual(c["actual"], 15.0)
         self.assertAlmostEqual(c["predError"], (12.0 / 0.6) / 15.0 - 1, places=9)
 
-    def test_line_html_in_each_unit(self):
-        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveLineHTML", "fmtNum", "fmtTradeDate", "flagTags", "rxSignedPct"]
+    def test_hover_text_in_each_unit(self):
+        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveCardTip", "fmtNum", "flagTags", "rxSignedPct"]
         data = {"h": {"date": "2026-10-26", "day_type": "normal", "samples": [self.POLL]},
-                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE, "closed": LiveCards.CLOSED}
-        line = lambda expr: js_eval(names, expr, data)
-        ctr = line("liveLineHTML('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))")
-        rev = line("liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))")
-        self.assertIn('<b>12.00 Cr contracts</b> <span class="lvl-sub">so far →</span> <b>20.00 Cr contracts</b>', ctr)
+                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE}
+        ctr = js_eval(names, "liveCardTip('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        rev = js_eval(names, "liveCardTip('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
+        self.assertIn("Projected full day 20.00 Cr contracts", ctr)
         self.assertIn("Options 11.90 · Futures 0.10 Cr contracts", ctr)
         self.assertIn("The shares are revenue's", ctr)
         self.assertNotIn("₹", ctr)
-        self.assertIn("<b>₹43.0 Cr</b>", rev)
-        self.assertIn("predicted close", rev)
-        self.assertIn("lvl-pill--live", rev)
         self.assertIn("Options ₹40.00 · Futures ₹1.00 · Cash ₹2.00 Cr", rev)
         self.assertIn("Typical range ₹63.2 Cr to ₹82.7 Cr (n 3)", rev)   # 43 ÷ .68 and 43 ÷ .52 (LiveCards.test_live_card)
-        # the figure is the total: it says so while another segment is open
-        self.assertIn("total, so far", line("liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st), 'options')"))
-        # after the close: no predicted close in the line, "today" only on the day itself
-        over = "liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.closed), 'total', Date.parse('%s'))"
-        same, later = line(over % "2026-10-26T12:00:00Z"), line(over % "2026-10-27T02:00:00Z")
-        self.assertIn("<b> today</b>", same)
-        self.assertIn("session over, 26 Oct", same)
-        self.assertNotIn("today", later.split(">", 1)[1])
-        self.assertNotIn("predicted close<", same)
-        nocount = js_eval(names, "liveLineHTML('bse', {kind: 'nocontracts', unit: 'contracts', sessDate: '2026-10-26'})")
-        self.assertIn("no contract count in the polls of Mon 26 Oct", nocount)
+
+    def test_mcx_uses_its_own_projection(self):
+        poll = {"elapsed_minutes": 240, "captured_ist": "2027-01-04T13:00:20", "total_revenue": 4.0, "options_revenue": 3.2,
+                "futures_revenue": 0.8, "cash_revenue": None, "predicted_eod": 12.5, "pred_method": "mcx_relay", "uncertainty_pct": 18.0,
+                "fo_contracts": 5_600_000, "opt_contracts": 5_300_000, "fut_contracts": 300_000, "predicted_contracts": 16_000_000}
+        data = {"h": {"date": "2027-01-04", "samples": [poll]}, "st": {"kind": "live", "isToday": True, "age": 3}}
+        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveCardTip", "fmtNum", "flagTags", "rxSignedPct"]
+        got = js_eval(names, "(() => { const r = liveCardModel(DATA.h, undefined, [], DATA.st), c = liveContractsCardModel(DATA.h, undefined, [], DATA.st);"
+                             " return { r: [r.booked, r.pred, r.range], c: [c.booked, c.pred, c.curve], rt: liveCardTip('mcx', r), ct: liveCardTip('mcx', c) }; })()", data)
+        self.assertEqual(got["r"], [4.0, 12.5, None])
+        self.assertEqual(got["c"], [0.56, 1.6, None])
+        self.assertIn("give or take about 18 %", got["rt"])
+        self.assertIn("each scaled up as the relay's turnover projection", got["ct"])
 
     def test_no_counts_in_the_polls(self):
         bare = [{"elapsed_minutes": 0, "total_revenue": 5.0}, LiveCards.POLL]

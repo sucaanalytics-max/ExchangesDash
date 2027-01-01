@@ -471,8 +471,8 @@ function buildFeeNote() {
   if (exs.includes('nse') || exs.includes('bse')) {
     more.push(`<strong>Expiries</strong> counts the period's expiry days: each exchange's weekly index expiry (NSE Nifty, BSE Sensex) on the weekday then in force, moved to the previous trading day for a holiday; this week's counts once it has traded.${multi ? ' N = NSE, B = BSE; amber marks counts that differ, where the daily averages are not like for like.' : ''} Before 20 Nov 2024 both exchanges also had other weekly index expiries, not counted; BSE counts before the Sensex relaunch (15 May 2023) are notional.`);
   }
-  // The live line beside the segment tabs (buildLiveCards in 10-revenue-summary.js)
-  if (exs.includes('nse') || exs.includes('bse')) more.push('<strong>The live line</strong> beside the segment tabs shows NSE and BSE total revenue so far today at standard rates (the fees in force that session), from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close as on the Live Predictor tab (hover for the segments and the typical range); outside market hours it shows the last session, and its actual close once the evening data is in, on the same basis. The revenue banner at the top shows the same figure, with the time of the poll.');
+  // The live bar at the top (02-banner-glance.js)
+  more.push('<strong>The live bar</strong> at the top shows NSE, BSE and MCX revenue and contracts so far today and the projected full day. NSE and BSE are at standard rates from the live polls (about every 5 min, 09:15–16:00 IST), projected as on the Live Predictor tab; MCX is its futures and options transaction revenue, read about every 15 min until it closes at 23:30 or 23:55 IST, with its own projection. Hover a figure for its segments and method. After the close it keeps the session\'s last figures, then the official ones once the evening data is in.');
   // Muhurat / DR test sessions (scripts/trading_calendar.py): left out of every
   // average and day count, listed here with their revenue
   const special = exs.flatMap(ex => (rawFor(ex)?.special_sessions || []).map(r => ({ ex, r })));

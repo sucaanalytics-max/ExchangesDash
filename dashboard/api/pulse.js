@@ -58,7 +58,7 @@ async function file(name, ttl) {
 const optional = promise => promise.catch(err => { console.log(`pulse: ${err.message}`); return null; });
 
 async function exchange(ex, nowMs) {
-  const hasLive = ex !== 'mcx';                   // MCX publishes no live revenue
+  const hasLive = ex !== 'mcx';                   // Pulse shows MCX's last full day
   const [data, hourly, history, inputs] = await Promise.all([
     file(`${ex}_dashboard_data.json`, DAILY_MS),
     hasLive ? optional(file(`${ex}_live_hourly.json`, LIVE_MS)) : null,

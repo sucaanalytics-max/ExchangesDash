@@ -286,8 +286,8 @@ function vixWeeklyRows(nseRows, totals, weeks = 8, now = Date.now()) {
 }
 
 // ========================
-// LIVE INDIA VIX TICKER — after the live NSE / BSE line (renderLiveCards,
-// 10-revenue-summary.js), read from the NSE poll file that line already holds
+// LIVE INDIA VIX — the live bar's last cell (renderLiveBar,
+// 02-banner-glance.js), read from the NSE poll file the bar already holds
 // (LIVE_CARD_CACHE.nse.hourly.india_vix), so it adds no fetch.
 // ========================
 
@@ -347,19 +347,20 @@ function vixIstParts(ts) {
   return { date: s.slice(0, 10), time: s.slice(11, 16) };
 }
 
+// The live bar's VIX cell
 function vixTickerHTML(m) {
   if (!m) return '';
   const at = m.source === 'daily' ? { date: m.when, time: '' } : vixIstParts(m.when);
   const src = m.source === 'yfinance' ? ' (Yahoo Finance fallback)' : m.source === 'nse' ? ' (NSE)' : '';
   const day = escHtml(fmtTradeDate(m.tradeDate || at.date, true));
-  // Live needs no tag: the time is on hover, and the exchange beside it carries one
-  const pill = m.kind === 'stale' ? `<span class="lvl-pill lvl-pill--stale" title="Last read ${escHtml(fmtTradeDate(at.date, true))} ${at.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
-      : m.kind === 'preopen' ? `<span class="lvl-pill"><i></i>Pre-open ${at.time}</span>` : '';
+  // Live needs no tag: the time is on hover, and the exchanges beside it carry one
+  const state = m.kind === 'stale' ? `<span class="lb-state lb-state--warn" title="Last read ${escHtml(fmtTradeDate(at.date, true))} ${at.time} IST">Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
+      : m.kind === 'preopen' ? `<span class="lb-state">Pre-open ${at.time}</span>` : '';
   const up = m.change != null && m.change >= 0;
   const chg = m.change == null ? ''
-    : ` <span class="vix-chg ${up ? 'vix-chg--up' : 'vix-chg--dn'}">${up ? '▲' : '▼'}${fmtNum(Math.abs(m.change), 2)}${m.pctChange != null ? ` (${fmtNum(Math.abs(m.pctChange), 2)} %)` : ''}</span>`;
+    : `<span class="vix-chg ${up ? 'vix-chg--up' : 'vix-chg--dn'}">${up ? '▲' : '▼'} ${fmtNum(Math.abs(m.change), 2)}${m.pctChange != null ? ` (${fmtNum(Math.abs(m.pctChange), 2)} %)` : ''}</span>`;
   const when = m.source === 'daily' ? `Daily close ${escHtml(fmtTradeDate(at.date))}` : m.kind === 'close' ? `Last close · ${day}, read ${at.time} IST${src}` : `As of ${at.time} IST${src}`;
-  return `<span class="lvl lvl--vix" id="vixTicker" title="${when}; change against the previous close. India VIX is NSE's index of expected 30-day Nifty volatility, read with the NSE live poll (about every 5 min); the VIX tab uses it as today's VIX"><b class="lvl-name">India VIX</b> <b>${fmtNum(m.last, 2)}</b>${chg}${pill}</span>`;
+  return `<div class="lb-cell lb-cell--vix" id="vixTicker" title="${when}; change against the previous close. India VIX is NSE's index of expected 30-day Nifty volatility, read with the NSE live poll (about every 5 min); the VIX tab uses it as today's VIX"><span class="lb-head"><b class="lb-name">India VIX</b>${state}</span><b class="lb-vix">${fmtNum(m.last, 2)}</b>${chg}</div>`;
 }
 
 // The ticker's reading from the cached NSE poll file and NSE's daily rows
@@ -631,7 +632,7 @@ function vixTodayKey(t) {
   return t ? `${t.last}|${t.kind}|${t.source === 'daily' ? t.when : ''}` : '';
 }
 
-// Updates the today row when the ticker's reading has changed (the live cards'
+// Updates the today row when the ticker's reading has changed (the live bar's
 // cycle calls this, every poll in market hours), without reloading anything.
 // Only the sensitivity table's rows and footnote are rewritten, in place, so an
 // open "How this is worked out" and the tables' horizontal scroll survive the
@@ -672,7 +673,7 @@ async function buildVixPanel() {
   const now = Date.now(), at = vixRowsAtFees(rowsByEx, now);
   renderVixPanel(el, vixPanelModel(at.rowsByEx, now, VIX_EXCHANGES.includes(currentExchange) ? currentExchange : null, at.fees), vixTickerNow());
   renderVixNow();
-  renderLiveCards();   // the ticker's daily fallback may only now have NSE's rows
+  renderLiveBar();   // the ticker's daily fallback may only now have NSE's rows
 }
 
 // Redraws one of the tab's panels after a pick in it, keeping the keyboard focus on the

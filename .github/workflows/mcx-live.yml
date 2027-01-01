@@ -1,4 +1,4 @@
-name: MCX Live Stock Price Poll
+name: MCX Live Poll
 
 on:
   schedule:
@@ -9,6 +9,11 @@ on:
     # on one account only makes drops/delays worse).
     - cron: '4-59/5 3-10 * * 1-5'
     - cron: '4,9,14,19,24,29,34 11 * * 1-5'
+    # The evening session, every 15 min to 00:05 IST (revenue only; the relay reads
+    # MCX about every 15 min and its closing reading lands by 23:57 IST)
+    - cron: '50 11 * * 1-5'
+    - cron: '5,20,35,50 12-17 * * 1-5'
+    - cron: '5,20,35 18 * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -50,6 +55,8 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run MCX live poller
+        env:
+          MCX_SUPABASE_KEY: ${{ secrets.MCX_SUPABASE_KEY }}
         run: python scripts/mcx_live_poller.py
 
       - name: Commit data file
@@ -57,7 +64,7 @@ jobs:
           git config user.name "Research-Tusk"
           git config user.email "research@tuskinvest.com"
           git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
-          git add dashboard/data/mcx_live.json
+          git add dashboard/data/mcx_live*.json
           git diff --cached --quiet && echo "No changes" || \
             git commit -m "📡 MCX Live update: $(date -u +%Y-%m-%d\ %H:%M\ UTC)"
           for i in 1 2 3 4 5; do

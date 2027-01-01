@@ -1,12 +1,12 @@
-// dashboard/js/02-banner-glance.js — Latest-revenue banner, phone glance view, rebuildAll.
+// dashboard/js/02-banner-glance.js — Live bar, phone glance view, rebuildAll.
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 // ========================
-// LATEST REVENUE BANNER
+// LIVE BAR (top of the page)
 // ========================
 
 // An exchange's dashboard file at standard rates, the basis of the live polls and
-// /api/revenue: the banner's last resort, and what live figures are compared
+// /api/revenue: the live bar's last resort, and what live figures are compared
 // with (actual close, QTD average). The preloaded MARKET_RAW copy serves when
 // there is one; otherwise the file is fetched.
 const TODAY_RATES_DATA = {};    // exchange → { json, at } at-today's-rates file
@@ -25,122 +25,129 @@ async function todayRatesData(ex) {
 
 // /api/* responses are cached at Vercel's edge (vercel.json), so their URLs
 // carry no cache-busting parameter: one function call serves every viewer.
-let BANNER_AT = 0;         // ms of the banner's last refresh
+let BANNER_AT = 0;         // ms of the bar's last refresh
 let BANNER_SEQ = 0;
+const LIVE_BAR = {};       // exchange → its reading (liveBarReading), once read
 
-// The banner's figure for an exchange is its Revenue Summary live card's: the
-// latest poll, or the session's actual close once the daily data has it, so
-// the two always match. null while the card has no current poll (delayed,
-// none since the open, or the feed is down): the banner then reads the
-// exchange directly, and takes a delayed poll (`orDelayed`) only if that fails.
-function bannerReadingFromCard(ex, m, orDelayed) {
-  if (m.kind !== 'live' && m.kind !== 'closed' && !(orDelayed && m.kind === 'stale')) return null;
-  if (m.actual != null) return { total_revenue: m.actual, trade_date: m.sessDate, has_data: true, source: 'historical' };
-  const seg = name => (m.segs.find(s => s[0] === name) || [])[1];
+// ========================
+// LIVE BAR — across the top of every exchange view: revenue and contracts booked so far
+// and the projected full day for NSE, BSE and MCX, then India VIX (vixTickerNow, 21-vix.js).
+// The figures are the live cards' (liveCardFor / liveContractsCardFor,
+// 10-revenue-summary.js), so the bar, the Live Predictor and the phone view agree.
+// A reading is { state, time, date, rev, ctr, note, tip }: state 'live' | 'stale' (a late
+// poll in market hours) | 'over' (the session's last poll) | 'final' (its actual close, or
+// the last day in the daily file); rev and ctr are { booked, pred, tip } (pred null once
+// the session is over). Revenue is at standard rates.
+// ========================
+function liveBarReading(ex, rev, ctr, orDelayed) {
+  if (rev.kind !== 'live' && rev.kind !== 'closed' && !(orDelayed && rev.kind === 'stale')) return null;
+  const open = rev.kind !== 'closed' && rev.actual == null;
+  const has = ctr && ctr.sessDate === rev.sessDate && (ctr.actual ?? ctr.booked) != null;
+  const seg = name => (rev.segs.find(s => s[0] === name) || [])[1];
   return {
-    total_revenue: m.booked, trade_date: m.sessDate, has_data: true, source: 'poll',
-    time: m.time, live: m.kind === 'live',
+    state: rev.actual != null ? 'final' : open ? rev.kind : 'over',
+    time: rev.time, date: rev.sessDate, age: rev.age,
     // BSE posts options premium later than cash: a cash-only poll is partial
-    options_pending: ex === 'bse' && !seg('Options') && seg('Cash') > 0,
+    partial: ex === 'bse' && open && !seg('Options') && seg('Cash') > 0,
+    rev: { booked: rev.actual ?? rev.booked, pred: open ? rev.pred : null, tip: liveCardTip(ex, rev) },
+    ctr: has ? { booked: ctr.actual ?? ctr.booked, pred: open && ctr.actual == null ? ctr.pred : null, tip: liveCardTip(ex, ctr) } : null,
   };
 }
 
+// The last day in the exchange's daily file (null without one)
+function liveBarLastDay(ex, data) {
+  const rows = (data && (data.daily_all || data.daily)) || [], last = rows[rows.length - 1];
+  if (!last) return null;
+  const c = contractsDailyRows([last], ex)[0];
+  return { state: 'final', date: last.date, rev: { booked: last.total_rev, pred: null, tip: 'The last full day in the daily data' },
+    ctr: c ? { booked: c.total_rev, pred: null, tip: 'The last full day in the daily data' } : null };
+}
+
 async function updateLatestRevBanner() {
-  const el = document.getElementById('latestRevBanner');
-  if (!el) return;
+  if (!document.getElementById('latestRevBanner')) return;
 
   BANNER_AT = Date.now();
   const seq = ++BANNER_SEQ;
-  let nse = null, bse = null;
+  const got = {};
+  const fromCards = orDelayed => LIVE_CARD_EXCHANGES.forEach(ex => {
+    if (got[ex]) return;
+    try { got[ex] = liveBarReading(ex, liveCardFor(ex), liveContractsCardFor(ex), orDelayed); }
+    catch (err) { console.error(`Live bar: ${ex} reading failed`, err); }
+  });
   try {
-    // 1. The live cards' reading, fetched once for both
+    // 1. The live cards' reading
     await Promise.all(LIVE_CARD_EXCHANGES.map(fetchLiveCardFiles));
-    renderLiveCards();
-    nse = bannerReadingFromCard('nse', liveCardFor('nse'));
-    bse = bannerReadingFromCard('bse', liveCardFor('bse'));
   } catch (err) {
-    console.error('Banner live reading failed:', err);
+    console.error('Live bar: fetch failed', err);
   }
+  fromCards(false);
 
-  // 2. Poll feed delayed or down: /api/revenue reads NSE & BSE directly
-  if (!nse || !bse) {
+  // 2. Poll feed delayed or down: /api/revenue reads NSE & BSE directly (revenue only)
+  if (!got.nse || !got.bse) {
     try {
       const res = await fetch('/api/revenue');
-      if (res.ok) {
-        const data = await res.json();
-        if (!nse && data.nse && data.nse.has_data) nse = data.nse;
-        if (!bse && data.bse && data.bse.has_data) bse = data.bse;
-      }
-    } catch(e) { /* fall through */ }
+      const data = res.ok ? await res.json() : {};
+      ['nse', 'bse'].forEach(ex => {
+        const r = data[ex], date = r && normalizeTradeDateJS(r.trade_date);
+        if (got[ex] || !r || !r.has_data) return;
+        const live = !r.stale_since && date === istDateOf();
+        got[ex] = { state: live ? 'live' : 'over', date, partial: live && !!r.options_pending,
+          rev: { booked: r.total_revenue, pred: null, tip: 'Read from the exchange directly: the live polls are late, so there is no projection' }, ctr: null };
+      });
+    } catch (e) { /* fall through */ }
   }
-  // …else the delayed poll the card shows (BSE's site often refuses the direct read)
-  try {
-    if (!nse) nse = bannerReadingFromCard('nse', liveCardFor('nse'), true);
-    if (!bse) bse = bannerReadingFromCard('bse', liveCardFor('bse'), true);
-  } catch (err) { /* fall through */ }
+  // …else the delayed poll (BSE's site often refuses the direct read)
+  fromCards(true);
 
-  // 3. Final fallback — latest completed day from historical dashboard JSON
-  const needNse2 = !nse || !nse.has_data;
-  const needBse2 = !bse || !bse.has_data;
-  if (needNse2 || needBse2) {
-    const [nseDash, bseDash] = await Promise.all([
-      needNse2 ? todayRatesData('nse') : null,
-      needBse2 ? todayRatesData('bse') : null,
-    ]);
-    function lastFromDash(data) {
-      if (!data) return null;
-      const daily = data.daily_all || data.daily;
-      if (!daily || !daily.length) return null;
-      const last = daily[daily.length - 1];
-      return { total_revenue: last.total_rev, trade_date: last.date, has_data: true, source: 'historical' };
-    }
-    if (needNse2) nse = lastFromDash(nseDash);
-    if (needBse2) bse = lastFromDash(bseDash);
-  }
+  // 3. The daily file's last day when it is later than a finished reading, or there is none
+  await Promise.all(LIVE_CARD_EXCHANGES.map(async ex => {
+    const r = got[ex];
+    if (r && (r.state === 'live' || r.state === 'stale')) return;
+    const day = liveBarLastDay(ex, r ? rawFor(ex) : await todayRatesData(ex));
+    if (day && (!r || day.date > r.date)) got[ex] = day;
+  }));
   if (seq !== BANNER_SEQ) return;   // a newer refresh has started
+  Object.assign(LIVE_BAR, got);
+  renderLiveBar();
+}
 
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  function formatDate(dateStr) {
-    const iso = normalizeTradeDateJS(dateStr);
-    if (!iso) return dateStr || '';
-    const d = new Date(iso + 'T00:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
-  }
+const LIVE_BAR_STATE = {
+  live: r => (r.time ? `Live ${r.time}` : 'Live'), stale: r => `Delayed, ${r.time}`,
+  over: r => `Session over, ${fmtTradeDate(r.date)}`, final: r => `Full day, ${fmtTradeDate(r.date)}`,
+};
+const LIVE_BAR_STATE_TIP = {
+  live: () => 'Latest poll', stale: r => `The last poll is ${r.age != null ? `${r.age} min old` : 'late'}`,
+  over: r => `${r.time ? `Last poll ${r.time} IST. ` : ''}The official close comes with the evening data`,
+  final: () => 'The official close, from the daily data',
+};
 
-  // LIVE only for a current reading of today's IST session: a poll the cards
-  // also show as live, or a direct read of today (not the historical fallback,
-  // not a value the poller carried forward after a failed fetch, and not
-  // yesterday's totals still showing before the open or on a holiday).
-  const todayIST = istDateOf();
-  const isToday = info => !!info && normalizeTradeDateJS(info.trade_date) === todayIST;
-  function isLiveToday(info) {
-    if (!info) return false;
-    if (info.source === 'poll') return !!info.live;
-    return info.source !== 'historical' && !info.stale_since && isToday(info);
-  }
+// One exchange's cell: name and state, then revenue and contracts, booked and projected
+function liveBarCellHTML(ex, r) {
+  const name = `<b class="lb-name">${ex.toUpperCase()}</b>`;
+  if (!r) return `<div class="lb-cell lb-cell--${ex}"><span class="lb-head"><i></i>${name}<span class="lb-state">No live feed</span></span></div>`;
+  const open = r.state === 'live' || r.state === 'stale';
+  const row = (cls, label, x, dp) => `<span class="lb-label lb-${cls}" title="${x ? x.tip : ''}">${label}</span>
+    <span class="lb-v lb-${cls}" title="${x ? x.tip : 'Not published yet'}">${x ? fmtNum(x.booked, dp) : '—'}</span>
+    <span class="lb-p lb-${cls}"${x ? ` title="${x.tip}"` : ''}>${open ? (x && x.pred != null ? fmtNum(x.pred, dp) : '—') : ''}</span>`;
+  const state = r.partial ? '<span class="lb-state lb-state--warn" title="Cash revenue only: BSE has not posted options premium for this session yet">Cash only so far</span>'
+    : `<span class="lb-state${r.state === 'stale' ? ' lb-state--warn' : ''}" title="${LIVE_BAR_STATE_TIP[r.state](r)}">${LIVE_BAR_STATE[r.state](r)}</span>`;
+  return `<div class="lb-cell lb-cell--${ex} lb--${r.state}">
+    <span class="lb-head"><i></i>${name}${state}</span><span class="lb-col">Booked</span><span class="lb-col">${open ? 'Projected' : ''}</span>
+    ${row('rev', 'Revenue, ₹ Cr', r.rev, 1)}
+    ${row('ctr', 'Contracts, Cr', r.ctr, 2)}
+  </div>`;
+}
 
-  function chip(label, info) {
-    if (!info) return '';
-    const isLive  = isLiveToday(info);
-    const partial = isLive && !!info.options_pending;
-    const liveTag = !isLive ? '' : partial
-      ? '<span class="rev-banner-live rev-banner-partial" title="Cash revenue only — BSE has not posted options premium turnover for this session yet">PARTIAL</span>'
-      : '<span class="rev-banner-live">LIVE</span>';
-    const asOf = info.time ? ' · ' + info.time + ' IST' : '';
-    return '<span class="rev-banner-chip">' +
-      '<span class="rev-banner-label">' + label + '</span>' +
-      liveTag +
-      '<span class="rev-banner-value"' + (partial ? ' title="Options premium not yet posted — cash revenue only"' : '') + '>₹ ' + Number(info.total_revenue).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' Cr</span>' +
-      '<span class="rev-banner-date"' + (info.time ? ' title="Latest live poll, the figure the Revenue Summary live line shows"' : '') + '>' + formatDate(info.trade_date) + asOf + '</span>' +
-      '</span>';
-  }
-
-  // "Today's" while either chip shows today's session in progress or at its last poll
-  const inToday = info => isToday(info) && info.source !== 'historical';
-  const title = inToday(nse) || inToday(bse) ? "Today's Revenue" : 'Latest Full Day Revenue';
-  el.innerHTML = '<span class="rev-banner-title">' + title + '</span>' + chip('NSE', nse) + chip('BSE', bse);
+// Draws the bar from the last readings (nothing before the first). The VIX cell and the
+// VIX panel's sync are fenced off, so a VIX failure never takes down the exchanges.
+function renderLiveBar() {
+  const el = document.getElementById('latestRevBanner');
+  if (!el || !Object.keys(LIVE_BAR).length) return;
+  let vix = '';
+  try { vix = vixTickerHTML(vixTickerNow()); } catch (e) { console.warn('VIX ticker failed', e); }
+  el.innerHTML = `<div class="lb-phone" aria-hidden="true"><span>Booked, then projected</span><span>Revenue, ₹ Cr</span><span>Contracts, Cr</span></div>`
+    + LIVE_CARD_EXCHANGES.map(ex => liveBarCellHTML(ex, LIVE_BAR[ex])).join('') + vix;
+  try { vixPanelSyncToday(); } catch (e) { console.warn('VIX panel sync failed', e); }
 }
 
 // ========================
@@ -264,7 +271,7 @@ function glanceTodayCard(ex, live, hourly, raw) {
   const hhmm = parseUtcTs(live.updated_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
   const samples = hourly && hourly.date === todayIST ? (hourly.samples || []) : [];
   const lastS = samples[samples.length - 1];
-  // The figure the banner and live cards show (liveCardModel: the latest hourly
+  // The figure the live bar shows (liveCardModel: the latest hourly
   // sample), so the phone never shows two "today" numbers on one screen
   const cardS = samples.filter(s => s.elapsed_minutes > 0 && s.total_revenue != null).slice(-1)[0];
   const booked = cardS ? cardS.total_revenue : rev.total_revenue;
@@ -467,7 +474,7 @@ function rebuildAll() {
     (EXCHANGE_TABS[currentExchange] || []).forEach(t => { VIEW_SOURCES[t.id] = sources; });
   }
   // buildNseCommodityMemo hides itself outside the NSE view
-  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildVixTab, buildLiveCards, buildNseCommodityMemo];
+  const common = [updateSnapshotNotice, buildFeeNote, buildRevenueSummary, buildVixTab, updateLatestRevBanner, buildNseCommodityMemo];
   const byExchange = {
     nsebse: [() => buildMarketSharePanel(['nse', 'bse']), buildMarketShareTrend, buildTradedVolume, buildContractsPremium],
     all:    [() => buildMarketSharePanel(['nse', 'bse', 'mcx']), buildContractsPremium, buildSignals, buildBasis, buildBasisTracker],
