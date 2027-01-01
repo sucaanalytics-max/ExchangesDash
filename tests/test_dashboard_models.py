@@ -1375,25 +1375,33 @@ class LiveContractsCards(unittest.TestCase):
         self.assertEqual(c["actual"], 15.0)
         self.assertAlmostEqual(c["predError"], (12.0 / 0.6) / 15.0 - 1, places=9)
 
-    def test_card_html_in_each_unit(self):
-        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveCardHTML", "fmtNum", "fmtTradeDate", "fmtSessionProgress",
-                                     "fmtElapsed", "flagTags", "rxSignedPct"]
+    def test_line_html_in_each_unit(self):
+        names = LIVE_CONTRACTS_JS + ["LIVE_CARD_UNITS", "liveLineHTML", "fmtNum", "fmtTradeDate", "flagTags", "rxSignedPct"]
         data = {"h": {"date": "2026-10-26", "day_type": "normal", "samples": [self.POLL]},
-                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE}
-        ctr = js_eval(names, "liveCardHTML('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
-        rev = js_eval(names, "liveCardHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))", data)
-        self.assertIn('<span class="lvc-unit">F&amp;O contracts</span>', ctr)
-        self.assertIn('<span class="lvc-big" title="Options 11.90 · Futures 0.10 Cr contracts">12.00</span>', ctr)
-        self.assertIn("revenue curve</span>", ctr)
-        self.assertIn("crore contracts booked of a predicted 20.00 crore contracts close", ctr)
+                "hist": {"days": self.NORMAL + self.EXPIRY}, "st": LiveCards.LIVE, "closed": LiveCards.CLOSED}
+        line = lambda expr: js_eval(names, expr, data)
+        ctr = line("liveLineHTML('nse', liveContractsCardModel(DATA.h, DATA.hist, [], DATA.st))")
+        rev = line("liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st))")
+        self.assertIn('<b>12.00 Cr contracts</b> <span class="lvl-sub">so far →</span> <b>20.00 Cr contracts</b>', ctr)
+        self.assertIn("Options 11.90 · Futures 0.10 Cr contracts", ctr)
+        self.assertIn("The shares are revenue's", ctr)
         self.assertNotIn("₹", ctr)
-        # the revenue card as it was: rupees, one decimal, no unit tag or curve chip
-        self.assertIn('title="Options ₹40.00 · Futures ₹1.00 · Cash ₹2.00 Cr">₹43.0</span>', rev)
-        self.assertIn("typical range ₹63.2–82.7 · n 3", rev)   # 43 ÷ .68 and 43 ÷ .52 (LiveCards.test_live_card)
-        self.assertNotIn("lvc-unit", rev)
-        self.assertNotIn("revenue curve", rev)
-        nocount = js_eval(names, "liveCardHTML('bse', {kind: 'nocontracts', unit: 'contracts', sessDate: '2026-10-26'})")
-        self.assertIn("No contract count in the polls", nocount)
+        self.assertIn("<b>₹43.0 Cr</b>", rev)
+        self.assertIn("predicted close", rev)
+        self.assertIn("lvl-pill--live", rev)
+        self.assertIn("Options ₹40.00 · Futures ₹1.00 · Cash ₹2.00 Cr", rev)
+        self.assertIn("Typical range ₹63.2 Cr to ₹82.7 Cr (n 3)", rev)   # 43 ÷ .68 and 43 ÷ .52 (LiveCards.test_live_card)
+        # the figure is the total: it says so while another segment is open
+        self.assertIn("total, so far", line("liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.st), 'options')"))
+        # after the close: no predicted close in the line, "today" only on the day itself
+        over = "liveLineHTML('nse', liveCardModel(DATA.h, DATA.hist, [], DATA.closed), 'total', Date.parse('%s'))"
+        same, later = line(over % "2026-10-26T12:00:00Z"), line(over % "2026-10-27T02:00:00Z")
+        self.assertIn("<b> today</b>", same)
+        self.assertIn("session over, 26 Oct", same)
+        self.assertNotIn("today", later.split(">", 1)[1])
+        self.assertNotIn("predicted close<", same)
+        nocount = js_eval(names, "liveLineHTML('bse', {kind: 'nocontracts', unit: 'contracts', sessDate: '2026-10-26'})")
+        self.assertIn("no contract count in the polls of Mon 26 Oct", nocount)
 
     def test_no_counts_in_the_polls(self):
         bare = [{"elapsed_minutes": 0, "total_revenue": 5.0}, LiveCards.POLL]

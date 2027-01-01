@@ -286,8 +286,8 @@ function vixWeeklyRows(nseRows, totals, weeks = 8, now = Date.now()) {
 }
 
 // ========================
-// LIVE INDIA VIX TICKER — a card after the live NSE / BSE cards (renderLiveCards,
-// 10-revenue-summary.js), read from the NSE poll file those cards already hold
+// LIVE INDIA VIX TICKER — after the live NSE / BSE line (renderLiveCards,
+// 10-revenue-summary.js), read from the NSE poll file that line already holds
 // (LIVE_CARD_CACHE.nse.hourly.india_vix), so it adds no fetch.
 // ========================
 
@@ -349,23 +349,17 @@ function vixIstParts(ts) {
 
 function vixTickerHTML(m) {
   if (!m) return '';
-  const name = '<span class="lvc-name">INDIA VIX</span>';
   const at = m.source === 'daily' ? { date: m.when, time: '' } : vixIstParts(m.when);
   const src = m.source === 'yfinance' ? ' (Yahoo Finance fallback)' : m.source === 'nse' ? ' (NSE)' : '';
-  const pill = m.kind === 'live' ? `<span class="lvc-pill lvc-pill--live"><i></i>Live ${at.time}</span>`
-    : m.kind === 'stale' ? `<span class="lvc-pill lvc-pill--stale" title="Last read ${escHtml(fmtTradeDate(at.date, true))} ${at.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
-      : m.kind === 'preopen' ? `<span class="lvc-pill" title="Read in the pre-open, before trading starts at 09:15 IST"><i></i>Pre-open ${at.time}</span>`
-      : `<span class="lvc-pill"><i></i>Last close · ${escHtml(fmtTradeDate(m.tradeDate || at.date, true))}</span>`;
+  const day = escHtml(fmtTradeDate(m.tradeDate || at.date, true));
+  // Live needs no tag: the time is on hover, and the exchange beside it carries one
+  const pill = m.kind === 'stale' ? `<span class="lvl-pill lvl-pill--stale" title="Last read ${escHtml(fmtTradeDate(at.date, true))} ${at.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
+      : m.kind === 'preopen' ? `<span class="lvl-pill"><i></i>Pre-open ${at.time}</span>` : '';
   const up = m.change != null && m.change >= 0;
   const chg = m.change == null ? ''
-    : `<span class="vix-chg ${up ? 'vix-chg--up' : 'vix-chg--dn'}">${up ? '▲' : '▼'}${fmtNum(Math.abs(m.change), 2)}${m.pctChange != null ? ` (${fmtNum(Math.abs(m.pctChange), 2)} %)` : ''}</span>`;
-  const foot = m.source === 'daily' ? `daily close ${escHtml(fmtTradeDate(at.date))} · ${m.change != null ? 'vs the close before' : 'no earlier close'}`
-    : `${m.kind === 'close' ? 'last read' : 'as of'} ${at.time} IST${src} · vs previous close`;
-  return `<div class="lvc lvc--vix" id="vixTicker" title="India VIX: NSE's index of expected 30-day Nifty volatility. Read with the NSE live poll (about every 5 min); the VIX sensitivity table below uses it as today's VIX">
-    <div class="lvc-top">${name}${pill}</div>
-    <div class="lvc-nums"><span class="lvc-big">${fmtNum(m.last, 2)}</span>${chg}</div>
-    <div class="lvc-foot"><span>${foot}</span></div>
-  </div>`;
+    : ` <span class="vix-chg ${up ? 'vix-chg--up' : 'vix-chg--dn'}">${up ? '▲' : '▼'}${fmtNum(Math.abs(m.change), 2)}${m.pctChange != null ? ` (${fmtNum(Math.abs(m.pctChange), 2)} %)` : ''}</span>`;
+  const when = m.source === 'daily' ? `Daily close ${escHtml(fmtTradeDate(at.date))}` : m.kind === 'close' ? `Last close · ${day}, read ${at.time} IST${src}` : `As of ${at.time} IST${src}`;
+  return `<span class="lvl lvl--vix" id="vixTicker" title="${when}; change against the previous close. India VIX is NSE's index of expected 30-day Nifty volatility, read with the NSE live poll (about every 5 min); the VIX tab uses it as today's VIX"><b class="lvl-name">India VIX</b> <b>${fmtNum(m.last, 2)}</b>${chg}${pill}</span>`;
 }
 
 // The ticker's reading from the cached NSE poll file and NSE's daily rows

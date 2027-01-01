@@ -292,8 +292,10 @@ class Wiring(unittest.TestCase):
             self.assertIn(f'id="{panel}"', vix)
             self.assertNotIn(f'id="{panel}"', revenue)
         self.assertIn('<script src="./js/29-month-phase.js"></script>', html)
-        summary = (ROOT / "dashboard" / "js" / "10-revenue-summary.js").read_text()
-        self.assertRegex(summary, re.compile(r"buildWeeklyAdrPanel\(\)[^\n]*\n\s*buildMonthPhasePanel\(\)"))
+        # Both are full panels behind the cards' links (29-revenue-patterns.js): closed in the page
+        for panel in ("weeklyAdrPanel", "revExpiryPanel", "monthPhasePanel"):
+            self.assertRegex(revenue, re.compile(rf'id="{panel}"[^>]* hidden>'))
+        self.assertLess(revenue.index('id="subtab-rev-cash"'), revenue.index('id="revCards"'))
 
 
 if __name__ == "__main__":

@@ -441,7 +441,8 @@ function feeUnitLabelFor(exs) {
     : kinds.map(k => `${groups[k].join('/')} ${FEE_BASIS_SHORT[k]}`).join(' · ');
 }
 
-// One short note under the Revenue Summary: the fee basis, the method, and
+// The Revenue Summary's full notes, inside "How the figures are counted" (#revNotes; the
+// short ones are renderRevNotes, 29-revenue-patterns.js): the fee basis, the method, and
 // what the "modelled" marker means.
 function buildFeeNote() {
   const el = document.getElementById('feeModeNote');
@@ -465,14 +466,13 @@ function buildFeeNote() {
       parts.push(`${flagTags({ modelled: true })} marks MCX history ${fmtLongDate(mh.first_date)} – ${fmtLongDate(mh.last_date)}, which is modelled (scaled to reported quarters, options split derived) and left out of YoY, QoQ, segment-mix and market-share comparisons, shown as —.`);
     }
   }
-  // The rest is reference: folded under one line, like the panels' "How this is worked out"
   const more = [];
   // Expiry-day counts (expiryCountHTML in 10-revenue-summary.js)
   if (exs.includes('nse') || exs.includes('bse')) {
     more.push(`<strong>Expiries</strong> counts the period's expiry days: each exchange's weekly index expiry (NSE Nifty, BSE Sensex) on the weekday then in force, moved to the previous trading day for a holiday; this week's counts once it has traded.${multi ? ' N = NSE, B = BSE; amber marks counts that differ, where the daily averages are not like for like.' : ''} Before 20 Nov 2024 both exchanges also had other weekly index expiries, not counted; BSE counts before the Sensex relaunch (15 May 2023) are notional.`);
   }
-  // The live cards beside the segment tabs (buildLiveCards in 10-revenue-summary.js)
-  more.push('<strong>Live cards</strong> show NSE and BSE total revenue booked so far today at standard rates (the fees in force that session), from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close and the typical-path range as on the Live Predictor tab; outside market hours they show the last session, and its actual close once the evening data is in, on the same basis. The revenue banner at the top shows the same figure, with the time of the poll.');
+  // The live line beside the segment tabs (buildLiveCards in 10-revenue-summary.js)
+  if (exs.includes('nse') || exs.includes('bse')) more.push('<strong>The live line</strong> beside the segment tabs shows NSE and BSE total revenue so far today at standard rates (the fees in force that session), from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close as on the Live Predictor tab (hover for the segments and the typical range); outside market hours it shows the last session, and its actual close once the evening data is in, on the same basis. The revenue banner at the top shows the same figure, with the time of the poll.');
   // Muhurat / DR test sessions (scripts/trading_calendar.py): left out of every
   // average and day count, listed here with their revenue
   const special = exs.flatMap(ex => (rawFor(ex)?.special_sessions || []).map(r => ({ ex, r })));
@@ -489,9 +489,7 @@ function buildFeeNote() {
     });
     more.push(`<strong>Special sessions</strong> are short sessions left out of averages, day counts and weekday figures: ${items.join('; ')}.`);
   }
-  const moreTitle = ['Expiries', 'live cards'].concat(special.length ? ['special sessions'] : []).join(', ').replace(/, ([^,]*)$/, ' and $1');
-  el.innerHTML = (parts.length ? `<p>${parts.join(' ')}</p>` : '')
-    + `<details class="rx-how fee-note-more"><summary>${moreTitle}: how they are counted</summary>${more.map(t => `<p>${t}</p>`).join('')}</details>`;
+  el.innerHTML = (parts.length ? [parts.join(' ')] : []).concat(more).map(t => `<p>${t}</p>`).join('');
   el.hidden = false;
 }
 

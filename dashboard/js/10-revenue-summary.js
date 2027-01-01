@@ -303,215 +303,6 @@ function expiryCountHTML(list) {
   return `<span class="exp-count${differ ? ' exp-diff' : ''}" title="${title}">${parts.join('<span class="exp-sep">·</span>')}</span>`;
 }
 
-// ── Month-end expiry lookups, by index into DATA.monthly/DATA.quarterly —
-// mirrors getMAvg/getQAvg's indexing scheme so the dropdown rows can reuse
-// the same mOpts/qOpts option lists and default-selection logic.
-function getExpiryDateForMonthLabel(exchange, monthLabel, dailyAll) {
-  const rec0 = dailyAll.find(r => r.fy_month === monthLabel);
-  if (!rec0) return null;
-  const monthKey = rec0.date.slice(0, 7);
-  const match = computeMonthExpiryDates(dailyAll, exchange).find(e => e.monthKey === monthKey);
-  return match ? match.expiryDate : null;
-}
-
-function getExpiryValueForMonthIdx(mIdx, exchange, segKey) {
-  const m = rsData().monthly?.[mIdx];
-  if (!m) return null;
-  const dailyAll = rsData().daily_all || [];
-  const expiryDate = getExpiryDateForMonthLabel(exchange, m.month, dailyAll);
-  const rec = expiryDate ? dailyAll.find(r => r.date === expiryDate) : null;
-  if (!rec) return null;
-  const rf = getRevFieldObj(segKey);
-  return { label: m.month, value: rec[rf.dField] || 0, flags: periodFlags(rec, segKey) };
-}
-
-function getExpiryValueForQuarterLabel(quarterLabel, exchange, segKey) {
-  if (!quarterLabel) return null;
-  const dailyAll = rsData().daily_all || [];
-  const rf = getRevFieldObj(segKey);
-  const byDate = new Map(dailyAll.map(r => [r.date, r]));
-  const recs = computeMonthExpiryDates(dailyAll, exchange)
-    .map(e => byDate.get(e.expiryDate))
-    .filter(rec => rec && rec.fy_quarter === quarterLabel);
-  const vals = recs.map(rec => rec[rf.dField] || 0);
-  if (!vals.length) return null;
-  return { label: quarterLabel, value: vals.reduce((s, v) => s + v, 0) / vals.length, flags: rowsFlags(recs, segKey) };
-}
-
-function getExpiryValueForQuarterIdx(qIdx, exchange, segKey) {
-  const q = rsData().quarterly?.[qIdx];
-  return q ? getExpiryValueForQuarterLabel(q.quarter, exchange, segKey) : null;
-}
-
-function renderExpiryMonthRow(rowNum, mIdx, exchange, segKey) {
-  const cur   = getExpiryValueForMonthIdx(mIdx, exchange, segKey);
-  const valEl = document.getElementById(`expiryMVal${rowNum}-${segKey}`);
-  const chgEl = document.getElementById(`expiryMChg${rowNum}-${segKey}`);
-  if (valEl) valEl.innerHTML = cur ? wireVal(cur.value, 2) + flagTags(cur.flags) : '—';
-  if (chgEl) {
-    // True calendar-adjacent previous month, independent of whatever the row above shows.
-    const prev = getExpiryValueForMonthIdx(mIdx - 1, exchange, segKey);
-    chgEl.innerHTML = (prev && prev.value && cur) ? wireChg((cur.value - prev.value) / prev.value) : '';
-  }
-}
-
-function renderExpiryQuarterRow(rowNum, qIdx, exchange, segKey) {
-  const cur   = getExpiryValueForQuarterIdx(qIdx, exchange, segKey);
-  const q     = rsData().quarterly?.[qIdx];
-  const valEl = document.getElementById(`expiryQVal${rowNum}-${segKey}`);
-  const chgEl = document.getElementById(`expiryQChg${rowNum}-${segKey}`);
-  const yoyEl = document.getElementById(`expiryQYoy${rowNum}-${segKey}`);
-  if (valEl) valEl.innerHTML = cur ? wireVal(cur.value, 2) + flagTags(cur.flags) : '—';
-  if (chgEl) {
-    const prev = getExpiryValueForQuarterIdx(qIdx - 1, exchange, segKey);
-    chgEl.innerHTML = (prev && prev.value && cur) ? wireChg((cur.value - prev.value) / prev.value) : '';
-  }
-  if (yoyEl) {
-    const yoyLabel = q ? getYoYQuarter(q.quarter) : null;
-    const yoyRef   = yoyLabel ? getExpiryValueForQuarterLabel(yoyLabel, exchange, segKey) : null;
-    yoyEl.innerHTML = (yoyRef && yoyRef.value && cur) ? wireChg((cur.value - yoyRef.value) / yoyRef.value) : '';
-  }
-}
-
-function syncExpiryM(rowNum, mIdx) {
-  XL_SEGS.forEach(sk => {
-    const sel = document.getElementById(`expiryM${rowNum}-${sk}`);
-    if (sel && parseInt(sel.value) !== mIdx) sel.value = mIdx;
-    renderExpiryMonthRow(rowNum, mIdx, currentExchange, sk);
-  });
-}
-
-function syncExpiryQ(rowNum, qIdx) {
-  XL_SEGS.forEach(sk => {
-    const sel = document.getElementById(`expiryQ${rowNum}-${sk}`);
-    if (sel && parseInt(sel.value) !== qIdx) sel.value = qIdx;
-    renderExpiryQuarterRow(rowNum, qIdx, currentExchange, sk);
-  });
-}
-
-function buildExpiryComparisonHTML(exchange, segKey, mOpts, qOpts) {
-  const dailyAll = rsData().daily_all || [];
-  const u = revUnit();
-  if (!dailyAll.length) return '';
-
-  const mkSel = (id, opts) => `<select class="xl-row-sel" id="${id}">${opts}</select>`;
-
-  // 8 + 6 independently selectable rows — values/deltas populated after
-  // render by wireExpiryDropdowns() (called from buildRevenueSummary), same
-  // two-pass approach the FY/Quarter/Month table already uses.
-  const monthRowsHTML = Array.from({ length: 8 }, (_, r) => `
-    <tr>
-      <td>${mkSel(`expiryM${r}-${segKey}`, mOpts)}</td>
-      <td class="wire-value" id="expiryMVal${r}-${segKey}"></td>
-      <td id="expiryMChg${r}-${segKey}"></td>
-    </tr>`).join('');
-
-  const quarterRowsHTML = Array.from({ length: 6 }, (_, r) => `
-    <tr>
-      <td>${mkSel(`expiryQ${r}-${segKey}`, qOpts)}</td>
-      <td class="wire-value" id="expiryQVal${r}-${segKey}"></td>
-      <td id="expiryQChg${r}-${segKey}"></td>
-      <td id="expiryQYoy${r}-${segKey}"></td>
-    </tr>`).join('');
-
-  const expiryWeekday = monthEndExpiryWeekdayLabel(exchange, dailyAll);
-  return `
-  <div style="margin-top:var(--space-4)">
-    <div class="xl-seg-header">${exchange.toUpperCase()} Month-End Expiry Comparison <span class="xl-seg-unit">last trading day on/before the month's last ${expiryWeekday} · ${u.unit}</span></div>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:var(--space-3)">
-      <div class="wire-table-scroll" style="flex:1;min-width:260px">
-        <table class="wire-table expiry-month-table">
-          <thead><tr><th>Month</th><th>Val (${u.short})</th><th>MoM</th></tr></thead>
-          <tbody>${monthRowsHTML}</tbody>
-        </table>
-      </div>
-      <div class="wire-table-scroll" style="flex:1;min-width:260px">
-        <table class="wire-table expiry-quarter-table">
-          <thead><tr><th>Quarter</th><th>Val (${u.short})</th><th>QoQ</th><th>YoY</th></tr></thead>
-          <tbody>${quarterRowsHTML}</tbody>
-        </table>
-      </div>
-    </div>
-  </div>`;
-}
-
-// Isolates "is month-end special" from "is this just a normal weekly expiry":
-// for each month, averages that month's OTHER weekly-expiry days (excluding
-// the month-end one itself) and compares against the month-end figure.
-function buildWeeklyVsMonthEndHTML(exchange, segKey) {
-  const rf = getRevFieldObj(segKey);
-  const dailyAll = rsData().daily_all || [];
-  if (!dailyAll.length) return '';
-  const byDate = new Map(dailyAll.map(r => [r.date, r]));
-
-  const monthEndByKey = new Map(computeMonthExpiryDates(dailyAll, exchange).map(e => [e.monthKey, e.expiryDate]));
-
-  const weeksByMonth = new Map();
-  computeWeekExpiryDates(dailyAll, exchange).forEach(w => {
-    const mk = w.expiryDate.slice(0, 7);
-    if (!weeksByMonth.has(mk)) weeksByMonth.set(mk, []);
-    weeksByMonth.get(mk).push(w.expiryDate);
-  });
-
-  const rows = [];
-  weeksByMonth.forEach((weekDates, monthKey) => {
-    const meDate = monthEndByKey.get(monthKey);
-    const meRec  = meDate ? byDate.get(meDate) : null;
-    if (!meRec) return;
-    const otherRecs = weekDates
-      .filter(d => d !== meDate)
-      .map(d => byDate.get(d))
-      .filter(Boolean);
-    const otherVals = otherRecs.map(r => r[rf.dField] || 0);
-    if (!otherVals.length) return; // month had no other weekly expiry to compare against
-    const avgWeekly = otherVals.reduce((s, v) => s + v, 0) / otherVals.length;
-    const monthEndVal = meRec[rf.dField] || 0;
-    const diff = avgWeekly ? (monthEndVal - avgWeekly) / avgWeekly : null;
-    rows.push({ monthKey, fy_month: meRec.fy_month, avgWeekly, monthEndVal, diff,
-      weeklyFlags: rowsFlags(otherRecs, segKey), monthEndFlags: periodFlags(meRec, segKey) });
-  });
-  rows.sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-  if (!rows.length) return '';
-
-  const recent = rows.slice(-12);
-  const rowsHTML = recent.map(r => `
-    <tr>
-      <td>${r.fy_month}</td>
-      <td class="wire-value">${wireVal(r.avgWeekly, 2)}${flagTags(r.weeklyFlags)}</td>
-      <td class="wire-value">${wireVal(r.monthEndVal, 2)}${flagTags(r.monthEndFlags)}</td>
-      ${wireDeltaTd(r.diff)}
-    </tr>`).join('');
-
-  // Summary rows: avg of each column over the trailing N months, drawn from the
-  // full `rows` history (not just the 12 displayed above) so "Last 3/6 Months"
-  // stay correct even if the table's own window were ever narrowed.
-  const avg = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
-  const summaryHTML = [3, 6, 12].map(n => {
-    const window = rows.slice(-n);
-    const avgWeekly = avg(window.map(r => r.avgWeekly));
-    const avgMonthEnd = avg(window.map(r => r.monthEndVal));
-    const diff = avgWeekly ? (avgMonthEnd - avgWeekly) / avgWeekly : null;
-    return `
-    <tr class="xl-r-cur">
-      <td>Last ${n} Months Avg</td>
-      <td class="wire-value">${wireVal(avgWeekly, 2)}${flagTags(mergeFlags(window.map(r => r.weeklyFlags)))}</td>
-      <td class="wire-value">${wireVal(avgMonthEnd, 2)}${flagTags(mergeFlags(window.map(r => r.monthEndFlags)))}</td>
-      ${wireDeltaTd(diff)}
-    </tr>`;
-  }).join('');
-
-  return `
-  <div style="margin-top:var(--space-4)">
-    <div class="xl-seg-header">${exchange.toUpperCase()} Weekly vs Month-End Expiry <span class="xl-seg-unit">avg of that month's other weekly expiries vs the month-end one · ${revUnit().unit}</span></div>
-    <div class="wire-table-scroll" style="margin-top:var(--space-3)">
-      <table class="wire-table wvm-table">
-        <thead><tr><th>Month</th><th>Avg Weekly Expiry</th><th>Month-End Expiry</th><th>Difference</th></tr></thead>
-        <tbody>${rowsHTML}${summaryHTML}</tbody>
-      </table>
-    </div>
-  </div>`;
-}
-
 // ── Excel-style Revenue Summary ──────────────────────────────────────────────
 
 // ── Wire-table formatters — exact match to the reference's bare-number style
@@ -1169,10 +960,6 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
 
       </div>
 
-      ${(currentExchange === 'nse' || currentExchange === 'bse')
-        ? buildExpiryComparisonHTML(currentExchange, segKey, mOpts, qOpts) + buildWeeklyVsMonthEndHTML(currentExchange, segKey)
-        : ''}
-
     </div>`;
 }
 
@@ -1300,14 +1087,10 @@ function rsPhoneSummary(ex, raw, enr, segKey) {
 }
 
 function buildRevenueSummary() {
-  // The week-on-week ADR and month phase panels below the sub-tabs are cross-exchange
-  // and load their own data (22-weekly-adr.js, 29-month-phase.js); not awaited. The VIX
-  // and ADR drivers panels are on the VIX tab (buildVixTab).
-  buildWeeklyAdrPanel().catch(err => console.warn('Weekly ADR panel failed:', err));
-  buildMonthPhasePanel().catch(err => console.warn('Month phase panel failed:', err));
   // Revenue, or the contracts view in Contracts mode (cached per exchange and data)
   RS_VIEW = contractsPageView();
   syncRevUnitControls();
+  buildRevPatterns();   // the cards below the table (29-revenue-patterns.js)
   // Contracts mode with no usable contract rows (a file without contract fields):
   // say so in the sub-tabs rather than leave the last revenue tables under Contracts labels
   if (contractsModeActive() && !rsView()?.data?.quarterly?.length) {
@@ -1434,42 +1217,21 @@ function buildRevenueSummary() {
       });
     });
 
-    // Month-End Expiry Comparison's 8 month rows + 6 quarter rows (NSE/BSE
-    // only — buildExpiryComparisonHTML returns '' for MCX, so these ids
-    // won't exist there and the optional-chained lookups below just no-op).
-    if (currentExchange === 'nse' || currentExchange === 'bse') {
-      const defaultExpiryMonthIdxs = Array.from({ length: 8 }, (_, i) => nM - 8 + i).filter(i => i >= 0);
-      const defaultExpiryQuarterIdxs = Array.from({ length: 6 }, (_, i) => nQ - 6 + i).filter(i => i >= 0);
-      defaultExpiryMonthIdxs.forEach((mi, r) => {
-        const sel = document.getElementById(`expiryM${r}-${sk}`);
-        if (!sel) return;
-        sel.value = mi;
-        renderExpiryMonthRow(r, mi, currentExchange, sk);
-        sel.addEventListener('change', function() { syncExpiryM(r, parseInt(this.value)); });
-      });
-      defaultExpiryQuarterIdxs.forEach((qi, r) => {
-        const sel = document.getElementById(`expiryQ${r}-${sk}`);
-        if (!sel) return;
-        sel.value = qi;
-        renderExpiryQuarterRow(r, qi, currentExchange, sk);
-        sel.addEventListener('change', function() { syncExpiryQ(r, parseInt(this.value)); });
-      });
-    }
   });
 }
 
 // ========================
-// LIVE CARDS — NSE and BSE today, beside the segment sub-tabs, in every view:
-// revenue booked so far, the predicted close and the typical-path range, the
-// Live Predictor tab's figures (liveCardModel, 15-live-predictor.js). The top
-// banner shows the same reading (bannerReadingFromCard, 02-banner-glance.js),
-// so both draw on one copy of these files, refreshed together: polls are read
-// again after 5 min, archives after 30 (they change daily). The India VIX
-// ticker (vixTickerHTML, 21-vix.js) follows the cards, read from the same NSE
-// poll file. Under the Revenue Summary's ₹ ADR | Contracts toggle on Contracts
-// (contractsModeActive, 23-contracts-view.js) the cards show F&O contracts
-// instead, from the same files (liveContractsCardModel); the banner and the
-// phone glance card read liveCardFor, which stays in revenue.
+// LIVE LINE — today's revenue so far and the predicted close, one line beside the
+// segment sub-tabs for each of the view's exchanges that is polled (NSE, BSE; MCX has
+// no live poll): the Live Predictor tab's figures (liveCardModel, 15-live-predictor.js),
+// with the segments and the typical range on hover. The top banner shows the same
+// reading (bannerReadingFromCard, 02-banner-glance.js), so both draw on one copy of
+// these files, refreshed together: polls are read again after 5 min, archives after 30
+// (they change daily). India VIX (vixTickerHTML, 21-vix.js) follows, read from the same
+// NSE poll file. Under the Revenue Summary's ₹ ADR | Contracts toggle on Contracts
+// (contractsModeActive, 23-contracts-view.js) the line shows F&O contracts instead,
+// from the same files (liveContractsCardModel); the banner and the phone glance card
+// read liveCardFor, which stays in revenue.
 // ========================
 const LIVE_CARD_EXCHANGES = ['nse', 'bse'];
 const LIVE_CARD_CACHE = {};
@@ -1516,7 +1278,7 @@ function liveCardFor(ex) {
   return liveCardModel(c.hourly, c.history, c.closeRows);
 }
 
-// The card in F&O contracts: the exchange's contracts rows (contractsViewFor,
+// The line in F&O contracts: the exchange's contracts rows (contractsViewFor,
 // 23-contracts-view.js) hold the official close in crore of contracts
 function liveContractsCardFor(ex) {
   const c = LIVE_CARD_CACHE[ex] || {};
@@ -1525,96 +1287,65 @@ function liveContractsCardFor(ex) {
   return liveContractsCardModel(c.hourly, c.history, closeRows);
 }
 
-// What a card's figures are in: revenue (₹ Cr) or F&O contracts (crore of
+// What the line's figures are in: revenue (₹ Cr) or F&O contracts (crore of
 // contracts, as the Revenue Summary's Contracts view)
 const LIVE_CARD_UNITS = {
   adr: {
-    fig: v => `₹${fmtNum(v, 1)}`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', words: 'crore', soFar: 'Revenue so far',
-    title: ex => `${ex.toUpperCase()} total revenue at standard rates (the fees in force that session), from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is on the same basis, so it is compared like for like`,
-    closeFoot: 'actual close at standard rates',
+    fig: v => `₹${fmtNum(v, 1)} Cr`, seg: v => `₹${fmtNum(v, 2)}`, segUnit: 'Cr', soFar: 'Revenue so far',
+    title: ex => `${ex.toUpperCase()} total revenue at standard rates (the fees in force that session), from the live polls (about every 5 min); predicted close and typical range as on the Live Predictor tab; the actual close is on the same basis`,
   },
   contracts: {
-    fig: v => fmtNum(v, 2), seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', words: 'crore contracts', soFar: 'Contracts so far',
-    title: ex => `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the predicted close is the contracts so far ÷ the median share of the day's contracts past sessions of the same type had reached by then, as the revenue card does; the actual close is from the evening data`,
-    closeFoot: 'official close from the evening data',
+    fig: v => `${fmtNum(v, 2)} Cr contracts`, seg: v => fmtNum(v, 2), segUnit: 'Cr contracts', soFar: 'Contracts so far',
+    title: ex => `${ex.toUpperCase()} F&amp;O contracts traded today (${ex === 'nse' ? 'index and stock options and futures' : 'BSE\'s one F&O count, its few futures included'}), in crore of contracts, from the live polls (about every 5 min); the predicted close is the contracts so far ÷ the median share of the day's contracts past sessions of the same type had reached by then; the actual close is from the evening data`,
   },
 };
 
-function liveCardHTML(ex, m) {
+// One exchange's reading (liveCardModel or liveContractsCardModel) as one line: so far →
+// predicted close in market hours, the last poll or the actual close after it. The
+// segments, typical range, prediction method and its caveats are in the tooltip. The
+// figure is always the total, and says so while another segment (`seg`) is open.
+function liveLineHTML(ex, m, seg = 'total', now = Date.now()) {
   const u = LIVE_CARD_UNITS[m.unit === 'contracts' ? 'contracts' : 'adr'];
-  const unitTag = m.unit === 'contracts' ? '<span class="lvc-unit">F&amp;O contracts</span>' : '';
-  const name = `<span class="lvc-name">${ex.toUpperCase()}</span>${unitTag}`;
+  const name = `<b class="lvl-name">${ex.toUpperCase()}</b>`;
+  const today = m.sessDate && m.sessDate === new Date(now + 330 * 60000).toISOString().slice(0, 10) ? ' today' : '';
   if (m.kind === 'unavailable' || m.kind === 'none' || m.kind === 'nocontracts') {
-    const msg = m.kind === 'none'
-      ? `No poll since the 09:15 open${m.sessDate ? ` on ${fmtTradeDate(m.sessDate, true)}` : ''}`
-      : m.kind === 'nocontracts'
-        ? `No contract count in the polls${m.sessDate ? ` of ${fmtTradeDate(m.sessDate, true)}` : ''}`
-        : 'Live feed unavailable';
-    return `<div class="lvc lvc--${ex}"><div class="lvc-top">${name}</div><div class="lvc-empty">${msg}</div></div>`;
+    const on = m.sessDate ? fmtTradeDate(m.sessDate, true) : '';
+    const msg = m.kind === 'none' ? `no poll since the 09:15 open${on ? ` on ${on}` : ''}`
+      : m.kind === 'nocontracts' ? `no contract count in the polls${on ? ` of ${on}` : ''}` : 'live feed unavailable';
+    return `<span class="lvl lvl--${ex}">${name} <span class="lvl-sub">${msg}</span></span>`;
   }
   const open = m.kind === 'live' || m.kind === 'stale';
-  const pill = m.kind === 'live' ? `<span class="lvc-pill lvc-pill--live"><i></i>Live ${m.time}</span>`
-    : m.kind === 'stale' ? `<span class="lvc-pill lvc-pill--stale" title="Last poll ${m.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>`
-      : `<span class="lvc-pill"><i></i>Closed · ${fmtTradeDate(m.sessDate, true)}</span>`;
-  const cr = u.fig;
-  const segTitle = m.segs.map(([k, v]) => `${k} ${u.seg(v)}`).join(' · ') + ` ${u.segUnit}`;
+  const tip = [u.title(ex), `${m.segs.map(([k, v]) => `${k} ${u.seg(v)}`).join(' · ')} ${u.segUnit}`];
+  if (m.pred != null) tip.push(`Predicted close ${u.fig(m.pred)}: ${m.method}`);
+  if (m.range) tip.push(`Typical range ${u.fig(m.range.lo)} to ${u.fig(m.range.hi)} (n ${m.range.n}): ${u.soFar.toLowerCase()} ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt}`);
   // Contracts read on the revenue's share-of-day curve until enough sessions of their own are archived
-  const curveNote = m.curve
-    ? `; the shares are revenue's: the archive has ${m.curve.have} of ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contracts so far`
-    : '';
-  const predTitle = `Predicted close: ${m.method}${curveNote}`;
-  const curveChip = m.curve
-    ? ` <span class="lvc-warn" title="Until ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contract counts are archived (${m.curve.have} so far), the predicted close and range use the share of the day's revenue past sessions had reached by now">revenue curve</span>`
-    : '';
-
-  let head, side, footL;
-  if (m.actual != null) {
-    head = `<span class="lvc-big">${cr(m.actual)}</span><span class="lvc-lbl">Cr actual close</span>
-      ${m.pred != null ? `<span class="lvc-lbl" title="${predTitle}">· predicted ${cr(m.pred)}</span>` : ''}`;
-    side = m.predError != null ? `prediction ${rxSignedPct(m.predError)} off` : '';
-    footL = `${u.closeFoot}${flagTags(m.actualFlags)}`;
-  } else {
-    head = `<span class="lvc-big" title="${segTitle}">${cr(m.booked)}</span><span class="lvc-lbl">Cr ${open ? 'booked' : 'at last poll'}</span>
-      <span class="lvc-arrow" aria-hidden="true">→</span>
-      <span class="lvc-big" title="${predTitle}">${m.pred != null ? cr(m.pred) : '—'}</span><span class="lvc-lbl">${open ? 'close' : 'predicted'}</span>`;
-    side = m.pctOfClose != null ? `${Math.round(m.pctOfClose * 100)}% of close` : '';
-    footL = m.range
-      ? `<span title="${u.soFar} ÷ the 10th–90th percentile share of the close past sessions had reached by ${m.rangeAt} · n = ${m.range.n}${curveNote}">typical range ${cr(m.range.lo)}–${u.fig(m.range.hi).replace(/^₹/, '')} · n ${m.range.n}</span>`
-        + curveChip
-        + (m.outsideRange ? ` <span class="lvc-warn" title="The live model's close (₹${fmtNum(m.predModel, 1)} Cr) is ${m.outsideRange} the range; the close shown is the share-of-day estimate, the middle of the range">live model ${m.outsideRange} range</span>` : '')
-      : m.sessionDone ? 'session complete · official close with the evening data' : 'typical range needs complete past sessions';
-  }
-  const footR = open ? fmtSessionProgress(m.elapsed) : `last poll ${m.time} IST`;
-  const b = m.bar;
-  const w = u.words;
-  const barLabel = m.actual != null
-    ? `Actual close ${cr(m.actual)} ${w}${m.pred != null ? `, predicted ${cr(m.pred)} ${w}` : ''}`
-    : `${cr(m.booked)} ${w} booked of a predicted ${m.pred != null ? cr(m.pred) : 'unknown'} ${w} close${m.range ? `, typical range ${cr(m.range.lo)} to ${cr(m.range.hi)} ${w}` : ''}`;
-  const bar = `<div class="lvc-bar" role="img" aria-label="${barLabel}">
-      <div class="lvc-fill" style="width:${(b.fill || 0).toFixed(1)}%"></div>
-      ${b.lo != null ? `<div class="lvc-band" style="left:${b.lo.toFixed(1)}%;width:${(b.hi - b.lo).toFixed(1)}%"></div>` : ''}
-      ${b.mark != null ? `<div class="lvc-mark" style="left:${b.mark.toFixed(1)}%"></div>` : ''}
-    </div>`;
-  return `<div class="lvc lvc--${ex}" title="${u.title(ex)}">
-    <div class="lvc-top">${name}${pill}<span class="lvc-side">${side}</span></div>
-    <div class="lvc-nums">${head}</div>
-    ${bar}
-    <div class="lvc-foot"><span>${footL}</span><span>${footR}</span></div>
-  </div>`;
+  if (m.curve) tip.push(`The shares are revenue's: the archive has ${m.curve.have} of ${LIVE_CONTRACTS_MIN_DAYS} ${m.curve.type.replace('_', '-')} sessions with contracts so far`);
+  if (m.outsideRange) tip.push(`The live model's close (${u.fig(m.predModel)}) is ${m.outsideRange} the range; the close shown is the share-of-day estimate, the middle of the range`);
+  if (m.predError != null) tip.push(`The prediction was ${rxSignedPct(m.predError)} off`);
+  const pill = m.kind === 'live' ? `<span class="lvl-pill lvl-pill--live"><i></i>Live ${m.time}</span>`
+    : m.kind === 'stale' ? `<span class="lvl-pill lvl-pill--stale" title="Last poll ${m.time} IST"><i></i>Delayed${m.age != null ? ` · ${m.age} min` : ''}</span>` : '';
+  const tot = seg === 'total' ? '' : 'total, ';
+  if (m.actual == null && !open) tip.push(`Last poll ${m.time} IST; the actual close comes with the evening data`);
+  const text = m.actual != null
+    ? `<b>${u.fig(m.actual)}</b> <span class="lvl-sub">${tot}actual close${flagTags(m.actualFlags)}, ${fmtTradeDate(m.sessDate)}</span>`
+    : open ? `<b>${u.fig(m.booked)}</b> <span class="lvl-sub">${tot}so far →</span> <b>${m.pred != null ? u.fig(m.pred) : '—'}</b> <span class="lvl-sub">predicted close</span>`
+      : `<b>${u.fig(m.booked)}</b> <span class="lvl-sub">${tot}session over, ${fmtTradeDate(m.sessDate)}</span>`;
+  return `<span class="lvl lvl--${ex}" title="${tip.join('. ')}">${name}${today ? `<b>${today}</b>` : ''} ${text}${pill}</span>`;
 }
 
-// Draws the cards from the shared reading (nothing before the first fetch)
+// Draws the line from the shared reading (nothing before the first fetch)
 function renderLiveCards() {
   const el = document.getElementById('liveCards');
   if (!el || !LIVE_CARD_EXCHANGES.some(ex => LIVE_CARD_CACHE[ex]?.tried)) return;
-  // India VIX after the exchange cards, from the NSE poll file just read (21-vix.js).
+  // India VIX after the exchanges, from the NSE poll file just read (21-vix.js).
   // The VIX ticker and panel sync are each fenced off, so a VIX failure never
-  // takes down the NSE/BSE cards or the banner that buildLiveCards refreshes next.
+  // takes down the NSE/BSE line or the banner that buildLiveCards refreshes next.
   let vix = '';
   try { vix = vixTickerHTML(vixTickerNow()); } catch (e) { console.warn('VIX ticker failed', e); }
   // In F&O contracts under the Revenue Summary's Contracts toggle (NSE, BSE and NSE+BSE views)
   const contracts = contractsModeActive();
-  el.innerHTML = LIVE_CARD_EXCHANGES.map(ex => liveCardHTML(ex, contracts ? liveContractsCardFor(ex) : liveCardFor(ex))).join('') + vix;
+  const shown = viewExchanges(), seg = revSegment();
+  el.innerHTML = LIVE_CARD_EXCHANGES.filter(ex => shown.includes(ex)).map(ex => liveLineHTML(ex, contracts ? liveContractsCardFor(ex) : liveCardFor(ex), seg)).join('') + vix;
   try { vixPanelSyncToday(); } catch (e) { console.warn('VIX panel sync failed', e); }
 }
 
