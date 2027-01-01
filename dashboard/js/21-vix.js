@@ -16,6 +16,8 @@
 // session are left out). MCX modelled rows are dropped.
 // Projection: ADR(V) = ADR45 × (V / VIX45)^β, ADR45 being each exchange's mean
 // revenue over its last 45 sessions and VIX45 NSE's mean VIX over its last 45.
+// Fees: every panel on the tab that shows revenue prices all its sessions at the
+// fees in force today (vixRowsAtFees), so a fee change is never read as a VIX or volume move.
 // ========================
 
 // First date a fit point may have; the sensitivity table's VIX levels; sessions
@@ -24,6 +26,46 @@
 const VIX_FIT_FROM = '2025-02-01';
 const VIX_LEVELS = [11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 25];
 const VIX_MA = 45;
+
+// Each exchange's daily rows with the sessions before its latest fee change in force today
+// (the dashboard file's fee_pricing; IST date of `now`) re-priced from turnover at today's
+// fees: { rowsByEx, fees: { ex: { from, changes, paid, adr } } }, paid and adr being the
+// 45-session ADR as charged and at today's fees. An exchange without a change keeps its rows
+// as they are and has no entry in fees. A product whose turnover is missing keeps its revenue.
+function vixRowsAtFees(rowsByEx, now = Date.now(), pricingOf = null) {
+  const today = new Date(now + 330 * 60000).toISOString().slice(0, 10);
+  const out = { rowsByEx: { ...rowsByEx }, fees: {} };
+  Object.keys(rowsByEx).forEach(ex => {
+    const rows = rowsByEx[ex], fp = pricingOf ? pricingOf(ex) : rawFor(ex)?.fee_pricing, fields = FEE_FWD_FIELDS[ex];
+    const changes = ((fp && fp.before && fp.changes) || []).filter(c => c.effective_from <= today)
+      .sort((a, b) => (a.effective_from < b.effective_from ? -1 : a.effective_from > b.effective_from ? 1 : 0));
+    if (!rows || !fields || !changes.length) return;
+    const from = changes[changes.length - 1].effective_from;
+    const rate = { ...fp.before };
+    changes.forEach(c => { rate[c.product] = c.to_rate; });
+    const priced = rows.map(r => {
+      if (!r || r.date >= from) return r;
+      const rev = k => {
+        const turn = fields.filter(([f, p]) => p === k && Number.isFinite(r[f]));
+        return turn.length ? turn.reduce((s, [f]) => s + r[f], 0) * rate[k] * 2e-7 : Number(r[`${k}_rev`]) || 0;
+      };
+      const fut = rev('fut'), opt = rev('opt'), cash = rev('cash');
+      return { ...r, fut_rev: fut, opt_rev: opt, fo_rev: fut + opt, cash_rev: cash, total_rev: fut + opt + cash };
+    });
+    out.rowsByEx[ex] = priced;
+    out.fees[ex] = { from, changes, paid: vixBase(rows), adr: vixBase(priced) };
+  });
+  return out;
+}
+
+// "BSE's sessions before 1 Jan 2027 are re-priced at its fees from that day (…)." for the
+// exchanges of exs with a fee change ('' without one); short leaves the rates out
+function vixFeeNote(fees, exs, short = false) {
+  return exs.filter(ex => fees && fees[ex]).map(ex => {
+    const f = fees[ex];
+    return ` ${ex.toUpperCase()}'s sessions before ${fmtLongDate(f.from)} are re-priced at its fees from that day${short ? '' : ` (${feeChangeText(f.changes)})`}.`;
+  }).join('');
+}
 
 // { date: vix } over NSE rows with a VIX (> 0; the pipeline stores 0 until it is fetched).
 function vixByDate(nseRows) {
@@ -348,9 +390,10 @@ let VIX_PANEL = null;     // { model, today } the panel was last drawn from (tod
 // Fits, bases, the fit samples' range of VIX ÷ VIXMA45 (exp x, over every
 // exchange's sample) and the weekly rows from each exchange's daily_all (null
 // where an exchange is missing). `now` is for weeks in progress (vixWeeklyRows).
+// `fees`: vixRowsAtFees' (rowsByEx is its rows), for the notes.
 // `focus`: the exchange whose own view this is (null in a combined view): its
 // columns lead the sensitivity table and the weekly rows carry its ADR, not the Total's.
-function vixPanelModel(rowsByEx, now = Date.now(), focus = null) {
+function vixPanelModel(rowsByEx, now = Date.now(), focus = null, fees = null) {
   const nse = rowsByEx.nse || [];
   const vmap = vixByDate(nse);
   const perEx = {};
@@ -372,7 +415,7 @@ function vixPanelModel(rowsByEx, now = Date.now(), focus = null) {
   const totals = (focus ? !perEx[focus] : missing.length) ? null
     : vixWeeklyAdrTotals(rowsByEx, weeklyAdrContext(nse, now), focus ? [focus] : VIX_EXCHANGES);
   return { perEx, vix45: vixMean(nse), range: min <= max ? { min, max } : null,
-           weekly: vixWeeklyRows(nse, totals, VIX_WEEKS, now), missing, focus,
+           weekly: vixWeeklyRows(nse, totals, VIX_WEEKS, now), missing, focus, fees,
            nseLast: nse.length ? nse[nse.length - 1].date : null };
 }
 
@@ -477,8 +520,8 @@ function vixHowHTML(model) {
     <li><b>MCX:</b> trades commodities, so India VIX (Nifty volatility) explains little of it: its β is small and its R² (VIX) near zero. Its own volatility indices are on the MCX view.</li>
     <li><b>The fits today:</b> ${VIX_EXCHANGES.map(ex => { const f = model.perEx[ex] && model.perEx[ex].fit; return f ? `${ex.toUpperCase()} β ${fmtNum(f.beta, 2)}, R² (VIX) ${fmtNum(f.r2Vix, 2)}, ${f.n} days` : `${ex.toUpperCase()} no fit`; }).join('; ')}. The chips say the same as the change in revenue that goes with a 10 % higher VIX (1.1<sup>β</sup> − 1); "weak link" marks an R² (VIX) under ${fmtNum(VIX_WEAK_R2, 2)}, where VIX says little about any one day.</li>
     <li><b>Fit:</b> per exchange by least squares on daily rows from ${rxDate(VIX_FIT_FROM)} (after SEBI's F&amp;O curbs): ln(revenue ÷ previous 45-session mean) on weekday dummies, for NSE and BSE also an expiry-day and a pre-expiry-day dummy (each exchange's weekly expiry, moved earlier for a holiday, and the session on the scheduled weekday before it; the expiry weekday changed on 1 Sep 2025, so weekday dummies alone cannot hold the expiry spike), and ln(VIX ÷ previous 45-session mean VIX). β is the elasticity; R² (VIX) is what the VIX term adds over those dummies alone. VIX is NSE's daily close, joined by date; BSE and MCX days with no NSE session are left out, and MCX's modelled rows (before 2 Sep 2024) are never used.</li>
-    <li><b>Basis:</b> total revenue at standard rates for NSE and BSE; MCX as reported (fut + opt, source values, not re-priced), whatever the exchange switcher shows.${feeStepCaveat(['nse', 'bse'])}${r ? ` Grey rows extrapolate: the model is fitted on VIX ÷ its previous 45-session mean, which ran from ${fmtNum(r.min, 2)} to ${fmtNum(r.max, 2)} in the fit sample${model.vix45 > 0 ? ` (VIX ${fmtNum(r.min * model.vix45, 2)}–${fmtNum(r.max * model.vix45, 2)} against today's VIX45 of ${fmtNum(model.vix45, 2)})` : ''}, and a grey row's VIX ÷ VIX45 lies outside that range.` : ''}</li>
-    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, the same Total as the week-on-week average daily revenue panel on the Revenue Summary. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR change is then left blank. In an exchange's own view the ADR is that exchange's alone.</li>
+    <li><b>Basis:</b> total revenue at standard rates for NSE and BSE; MCX as reported (fut + opt, source values, not re-priced), whatever the exchange switcher shows.${vixFeeNote(model.fees, VIX_EXCHANGES)}${Object.keys(model.fees || {}).length ? ' That covers the fit, the 45-session average and the weeks, so a fee change is not read as a VIX or volume move.' : ''}${r ? ` Grey rows extrapolate: the model is fitted on VIX ÷ its previous 45-session mean, which ran from ${fmtNum(r.min, 2)} to ${fmtNum(r.max, 2)} in the fit sample${model.vix45 > 0 ? ` (VIX ${fmtNum(r.min * model.vix45, 2)}–${fmtNum(r.max * model.vix45, 2)} against today's VIX45 of ${fmtNum(model.vix45, 2)})` : ''}, and a grey row's VIX ÷ VIX45 lies outside that range.` : ''}</li>
+    <li><b>Week-on-week:</b> Mon–Sun weeks of NSE sessions, daily closes only (the live VIX is not mixed in). Week-end VIX is the VIX of the week's last session (blank while that day's VIX is not in yet); changes are against the week before. Total ADR is NSE + BSE + MCX on the same basis: the sum of each exchange's average revenue per session that week, ${Object.keys(model.fees || {}).length ? 'worked out as in the Revenue Summary\'s week-on-week average daily revenue panel, which shows revenue as charged' : 'the same Total as the week-on-week average daily revenue panel on the Revenue Summary'}. A week is in progress, as in that panel, until every exchange's week in its Total is complete; its ADR change is then left blank. In an exchange's own view the ADR is that exchange's alone.</li>
   </ul>`);
 }
 
@@ -489,7 +532,7 @@ function vixSensitivityFoot(model, ticker) {
   const tickerNote = !ticker ? 'no India VIX reading, so no today row'
     : ticker.kind === 'close' ? `the latest close, ${fmtNum(ticker.last, 2)}`
       : `the ${ticker.kind === 'live' ? 'live' : ticker.kind === 'preopen' ? 'pre-open' : 'last (delayed)'} reading, ${fmtNum(ticker.last, 2)}`;
-  return `Highlighted: ${tickerNote}. ${focus ? focus.toUpperCase() : 'Total'} % is against ${focus ? 'its' : 'the summed'} 45-session ADR. Grey: beyond the range the model was fitted on${missing.length ? `. ${missing.map(e => e.toUpperCase()).join(', ')} without a fit ${missing.length === 1 ? 'is' : 'are'} left out of Total` : ''}.`;
+  return `Highlighted: ${tickerNote}. ${focus ? focus.toUpperCase() : 'Total'} % is against ${focus ? 'its' : 'the summed'} 45-session ADR. Grey: beyond the range the model was fitted on${missing.length ? `. ${missing.map(e => e.toUpperCase()).join(', ')} without a fit ${missing.length === 1 ? 'is' : 'are'} left out of Total` : ''}.${vixFeeNote(model.fees, VIX_EXCHANGES, true)}`;
 }
 
 // The week-on-week panel's footnote: what Total ADR is, or which exchange's
@@ -497,14 +540,15 @@ function vixSensitivityFoot(model, ticker) {
 function vixWeeklyFoot(model) {
   const focus = model.focus;
   const missing = (model.missing || []).filter(ex => !focus || ex === focus);
-  if (focus && !missing.length) return `${focus.toUpperCase()} ADR: its average revenue per session that week, ₹ Cr/day (${feeUnitLabelFor([focus])}). The All view has the three exchanges' Total.`;
+  if (focus && !missing.length) return `${focus.toUpperCase()} ADR: its average revenue per session that week, ₹ Cr/day (${feeUnitLabelFor([focus])}). The All view has the three exchanges' Total.${vixFeeNote(model.fees, [focus], true)}`;
   if (missing.length) {
     const names = missing.map(e => e.toUpperCase());
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
     return focus ? `ADR is blank: ${list} data couldn't be loaded. Try again in a moment.`
       : `Total ADR and its change are blank: ${list} data couldn't be loaded, and Total ADR needs NSE + BSE + MCX. Try again in a moment.`;
   }
-  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week, as in the Revenue Summary's week-on-week average daily revenue panel; "excl." marks a week an exchange's data does not have, and the ADR change then compares only Totals of the same exchanges.`;
+  const repriced = Object.keys(model.fees || {}).length > 0;
+  return `Total ADR: NSE + BSE + MCX ₹ Cr/day (${feeUnitLabelFor(VIX_EXCHANGES)}), the sum of each exchange's average per session that week${repriced ? '' : ', as in the Revenue Summary\'s week-on-week average daily revenue panel'}; "excl." marks a week an exchange's data does not have, and the ADR change then compares only Totals of the same exchanges.${vixFeeNote(model.fees, VIX_EXCHANGES, true)}`;
 }
 
 function renderVixPanel(el, model, ticker) {
@@ -538,7 +582,8 @@ function renderVixPanel(el, model, ticker) {
 
 // { last, pctBelow (share of 10-year closes below it), mean, z, adr (the view's ADR at this
 // VIX), base (its 45-session ADR), pct, lift10 (its change for a 10 % higher VIX, from the
-// 45-session average), r2 (single exchange only), n, vix45 }. ticker: vixTickerModel's;
+// 45-session average), r2 (single exchange only), n, vix45, feeFrom (the fee change's date
+// while sessions from before it are in that base, else null) }. ticker: vixTickerModel's;
 // exs: the view's exchanges; hist: vixHistModel's 10-year model or null. null without a VIX.
 function vixNowModel(ticker, model, exs, hist = null) {
   if (!ticker || !(ticker.last > 0) || !model) return null;
@@ -547,7 +592,8 @@ function vixNowModel(ticker, model, exs, hist = null) {
   const all = has.length === exs.length && model.vix45 > 0;   // never an understated sum
   const base = all ? sum(1) : null, adr = all ? sum(ticker.last / model.vix45) : null;
   const one = exs.length === 1 && all ? model.perEx[exs[0]].fit : null;
-  return { last: ticker.last, base, adr, pct: base > 0 ? adr / base - 1 : null, lift10: base > 0 ? sum(1.1) / base - 1 : null,
+  const stepped = exs.map(ex => (model.fees || {})[ex]).filter(f => f && Math.abs(f.adr / f.paid - 1) > 5e-4);
+  return { feeFrom: stepped.length ? stepped[0].from : null, last: ticker.last, base, adr, pct: base > 0 ? adr / base - 1 : null, lift10: base > 0 ? sum(1.1) / base - 1 : null,
     r2: one ? one.r2Vix : null, n: one ? one.n : null, vix45: model.vix45,
     mean: hist ? hist.mean : null, z: hist ? (ticker.last - hist.mean) / hist.sd : null,
     pctBelow: hist ? hist.rows.filter(r => r.vix < ticker.last).length / hist.rows.length : null };
@@ -570,7 +616,7 @@ function vixNowHTML(m, ticker, name) {
     rxKpi('Against 10 years', m.pctBelow == null ? '—' : `${fmtNum(m.pctBelow * 100, 0)} % <small>of days were lower</small>`,
       m.mean == null ? '10-year history not loaded' : `10-year mean ${fmtNum(m.mean, 2)} · z&nbsp;${vixHistZ(m.z)}`, { extra: vixMeter(m.pctBelow) }),
     rxKpi(`${name} ADR at this VIX`, m.adr == null ? '—' : `₹${fmtNum(m.adr, 1)} Cr`,
-      m.adr == null ? 'needs every exchange\'s data' : `${rxSignedPct(m.pct)} against the 45-session ₹${fmtNum(m.base, 1)} Cr (VIX ${fmtNum(m.vix45, 2)})`),
+      m.adr == null ? 'needs every exchange\'s data' : `${rxSignedPct(m.pct)} against the 45-session ₹${fmtNum(m.base, 1)} Cr (VIX ${fmtNum(m.vix45, 2)})${m.feeFrom ? `, at the fees from ${fmtLongDate(m.feeFrom)}` : ''}`),
     rxKpi('If VIX rises 10 %', m.lift10 == null ? '—' : `${rxSignedPct(m.lift10)} <small>${name} revenue</small>`,
       m.r2 != null ? `${weak ? 'Weak link: VIX' : 'VIX'} explains ${fmtNum(m.r2 * 100, 0)} % of its daily swings` : m.lift10 == null ? '' : 'from the 45-session average'),
   ], 'India VIX now');
@@ -583,6 +629,7 @@ function renderVixNow() {
   const ticker = vixTickerNow(), exs = viewExchanges();
   const m = VIX_PANEL ? vixNowModel(ticker, VIX_PANEL.model, exs, VIX_HIST.doc ? vixHistModel(VIX_HIST.doc, 10) : null) : null;
   el.innerHTML = vixNowHTML(m, ticker, exs.length === 3 ? 'Group' : exs.map(e => e.toUpperCase()).join(' + '));
+  renderVixWhatIf();   // the what-if slider starts from the same reading (23-vix-whatif.js)
 }
 
 // What the today row depends on: the ticker's VIX and how it is labelled
@@ -628,7 +675,8 @@ async function buildVixPanel() {
     renderVixNow();
     return;
   }
-  renderVixPanel(el, vixPanelModel(rowsByEx, Date.now(), VIX_EXCHANGES.includes(currentExchange) ? currentExchange : null), vixTickerNow());
+  const now = Date.now(), at = vixRowsAtFees(rowsByEx, now);
+  renderVixPanel(el, vixPanelModel(at.rowsByEx, now, VIX_EXCHANGES.includes(currentExchange) ? currentExchange : null, at.fees), vixTickerNow());
   renderVixNow();
   renderLiveCards();   // the ticker's daily fallback may only now have NSE's rows
 }

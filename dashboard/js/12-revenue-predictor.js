@@ -82,10 +82,11 @@ function shortQuarterRange(qs) {
   return a.fy === b.fy ? `${a.q}–${b.q} ${a.fy}` : `${a.q} ${a.fy}–${b.q} ${b.fy}`;
 }
 
-function predictorContext(ex) {
-  const q = DATA.quarterly || [];
-  const p = ENRICHED_DATA.pnl_predictor || {};
-  const cqLabel = p.quarter || DATA.summary?.current_quarter || (q.length ? q[q.length - 1].quarter : null);
+// `raw`, `enr`: the exchange's dashboard and enriched files (the view's own by default)
+function predictorContext(ex, raw = DATA, enr = ENRICHED_DATA) {
+  const q = raw.quarterly || [];
+  const p = enr.pnl_predictor || {};
+  const cqLabel = p.quarter || raw.summary?.current_quarter || (q.length ? q[q.length - 1].quarter : null);
   const cq = q.find(r => r.quarter === cqLabel) || q[q.length - 1];
   if (!cq) return null;
   const segs = PREDICTOR_SEGMENTS[ex];
@@ -97,10 +98,10 @@ function predictorContext(ex) {
   segs.forEach(k => { adr[k] = n ? banked[k] / n : 0; });
   const prev = q.find(r => r.quarter === shiftQuarter(cq.quarter, -1)) || null;
   const ly = q.find(r => r.quarter === shiftQuarter(cq.quarter, -4)) || null;
-  const daily = (DATA.daily_all || DATA.daily || []).filter(r => r.fy_quarter === cq.quarter);
+  const daily = (raw.daily_all || raw.daily || []).filter(r => r.fy_quarter === cq.quarter);
   // This quarter's Muhurat / DR-test sessions: outside every average, but
   // revenue NSE charges (the pipeline's pnl_predictor.special_rev)
-  const special = (DATA.special_sessions || []).filter(r => r.fy_quarter === cq.quarter)
+  const special = (raw.special_sessions || []).filter(r => r.fy_quarter === cq.quarter)
     .reduce((s, r) => s + (+r.total_rev || 0), 0);
   return {
     ex, segs, cq, n, banked, bankedTotal, adr, prev, ly, daily, special,

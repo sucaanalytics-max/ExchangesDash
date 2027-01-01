@@ -232,7 +232,8 @@ function vixHistMap(doc) {
   return m ? { map: Object.fromEntries(m.rows.map(r => [r.date, r.vix])), mean: m.mean, sd: m.sd } : null;
 }
 
-function vixLowRisingPanelHTML(rowsByEx, doc) {
+// rowsByEx, fees: vixRowsAtFees'
+function vixLowRisingPanelHTML(rowsByEx, doc, fees = null) {
   const v = vixHistMap(doc);
   if (!v || !rowsByEx) return '';
   const own = ['bse', 'mcx', 'nse'].includes(currentExchange) ? currentExchange : null;   // the view's exchange first
@@ -244,7 +245,7 @@ function vixLowRisingPanelHTML(rowsByEx, doc) {
     foot: `On: India VIX below its 10-year mean and the 20-session ADR at least ${fmtNum(LT_DEFAULTS.momentum.moderate, 0)} % above the 45-session ADR. Descriptive, not a backtest.`,
     how: rxHow('How this is worked out', `<ul>
       <li><b>Sessions:</b> the 26 Nov test, on every session the daily data hold: NSE and BSE from Apr 2023, MCX's actual days from Sep 2024.</li>
-      <li><b>On:</b> India VIX's z below 0 that day and the Logic Tree's Check 1 Strong or Moderate.</li>
+      <li><b>On:</b> India VIX's z below 0 that day and the Logic Tree's Check 1 Strong or Moderate.${vixFeeNote(fees, ['bse', 'mcx', 'nse'])}${Object.keys(fees || {}).length ? ' The Logic Tree itself reads revenue as charged, so its Check 1 can differ around a fee change.' : ''}</li>
       <li><b>Next 45 sessions' ADR:</b> their average revenue against that of the 45 sessions to the day tested; n is how many days have 45 sessions after them.</li>
       <li><b>Care:</b> z uses today's 10-year mean and σ, which were not known then, and the 45-session windows overlap, so neighbouring sessions are nearly the same observation.</li>
     </ul>`) });
@@ -266,7 +267,7 @@ async function buildVixHistoryPanel() {
   registerCrossPanel('vixHistory', sigs, buildVixHistoryPanel, 'vixHistoryPanel');
   const box = document.getElementById('vixLowRisingPanel');
   if (box) {
-    try { box.innerHTML = vixLowRisingPanelHTML(rowsByEx, doc); } catch (err) { console.warn('Low-VIX test failed:', err); box.innerHTML = ''; }
+    try { const at = vixRowsAtFees(rowsByEx); box.innerHTML = vixLowRisingPanelHTML(at.rowsByEx, doc, at.fees); } catch (err) { console.warn('Low-VIX test failed:', err); box.innerHTML = ''; }
   }
 }
 
@@ -420,7 +421,7 @@ async function buildCommodityVixPanel() {
 // keep a fixed height (rxFixHeight) and need only the resize every chart gets when a tab is
 // shown: redrawing them here left a canvas at its first, taller size now and then.
 function vixPanelOrder(view) {
-  const india = ['vixNowPanel', 'vixPanel', 'adrDriversPanel', 'vixHistoryPanel', 'vixLowRisingPanel'];
+  const india = ['vixNowPanel', 'vixWhatIfPanel', 'vixPanel', 'adrDriversPanel', 'vixHistoryPanel', 'vixLowRisingPanel'];
   return view === 'mcx' ? ['commodityVixPanel', 'vixIndiaHead', ...india] : [...india, 'commodityVixPanel', 'vixIndiaHead'];
 }
 
@@ -435,6 +436,7 @@ function buildVixTab() {
   buildVixHistoryPanel().catch(err => console.warn('VIX history panel failed:', err));
   buildCommodityVixPanel().catch(err => console.warn('Commodity VIX panel failed:', err));
   RX_TAB_REFRESH.vix = () => {
+    renderVixWhatIf(true);   // the Revenue Predictor's saved inputs may have changed
     const hist = document.getElementById('vixHistoryPanel');
     if (hist && hist.firstChild && VIX_HIST.doc) renderVixHistPanel(hist);
     const cvix = document.getElementById('commodityVixPanel');
