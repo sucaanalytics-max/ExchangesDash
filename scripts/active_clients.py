@@ -30,6 +30,7 @@ What the file does and does not say, and how it is stored:
     FY23 and FY24 carried the exchange total of the month they were saved in.
   - The file has no member code. A broker's rows are joined on its name without case, punctuation
     and company suffixes, plus RENAMES, a hand-kept list of renamed companies. Nothing else is merged.
+  - Proven mistakes in NSE's file (one member's count on another's row) are in NOT_ITS_COUNT.
 
 Output: dashboard/data/active_clients.json
     {updated_at, months: [{month, as_of, basis, total, listed, members, source, url, modified,
@@ -94,10 +95,16 @@ def name_key(name):
     return " ".join(w for w in words if w not in SUFFIXES) or " ".join(words)
 
 
+# A few members share a name_key, so a rename of one of them goes by the name as filed (words only):
+# Fortune Capital Services Private Limited became Flattrade (BSE member notice, 6 March 2026); the
+# other member, Fortune Capital Services, still files its own count.
+RENAMED_MEMBERS = {"FORTUNE CAPITAL SERVICES PRIVATE LIMITED": "FLATTRADE BROKING"}
+
 # name_key of an older or other name → name_key the broker is stored under (its latest name).
 # In each pair the old name stops as the new one starts with about the same count, and the two
-# are never listed in the same month with clients. Pairs that could not be shown to be one broker
-# stay apart (Flattrade: the older Fortune Capital Services still files its own count).
+# are never listed in the same month with clients, unless with the same count. Pairs that could not
+# be shown to be one broker (an old-name note of the company's, or NSE's own file carrying the same
+# count under the other name) stay apart: ISE Securities & Services / ISS Enterprise, KIFS, Zuari.
 RENAMES = {
     "RKSV SECURITIES": "UPSTOX SECURITIES",
     "NEXTBILLION TECHNOLOGY": "GROWW INVEST TECH",
@@ -129,7 +136,23 @@ RENAMES = {
     "SHREE BAHUBALI INTERNATIONAL": "SHREE BAHUBALI STOCK BROKING",
     "KISAN RATILAL CHOKSEY SHARES AND SECURITIES LIMTIED": "KRCHOKSEY SHARES AND SECURITIES",   # NSE's spelling
     "JM FINANCIAL": "JM FINANCIAL SERVICES",            # June 2024: the same count filed under both names
+    "ASE CAPITAL MARKETS": "ACML CAPITAL MARKETS",
+    "LSE SECURITIES": "LSC SECURITIES",
+    "INDUS PORTFOLIO": "INDUS SHARESHREE",
+    "NETWORTH STOCK BROKING": "MONARCH NETWORTH CAPITAL",
+    "ESCORTS SECURITIES": "SHREEYAM SECURITIES",
+    "DESTIMONEY SECURITIES": "DEALMONEY COMMODITIES",
+    "DEALMONEY SECURITIES": "DEALMONEY COMMODITIES",     # Nov 2026: the same count filed under both names
+    # NSE's current FY23 and FY24 files carry these brokers' counts under the other name
+    "DAILY GONG FINANCIAL SERVICES": "ISS ENTERPRISE",
+    "JYOTI PORTFOLIO": "JYOTI BROKING",
+    "FAIR INTERMEDIATE INVESTMENTS": "FAIR INTERMEDIATE INVESTMENT",
 }
+
+# NSE's own filing mistakes: (name_key, month) → why that count is not the broker's. Stored as not
+# published. Add one only with proof from NSE's files themselves.
+_BOI = "the count on Bank of India's row is Share India Securities' (0 before, '-' after)"
+NOT_ITS_COUNT = {("BANK OF", "2026-01"): _BOI, ("BANK OF", "2026-02"): _BOI, ("BANK OF", "2026-03"): _BOI}
 
 # name_key → the name people use (the app's, where the company's differs)
 SHORT = {
@@ -155,6 +178,9 @@ SHORT = {
 
 
 def broker_key(name):
+    member = " ".join(re.sub(r"[^A-Z0-9]+", " ", str(name).upper()).split())
+    if member in RENAMED_MEMBERS:
+        return RENAMED_MEMBERS[member]
     k = name_key(name)
     return RENAMES.get(k, k)
 
@@ -386,7 +412,8 @@ def load_store(path):
 
 def add_reading(store, r, replace=True):
     """Store one reading; True when the month is new or its figures changed."""
-    clients = {k: v for k, v in by_broker(r["members"]).items() if v[1] is not None}
+    clients = {k: v for k, v in by_broker(r["members"]).items()
+               if v[1] is not None and (k, r["month"]) not in NOT_ITS_COUNT}
     row = {k: r[k] for k in ("month", "as_of", "basis", "total", "source", "url", "modified")}
     row.update(listed=sum(n for _, n in clients.values()), members=sum(1 for _, n in clients.values() if n),
                clients=clients)
@@ -400,6 +427,18 @@ def add_reading(store, r, replace=True):
             return False
     store[r["month"]] = row
     return True
+
+
+def add_missing(store, r):
+    """Add the members a stored month lacks from NSE's current file of it (a finished year's March:
+    the first copies of March 2021 and 2022 had no Bajaj Financial Securities). Stored counts stay."""
+    m = store[r["month"]]
+    new = {k: v for k, v in by_broker(r["members"]).items() if v[1] and k not in m["clients"]
+           and (k, r["month"]) not in NOT_ITS_COUNT}
+    m["clients"].update(new)
+    m["listed"] += sum(n for _, n in new.values())
+    m["members"] += len(new)
+    return sorted(new)
 
 
 def document(store, now):
@@ -453,8 +492,10 @@ def backfill(session, store, today):
             continue
         if r:
             new = add_reading(store, r, replace=r["basis"] != "year_end")
+            added = add_missing(store, r) if r["basis"] == "year_end" and not new else []
             print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
-                  f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} (NSE, FY{fy % 100})")
+                  f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} (NSE, FY{fy % 100})"
+                  + (f", added {added}" if added else ""))
 
 
 def main(argv=None):

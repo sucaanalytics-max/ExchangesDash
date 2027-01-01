@@ -104,6 +104,15 @@ class Brokers(unittest.TestCase):
         got = ac.by_broker([("Twice Ltd", 40), ("TWICE LIMITED", 40), ("Two Ltd", 3), ("Two Pvt Ltd", 4), ("Two", None)])
         self.assertEqual({k: n for k, (_, n) in got.items()}, {"TWICE": 40, "TWO": 7})
 
+    def test_flattrade_is_fortune_capital_services_private_limited_only(self):
+        got = ac.by_broker([("FORTUNE CAPITAL SERVICES PRIVATE LIMITED", 35123), ("Fortune Capital Services", 1)])
+        self.assertEqual({k: n for k, (_, n) in got.items()}, {"FLATTRADE BROKING": 35123, "FORTUNE CAPITAL SERVICES": 1})
+        self.assertEqual(ac.broker_key("Flattrade Broking Private Limited"), "FLATTRADE BROKING")
+
+    def test_one_broker_filed_under_both_its_names_counts_once(self):
+        got = ac.by_broker([("Dealmoney Securities Private Limited", 1007), ("Dealmoney Commodities Pvt. Ltd.", 1007)])
+        self.assertEqual([n for _, n in got.values()], [1007])
+
     def test_every_rename_ends_at_a_key_that_is_not_itself_renamed(self):
         for old, new in ac.RENAMES.items():
             self.assertEqual(ac.name_key(old), old)
@@ -141,6 +150,26 @@ class Store(unittest.TestCase):
         self.assertFalse(ac.add_reading(store, r, replace=False))
         self.assertTrue(ac.add_reading(store, r))
         self.assertEqual(store["2026-11"]["clients"]["ANGEL ONE"][1], 655)
+
+
+    def test_a_count_nse_filed_on_the_wrong_row_is_not_published(self):
+        r = {"month": "2026-03", "as_of": "2026-03-31", "basis": "saved", "total": 9000, "source": "nse", "url": "",
+             "modified": "2026-04-09", "members": [("Share India Securities Limited", 8139), ("Bank Of India", 8139)]}
+        store = {}
+        ac.add_reading(store, r)
+        self.assertEqual((store["2026-03"]["listed"], list(store["2026-03"]["clients"])), (8139, ["SHARE SECURITIES"]))
+        ac.add_reading(store, {**r, "month": "2026-04"})
+        self.assertIn("BANK OF", store["2026-04"]["clients"])
+
+    def test_nses_own_march_file_adds_only_the_members_the_first_copy_lacked(self):
+        r = {"month": "2022-03", "as_of": "2022-03-31", "basis": "saved", "total": 900, "source": "archive", "url": "",
+             "modified": "2022-04-08", "members": [("Icici Securities Limited", 800)]}
+        store = {}
+        ac.add_reading(store, r)
+        later = {**r, "members": [("Icici Securities Limited", 815), ("Bajaj Financial Securities Ltd", 85), ("None Ltd", 0)]}
+        self.assertEqual(ac.add_missing(store, later), ["BAJAJ FINANCIAL SECURITIES"])
+        m = store["2022-03"]
+        self.assertEqual((m["clients"]["ICICI SECURITIES"][1], m["listed"], m["members"]), (800, 885, 2))
 
 
 class RowsOnlyTotal(unittest.TestCase):
