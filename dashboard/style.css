@@ -208,7 +208,7 @@ html, body {
 .dashboard {
   display: grid;
   grid-template-columns: 220px 1fr;
-  grid-template-rows: 34px 56px 1fr;
+  grid-template-rows: auto 56px 1fr;
   height: 100dvh;
   background: var(--color-bg);
 }
@@ -441,79 +441,82 @@ html, body {
 }
 
 /* =========================
-   LATEST REVENUE BANNER
+   LIVE BAR (js/02-banner-glance.js): NSE, BSE, MCX booked and projected, India VIX
    ========================= */
 
-.latest-rev-banner {
+.live-bar {
   grid-column: 2;
   grid-row: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  min-height: 78px;
   padding: 0 var(--space-5);
   background: var(--color-paper-warm);
   border-bottom: 1px solid var(--color-border);
-  font-family: var(--font-display);
-  font-size: 12px;
-  color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.rev-banner-title {
-  font-weight: 700;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-}
-
-.rev-banner-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 25px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-strong);
-  background: #ffffff;
-  border-radius: 0;
-  flex-shrink: 0;
-}
-
-.rev-banner-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  color: var(--color-primary);
-}
-
-.rev-banner-value {
-  font-weight: 700;
+  font: 14px/19px var(--font-body);
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
+  white-space: nowrap;
+}
+.lb-cell {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 1fr 1fr;
+  align-content: center;
+  gap: 2px 14px;
+  min-width: 0;
+  padding: 7px 18px;
+  border-left: 1px solid var(--color-border);
+  text-align: right;
+}
+.lb-cell:nth-child(2) { border-left: 0; padding-left: 0; }   /* NSE; the first child is the phone heading */
+.lb-head { display: flex; align-items: center; gap: 7px; min-width: 0; text-align: left; }
+.lb-head i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9AA0A6; }
+.lb--live .lb-head i { background: #1F9D47; }
+.lb--stale .lb-head i { background: var(--color-warning); }
+.lb-name { font-size: 12px; letter-spacing: .05em; }
+.lb-state, .lb-col { font-size: 11px; color: #62656D; }
+.lb-state { overflow: hidden; text-overflow: ellipsis; }
+.lb-state--warn { color: var(--color-warning); font-weight: 600; }
+.lb-label { font-size: 12px; color: #62656D; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.lb-v { font-weight: 700; }
+.lb-p { font-weight: 500; }
+.lb-cell--nse .lb-name, .lb-cell--nse .lb-v { color: #2563eb; }
+.lb-cell--bse .lb-name, .lb-cell--bse .lb-v { color: #c0392b; }
+.lb-cell--mcx .lb-name, .lb-cell--mcx .lb-v { color: #15803d; }
+.lb-cell--vix { grid-template-columns: auto; padding-right: 0; text-align: left; }
+.lb-cell--vix .lb-name { text-transform: uppercase; }
+.lb-vix { font-size: 16px; }
+.vix-chg--up { color: #176C2E; }
+.vix-chg--dn { color: #A01822; }
+.lb-phone { display: none; }
+
+@media (max-width: 1240px) {
+  .live-bar { padding: 0 var(--space-3); }
+  .lb-cell { gap: 2px 8px; padding-left: 12px; padding-right: 12px; }
 }
 
-.rev-banner-date {
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-
-.rev-banner-live {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--color-positive);
-  background: var(--color-positive-bg);
-  border-radius: 0;
-  padding: 1px 4px;
-  cursor: default;
-}
-
-/* Cash-only total — BSE options premium not yet posted for the session */
-.rev-banner-partial {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
+/* Narrow: one line an exchange, "booked projected" for revenue and then contracts, so the
+   bar (which stays in view while the page scrolls) leaves the page its room */
+@media (max-width: 900px) {
+  .live-bar { display: block; min-height: 0; padding: 5px 12px 6px; font-size: 13px; }
+  .lb-phone, .lb-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px 46px 50px 50px;
+    gap: 0 6px;
+    align-items: baseline;
+    padding: 1px 0;
+    border: 0;
+  }
+  .lb-phone { font-size: 11px; line-height: 15px; color: #62656D; text-align: right; }
+  .lb-phone span:first-child { text-align: left; }
+  .lb-phone span:nth-child(2) { grid-column: 2 / 4; }
+  .lb-phone span:nth-child(3) { grid-column: 4 / 6; }
+  .lb-head { align-items: baseline; }
+  .lb-head i { align-self: center; }
+  .lb-col, .lb-label { display: none; }
+  .lb-p { color: #62656D; }
+  .lb-cell--vix { display: flex; gap: 10px; }
+  .lb-vix { font-size: 14px; }
 }
 
 /* =========================
@@ -842,45 +845,6 @@ span.neutral {
   margin-bottom: var(--space-2);
 }
 .rev-subtab-row > .sub-tabs { margin-bottom: 0; }
-
-/* NSE / BSE so far → predicted close, then India VIX: text, one line on a wide screen */
-.live-cards {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 22px;
-  margin-left: auto;
-  font: 13px/1.5 var(--font-body);
-  font-variant-numeric: tabular-nums;
-  color: #16181D;
-}
-.live-cards:empty { display: none; }
-.lvl-sub { color: #62656D; }
-.lvl .vix-chg { font-weight: 400; }
-.lvl .vix-chg--up { color: #176C2E; }
-.lvl .vix-chg--dn { color: #A01822; }
-.lvl-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 2px;
-  background: #ECEEEF;
-  color: #5B5F66;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.lvl-pill i { width: 6px; height: 6px; border-radius: 50%; background: #9AA0A6; }
-.lvl-pill--live { background: #E8F3EB; color: var(--color-success); }
-.lvl-pill--live i { background: #1F9D47; }
-.lvl-pill--stale { background: var(--color-warning-bg); color: var(--color-warning); }
-.lvl-pill--stale i { background: var(--color-warning); }
-@media (max-width: 640px) {
-  .live-cards { width: 100%; margin-left: 0; }
-}
 
 .sub-content {
   display: none;
@@ -1315,153 +1279,31 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
    NSE+BSE MARKET SHARE PANEL
    ========================= */
 
-#marketSharePanel {
-  padding: var(--space-3) var(--space-4) 0;
-}
-
-.ms-panel {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-bg-card);
-  margin-bottom: var(--space-4);
-  container: mspanel / inline-size;
-}
-
-.ms-header {
-  background: #16a34a;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* One segment table a row on phones, two by two when wider, and all four side by side
-   once they fit: a table is never narrower than its columns, or its last one
-   (MCX %) runs into the next table */
-.ms-segs-row {
-  display: flex;
-  flex-wrap: wrap;
-  overflow-x: auto;
-}
-
-.ms-seg {
-  flex: 1 1 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  border-right: 1px solid var(--color-border);
-}
-
-.ms-seg:last-child {
-  border-right: none;
-}
-@container mspanel (min-width: 620px) { .ms-seg { flex-basis: 40%; } }
-/* The table with the Expiries column is wider by that column, so the period labels
-   get the same width in all four and their rows stay level */
-@container mspanel (min-width: 1070px) {
-  .ms-segs-row:not(.ms-segs-row--3) .ms-seg { flex: 1 1 250px; }
-  .ms-segs-row:not(.ms-segs-row--3) .ms-seg--exp { flex-basis: 318px; }
-}
-@container mspanel (min-width: 1140px) {   /* three exchanges: one column more */
-  .ms-segs-row--3 .ms-seg { flex: 1 1 268px; }
-  .ms-segs-row--3 .ms-seg--exp { flex-basis: 332px; }
-}
-
-.ms-seg-label {
-  background: #f0f2f5;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.ms-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.ms-table thead tr th {
-  background: #f7f8fa;
-  color: var(--color-text-faint);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 5px;
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
-  text-align: left;
-}
-
-.ms-table thead tr th:nth-child(2),
-.ms-table thead tr th:nth-child(3),
-.ms-table thead tr th:nth-child(4),
-.ms-table thead tr th:nth-child(5) {
-  text-align: right;
-}
-
-.ms-table tbody tr {
-  border-bottom: 1px solid #eef0f3;
-}
-
-.ms-table tbody tr:last-child {
-  border-bottom: none;
-}
-
-.ms-table tbody tr:hover {
-  background: var(--color-bg-elevated);
-}
-
-.ms-table tbody tr.xl-r-cur {
-  background: rgba(37, 99, 235, 0.03);
-}
-
-.ms-table tbody tr.xl-r-cur td {
-  font-weight: 600;
-}
-
-.ms-table td {
-  padding: 4px 5px;
-  white-space: nowrap;
-  vertical-align: middle;
-  color: var(--color-text);
-}
-
-.ms-table td:first-child {
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  min-width: 98px;
-  white-space: normal;   /* a tag such as "2× Thu" drops below its label when tight */
-}
-.ms-table th:first-child,
-.ms-table td:first-child { padding-left: 10px; }
-.ms-table th:last-child,
-.ms-table td:last-child { padding-right: 10px; }
-@container mspanel (max-width: 339px) {   /* the narrowest phones */
-  .ms-table td:first-child { min-width: 74px; }
-  .ms-table thead tr th, .ms-table td { padding-left: 3px; padding-right: 3px; }
-  .ms-table tr > :first-child { padding-left: 8px; }
-  .ms-table tr > :last-child { padding-right: 6px; }
-}
-
-.ms-table td:not(:first-child) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.ms-pct {
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-}
+/* One table: each period once, then a block of shares per segment (buildMarketSharePanel) */
+.msp .rp-ht { flex-wrap: wrap; gap: 2px 12px; }
+.msp-u { font-size: 12px; color: var(--rx-muted); }
+.msp-tw { margin-top: 10px; overflow-x: auto; }
+.msp-tw:focus-visible { outline: 2px solid var(--rx-model); outline-offset: -2px; }
+.msp-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.msp-t th, .msp-t td { padding: 7px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid #ECECE8; }
+.msp-t thead th { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--rx-muted); border-bottom-color: var(--rx-rule-2); vertical-align: bottom; }
+.msp-t thead th[colspan] { text-align: center; color: var(--rx-ink); border-bottom: 0; }
+.msp-t thead th.ms-nse { color: #2563eb; }
+.msp-t thead th.ms-bse { color: #c0392b; }
+.msp-t thead th.ms-mcx { color: #15803d; }
+.msp-t tbody th { font-weight: 400; color: var(--rx-ink-2); }
+.msp-t tbody td { font-weight: 600; }
+.msp-t tbody td.msp-0, .msp-t tbody td.cmp-na { font-weight: 400; color: var(--rx-muted); }
+.msp-t tr > :first-child { position: sticky; left: 0; z-index: 1; padding-left: 16px; text-align: left; background: var(--rx-surface); }
+.msp-t thead tr:last-child > :first-child { position: static; padding-left: 8px; text-align: right; }
+.msp-t tr > :last-child { padding-right: 16px; }
+/* A rule before each segment's block, and a stronger one above the months and the recent days */
+.msp-t th[colspan], .msp-t th.ms-nse, .msp-t td.ms-nse, .msp-t th[scope="row"] + td { border-left: 1px solid #ECECE8; }
+.msp-t .msp-g > * { border-top: 1px solid var(--rx-rule-2); }
+.msp-t .msp-cur > *, .msp-t .msp-cur > :first-child { background: #F2F5FC; font-weight: 600; color: var(--rx-ink); }
+.msp-t .msp-cur .ms-nse { color: #2563eb; }
+.msp-t .msp-cur .ms-bse { color: #c0392b; }
+.msp-t .msp-cur .ms-mcx { color: #15803d; }
 
 .ms-nse { color: #2563eb; }
 .ms-bse { color: #c0392b; }
@@ -1605,14 +1447,14 @@ tr.xl-r-cur td:first-child { font-weight: 700; color: #151515; }
 @media (max-width: 1024px) {
   .dashboard {
     grid-template-columns: 1fr;
-    grid-template-rows: 34px 56px 1fr;
+    grid-template-rows: auto 56px 1fr;
   }
 
   .sidebar {
     display: none;
   }
 
-  .latest-rev-banner {
+  .live-bar {
     grid-column: 1;
   }
 
@@ -1835,7 +1677,7 @@ body.mode-mtf #btnDownloadReport,
 body.mode-mtf #btnMobileReport,
 body.mode-mtf .nav-item--glance { display: none !important; }
 
-/* The banner's grid row (34px) collapses with the banner */
+/* No live bar in these modes */
 body.mode-brokers .dashboard,
 body.mode-mtf .dashboard { grid-template-rows: 0 56px 1fr; }
 
@@ -2297,20 +2139,6 @@ span.pr-neu {
     white-space: normal;
     height: auto;
   }
-
-  /* Banner: both exchange chips fit. A LIVE chip is always today, so its date
-     is dropped; a non-live chip keeps its date (the only sign it is stale). */
-  .latest-rev-banner {
-    padding: 0 var(--space-2);
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .rev-banner-title,
-  .rev-banner-live ~ .rev-banner-date {
-    display: none;
-  }
 }
 
 /* ── Revenue Summary: stack the period, weekday and quarter tables ──
@@ -2649,6 +2477,11 @@ span.pr-neu {
 /* Phones: "Exp" header, and a combined count stacks N over B, so the column
    stays narrow enough for the period selects */
 .exp-hdr-short { display: none; }
+/* "Expiries" needs about 1600 px: below that it was cut to "Expir…" */
+@media (max-width: 1600px) {
+  .xl-period-table .exp-hdr-long { display: none; }
+  .xl-period-table .exp-hdr-short { display: inline; }
+}
 @media (max-width: 640px) {
   .xl-has-exp .xl-col-period,
   .xl-exp-multi .xl-col-period { width: 42%; }
@@ -3896,7 +3729,7 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   .xl-has-ratio tr:not(.xl-col-hdr) td:nth-child(n+2):not(:has(> .xl-chg)):not(.xl-exp) { padding-left: 2px; padding-right: 4px; }
 }
 
-/* India VIX (js/21-vix.js): the ticker after the live line (.lvl above) and the
+/* India VIX (js/21-vix.js): its live bar cell (.lb-cell--vix above) and the
    VIX panel below the Revenue Summary sub-tabs. Dark values for any theme but
    data-theme="light", under the OS setting and an explicit dark theme. */
 :root {

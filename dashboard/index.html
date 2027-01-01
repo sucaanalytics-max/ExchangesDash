@@ -79,8 +79,8 @@
 
   </aside>
 
-  <!-- LATEST REVENUE BANNER -->
-  <div id="latestRevBanner" class="latest-rev-banner"></div>
+  <!-- LIVE BAR: NSE, BSE, MCX booked and projected, India VIX (js/02-banner-glance.js) -->
+  <div id="latestRevBanner" class="live-bar" role="region" aria-label="Today's live revenue and contracts"></div>
 
   <!-- HEADER -->
   <header class="header">
@@ -119,7 +119,6 @@
 
     <!-- ===================== TAB 1: REVENUE SUMMARY ===================== -->
     <section class="tab-content active" id="tab-revenue">
-      <div id="marketSharePanel" style="display:none"></div>
       <div class="rev-subtab-row">
         <div class="sub-tabs" id="revSubTabs">
           <button class="sub-tab active" data-subtab="rev-total">Total</button>
@@ -129,7 +128,6 @@
         </div>
         <!-- ₹ ADR | Contracts (NSE, BSE and NSE+BSE views; syncRevUnitControls in js/23-contracts-view.js) -->
         <div id="revUnitToggle" class="rev-unit" hidden></div>
-        <div id="liveCards" class="live-cards" aria-live="polite"></div>
       </div>
       <div class="sub-content active" id="subtab-rev-total"></div>
       <div class="sub-content" id="subtab-rev-options"></div>
@@ -145,6 +143,8 @@
       <!-- Early vs late in the month: the one-line fold (NSE, BSE), then the full panel with its tests (js/29-month-phase.js) -->
       <div id="revEarly" class="rx rp"></div>
       <div id="monthPhasePanel" class="rx rp" hidden></div>
+      <!-- All and NSE+BSE: each exchange's share by period and segment (buildMarketSharePanel in js/10-revenue-summary.js) -->
+      <div id="marketSharePanel" class="rx rp" style="display:none"></div>
       <div class="rx rp">
         <details class="rx-panel rp-d" id="revNotes">
           <summary><b>How the figures are counted</b><span></span></summary>

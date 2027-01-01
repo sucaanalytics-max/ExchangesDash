@@ -21,7 +21,7 @@ from helpers import DASHBOARD, JS_FILES, NODE, js_eval
 import bse_pipeline as bse
 import nse_pipeline as nse
 
-CV_JS = ["quarterSortKey", "FY_MONTH_ORDER", "monthSortKey", "combineRawData", "combineEnrichedData",
+CV_JS = ["quarterSortKey", "FY_MONTH_ORDER", "monthSortKey", "combineRawData", "combineEnrichedData", "alignEnriched",
          "WEEKDAYS", "CONTRACTS_PER_CRORE", "contractsNum", "contractsRound", "contractsPySum",
          "contractsWeekLabel", "contractsGroup", "contractsDailyRows", "contractsSegSummary",
          "contractsAggregates", "contractsView", "CONTRACTS_JOINED_ROWS", "contractsViewRows", "contractsRatio",
@@ -69,6 +69,11 @@ def nse_row(d, io, so, if_, sf, io_p=0.0, so_p=0.0):
 def bse_row(d, contracts, premium=0.0):
     return {**labels(date.fromisoformat(d)), "total_contracts": contracts, "options_premium_turnover": premium,
             "opt_rev": 50.0, "fut_rev": 0.0, "cash_rev": 2.0, "total_rev": 52.0}
+
+
+def mcx_row(d, total, opt=None, fut=None):
+    return {**labels(date.fromisoformat(d)), "total_rev": 5.0, "modelled": True, "total_contracts": total,
+            "opt_contracts": opt, "fut_contracts": fut}
 
 
 def run(expr, data=None):
@@ -229,8 +234,20 @@ class DailyRows(unittest.TestCase):
                 nse_row("2026-07-06", 0, 0, 0, 0)]
         self.assertEqual(run("contractsDailyRows(DATA, 'nse').map(r => r.date)", rows), ["2026-07-01"])
 
+    def test_mcx_total_with_its_split(self):
+        rows = [mcx_row("2026-07-01", 2e7, 1.8e7, 2e6), mcx_row("2026-07-02", 3e7, 2.5e7, None), mcx_row("2026-07-03", None)]
+        got = run("contractsDailyRows(DATA, 'mcx').map(r => [r.date, r.total_rev, r.opt_rev, r.fut_rev, r.modelled])", rows)
+        # the side a day lacks is its total less the other; a day without a count is left out; no modelled mark
+        self.assertEqual(got, [["2026-07-01", 2, 1.8, 0.2, None], ["2026-07-02", 3, 2.5, 0.5, None]])
+
+    def test_mcx_split_only_when_every_day_has_it(self):
+        rows = [mcx_row("2026-07-01", 2e7), mcx_row("2026-07-02", 3e7, 2.5e7, 5e6)]
+        v = run("(v => [v.data.daily_all.map(r => [r.total_rev, r.opt_rev, r.fut_rev]), v.enriched.seg_options, v.enriched.seg_futures,"
+                " v.enriched.summary_total.weekly.last5.value, v.no_premium])(contractsView({ daily_all: DATA }, 'mcx'))", rows)
+        self.assertEqual(v, [[[2, None, None], [3, None, None]], None, None, 2.5, True])
+
     def test_other_exchanges_have_no_contracts_view(self):
-        self.assertEqual(run("contractsDailyRows(DATA, 'mcx')", [bse_row("2026-07-01", 2e7)]), [])
+        self.assertEqual(run("contractsDailyRows(DATA, 'ncdex')", [bse_row("2026-07-01", 2e7)]), [])
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -380,8 +397,8 @@ class Toggle(unittest.TestCase):
         body = "return DATA.map(ex => { globalThis.currentExchange = ex; return contractsModeActive(); });"
         return js_eval(MODE_JS, with_storage(stored, body, throws), views)
 
-    def test_mode_active_only_in_nse_bse_views(self):
-        self.assertEqual(self.active("contracts"), [True, True, True, False, False, False, False])
+    def test_mode_active_in_every_exchange_view_but_all(self):
+        self.assertEqual(self.active("contracts"), [True, True, True, True, False, False, False])
 
     def test_mode_defaults_to_adr(self):
         self.assertEqual(self.active(None), [False] * len(VIEWS))
@@ -392,8 +409,8 @@ class Toggle(unittest.TestCase):
         self.assertEqual(self.active("contracts", throws=True), [False] * len(VIEWS))
 
     def test_switching_back_restores_contracts(self):
-        # Contracts in NSE, revenue in MCX (toggle hidden), Contracts again back in NSE
-        self.assertEqual(self.active("contracts", ["nse", "mcx", "all", "nse", "nsebse"]), [True, False, False, True, True])
+        # Contracts in NSE and MCX, revenue in All (toggle hidden), Contracts again back in NSE
+        self.assertEqual(self.active("contracts", ["nse", "mcx", "all", "nse", "nsebse"]), [True, True, False, True, True])
 
     def test_set_mode_persists_and_rebuilds(self):
         body = """globalThis.currentExchange = 'bse';
@@ -427,7 +444,7 @@ class Toggle(unittest.TestCase):
         self.assertEqual(con, {"key": "contracts", "unit": "Cr contracts", "short": "Cr ctr", "noun": "Contracts",
                                "wireDp": 2, "amount": "1,234.50 Cr contracts"})
         # Forced to ADR where the toggle is hidden
-        self.assertEqual(js_eval(UNIT_JS, with_storage("contracts", body), "mcx")["key"], "adr")
+        self.assertEqual(js_eval(UNIT_JS, with_storage("contracts", body), "all")["key"], "adr")
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -658,8 +675,11 @@ class Page(unittest.TestCase):
         self.assertIn("F&amp;O contracts", panel)
         self.assertNotIn("today's rates", panel)
         # BSE has no futures: the Futures share table is left out, never 0 %
-        self.assertNotIn('ms-seg-label">Futures', panel)
-        self.assertIn('ms-seg-label">Options', panel)
+        self.assertNotIn('>Futures</th>', panel)
+        self.assertIn('>Options</th>', panel)
+        self.assertNotIn("– means", panel)                               # no dash, no footnote
+        # Each period is listed once, with a block of shares per segment beside it
+        self.assertEqual(panel.count(">Last 45 Days</th>"), 1)
         # Ratio over the dates both exchanges traded options (BSE's start here)
         _, nse_rows, bse_rows = page_fixture()
         fy = nse_rows[-1]["fy"]
@@ -671,6 +691,34 @@ class Page(unittest.TestCase):
         self.assertEqual(num(h["xlFYRat0-total"]), f"{round(c / p):,}")
         self.assertTrue(snap["dataUnchanged"])
 
+    def test_combined_periods_wait_for_every_exchange(self):
+        # BSE a day into a quarter NSE has not reached: the combined months, quarters and weekday × quarter
+        # figures are those without that day; its trailing days still count it
+        fx, _, rows = page_fixture()
+        last = rows[-1]
+        ahead = next(r for r in revenue_rows(last["date"], 70) if r["fy_quarter"] != last["fy_quarter"])
+        out = bse.build_outputs(copy.deepcopy(rows) + [{**ahead, "total_contracts": 2e7, "options_premium_turnover": 4000.0}])
+        nse_side = {"raw": fx["raw"]["nse"], "enriched": fx["enr"]["nse"]}
+        expr = """((list) => ({ raw: combineRawData(list.map((e, i) => ({ exchange: 'x' + i, raw: e.raw }))),
+                                enr: combineEnrichedData(alignEnriched(list)) }))(DATA)"""
+        before = run(expr, [nse_side, {"raw": fx["raw"]["bse"], "enriched": fx["enr"]["bse"]}])
+        after = run(expr, [nse_side, {"raw": out["dashboard"], "enriched": out["enriched"]}])
+        self.assertEqual(after["raw"]["quarterly"], before["raw"]["quarterly"])
+        self.assertEqual(after["raw"]["monthly"], before["raw"]["monthly"])
+        self.assertEqual(out["dashboard"]["quarterly"][-1]["quarter"], ahead["fy_quarter"])   # BSE itself has moved on
+        quarter_keys = ("prev_q_label", "prev_q_avg", "cur_q_label", "cur_q_avg", "yoy_q_label", "yoy_q_avg", "qoq", "yoy")
+        for seg in ("summary_total", "seg_options", "seg_cash"):
+            b, a = before["enr"][seg], after["enr"][seg]
+            for block in ("quarterly", "monthly"):
+                for k in ("current", "previous"):
+                    self.assertEqual(a[block][k]["label"], b[block][k]["label"])
+                    self.assertAlmostEqual(a[block][k]["value"], b[block][k]["value"], places=3)
+            for day in b["day_of_week"]:
+                for k in quarter_keys:
+                    x, y = a["day_of_week"][day][k], b["day_of_week"][day][k]
+                    self.assertEqual(x, y) if isinstance(y, (str, type(None))) else self.assertAlmostEqual(x, y, places=3)
+        self.assertNotEqual(after["enr"]["summary_total"]["weekly"]["last5"], before["enr"]["summary_total"]["weekly"]["last5"])
+
     def test_share_panel_matches_months_by_name_when_one_exchange_is_ahead(self):
         # The same BSE history with and without one day of a new month: NSE has not reached it, so
         # the month and quarter rows do not move
@@ -680,7 +728,7 @@ class Page(unittest.TestCase):
             fx["raw"]["bse"], fx["enr"]["bse"] = out["dashboard"], out["enriched"]
             html = render("nsebse", fx=fx)[0]["html"]["marketSharePanel"]
             # Quarter and month rows; the full-year row does count the extra day
-            return [r for r in re.findall(r"<tr[^>]*>(<td>.*?)</tr>", html) if re.match(r"<td>(Q\d FY \d{4}|FY \d{4} [A-Z])", r)]
+            return [r for r in re.findall(r'<tr[^>]*>(<th scope="row">.*?)</tr>', html) if re.match(r'<th scope="row">(Q\d FY \d{4}|FY \d{4} [A-Z])', r)]
         _, _, rows = page_fixture()
         last = date.fromisoformat(rows[-1]["date"])
         ahead = next(r for r in revenue_rows(last.isoformat(), 70) if r["fy_quarter"] != rows[-1]["fy_quarter"])
@@ -729,18 +777,33 @@ class Page(unittest.TestCase):
         self.assertIn("₹ Cr · daily avg", snap["html"]["subtab-rev-total"])
         self.assertNotIn("xl-has-ratio", snap["html"]["subtab-rev-total"])
 
-    def test_contracts_stored_but_mcx_view_renders_revenue(self):
-        # A single-exchange view without contracts (MCX; NSE's files stand in for its own)
+    def mcx(self, split):
         fx = copy.deepcopy(page_fixture()[0])
-        fx["raw"]["mcx"], fx["enr"]["mcx"] = fx["raw"]["nse"], fx["enr"]["nse"]
-        snap = render("mcx", "contracts", fx=fx)[0]
-        self.assertTrue(snap["toggleHidden"])
+        rows = [{k: r[k] for k in ("date", "day", "fy", "fy_quarter", "fy_month")} for r in fx["raw"]["nse"]["daily_all"]]
+        for i, r in enumerate(rows):
+            fut, opt = 2_000_000 + i * 1000, 20_000_000 + i * 50_000
+            r.update(total_rev=10.0, opt_rev=8.0, fut_rev=2.0, modelled=False, total_contracts=fut + opt)
+            r.update({"fut_contracts": fut, "opt_contracts": opt} if split else {})
+        fx["raw"]["mcx"], fx["enr"]["mcx"] = {**fx["raw"]["nse"], "daily_all": rows}, fx["enr"]["nse"]
+        return render("mcx", "contracts", fx=fx)[0], rows
+
+    def test_mcx_contracts(self):
+        snap, rows = self.mcx(True)
+        self.assertFalse(snap["toggleHidden"])
         self.assertTrue(snap["cashHidden"])                 # MCX has no cash segment; an open Cash tab falls back to Total
         self.assertFalse(snap["cashActive"])
-        self.assertIn("₹ Cr · daily avg", snap["html"]["subtab-rev-total"])
-        self.assertIn("xlQVal0-total", snap["html"])
-        self.assertNotIn("xl-has-ratio", snap["html"]["subtab-rev-total"])
-        self.assertNotIn("Contracts", snap["html"]["subtab-rev-total"])
+        qr = quarter_rows(rows, rows[-1]["fy_quarter"])
+        for seg, key in (("total", "total_contracts"), ("options", "opt_contracts"), ("futures", "fut_contracts")):
+            html = snap["html"]
+            self.assertIn("Cr contracts · daily avg", html["subtab-rev-" + seg])
+            self.assertNotIn("xl-has-ratio", html["subtab-rev-" + seg])      # no option premium in MCX's file
+            self.assertAlmostEqual(float(num(html["xlQVal0-" + seg])), sum(r[key] for r in qr) / len(qr) / 1e7, places=2)
+
+    def test_mcx_contracts_before_the_split_is_published(self):
+        snap, _ = self.mcx(False)
+        self.assertIn("Cr contracts · daily avg", snap["html"]["subtab-rev-total"])
+        for seg in ("options", "futures"):
+            self.assertIn("arrives with MCX's next daily update", snap["html"]["subtab-rev-" + seg])
 
 
 if __name__ == "__main__":

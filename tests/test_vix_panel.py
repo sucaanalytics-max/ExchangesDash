@@ -693,56 +693,42 @@ class VixTicker(unittest.TestCase):
         self.assertNotIn("Last close", html)
 
 
-# The live cards' cycle with the VIX feature failing: the NSE/BSE cards are still
-# drawn and the banner still refreshed (renderLiveCards / buildLiveCards).
-LIVE_CARDS_HARNESS = r"""(() => {
+# The live bar with the VIX feature failing: the exchanges are still drawn (renderLiveBar).
+LIVE_BAR_HARNESS = r"""(() => {
   const el = { innerHTML: '' }, warned = [];
-  let banner = 0;
+  globalThis.LIVE_BAR = {};
   globalThis.document = { getElementById: () => el };
   globalThis.console = { ...console, warn: (msg) => warned.push(msg) };
-  globalThis.liveCardFor = ex => ex;
-  globalThis.liveContractsCardFor = ex => `ctr-${ex}`;
-  globalThis.contractsModeActive = () => !!DATA.contracts;
-  globalThis.viewExchanges = () => DATA.view || ['nse', 'bse'];
-  globalThis.revSegment = () => 'total';
-  globalThis.liveLineHTML = (ex, m) => `<card ${m}>`;
+  globalThis.liveBarCellHTML = (ex, r) => `<cell ${ex} ${r ? r.state : '-'}>`;
   globalThis.vixTickerNow = () => { if (DATA.throwNow) throw new Error('no VIX'); return {}; };
   globalThis.vixTickerHTML = () => { if (DATA.throwHtml) throw new Error('bad VIX'); return '<vix>'; };
   globalThis.vixPanelSyncToday = () => { if (DATA.throwSync) throw new Error('bad panel'); };
-  globalThis.updateLatestRevBanner = () => { banner++; };
-  LIVE_CARD_CACHE.nse = { tried: true };
-  buildLiveCards();
-  return { html: el.innerHTML, banner, warned };
+  renderLiveBar();
+  const before = el.innerHTML;
+  Object.assign(LIVE_BAR, { nse: { state: 'live' }, mcx: { state: 'over' } });
+  renderLiveBar();
+  return { before, html: el.innerHTML.slice(el.innerHTML.indexOf('<cell')), warned };
 })()"""
 
 
 @unittest.skipUnless(NODE, "node not installed")
-class LiveCardsSurviveVix(unittest.TestCase):
-    def run_cards(self, **throws):
-        return js_eval(["LIVE_CARD_EXCHANGES", "LIVE_CARD_CACHE", "renderLiveCards", "buildLiveCards"],
-                       LIVE_CARDS_HARNESS, throws)
+class LiveBarSurvivesVix(unittest.TestCase):
+    CELLS = "<cell nse live><cell bse -><cell mcx over>"
 
-    def test_cards_and_banner_with_vix_working(self):
-        out = self.run_cards()
-        self.assertEqual((out["html"], out["banner"], out["warned"]), ("<card nse><card bse><vix>", 1, []))
+    def run_bar(self, **throws):
+        return js_eval(["LIVE_CARD_EXCHANGES", "renderLiveBar"], LIVE_BAR_HARNESS, throws)
 
-    def test_cards_follow_the_contracts_toggle(self):
-        # the Revenue Summary's Contracts toggle turns the cards to contracts; the banner refresh is unchanged
-        out = self.run_cards(contracts=True)
-        self.assertEqual((out["html"], out["banner"], out["warned"]), ("<card ctr-nse><card ctr-bse><vix>", 1, []))
+    def test_three_exchanges_then_vix(self):
+        out = self.run_bar()
+        self.assertEqual((out["before"], out["html"], out["warned"]), ("", self.CELLS + "<vix>", []))
 
-    def test_only_the_view_s_exchanges(self):
-        self.assertEqual(self.run_cards(view=["bse"])["html"], "<card bse><vix>")
-        self.assertEqual(self.run_cards(view=["mcx"])["html"], "<vix>")       # MCX has no live poll
-
-    def test_cards_and_banner_when_vix_throws(self):
+    def test_exchanges_drawn_when_vix_throws(self):
         for throws in ({"throwNow": True}, {"throwHtml": True}, {"throwSync": True},
                        {"throwHtml": True, "throwSync": True}):
             with self.subTest(**throws):
-                out = self.run_cards(**throws)
-                self.assertTrue(out["html"].startswith("<card nse><card bse>"))
+                out = self.run_bar(**throws)
+                self.assertTrue(out["html"].startswith(self.CELLS))
                 self.assertEqual(out["html"].endswith("<vix>"), not (throws.get("throwNow") or throws.get("throwHtml")))
-                self.assertEqual(out["banner"], 1)
                 self.assertEqual(len(out["warned"]), len(throws))
 
 

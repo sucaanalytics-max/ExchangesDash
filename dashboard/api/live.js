@@ -7,7 +7,7 @@
  * optional: it is only needed while the repo is private.
  *
  * Query params:
- *   exchange = nse | bse | mcx   (mcx has only `live`)
+ *   exchange = nse | bse | mcx   (mcx: `live` and `hourly`)
  *   file     = live | hourly | history | share
  *
  * Example: GET /api/live?exchange=nse&file=live

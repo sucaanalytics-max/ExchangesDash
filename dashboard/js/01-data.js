@@ -471,8 +471,8 @@ function buildFeeNote() {
   if (exs.includes('nse') || exs.includes('bse')) {
     more.push(`<strong>Expiries</strong> counts the period's expiry days: each exchange's weekly index expiry (NSE Nifty, BSE Sensex) on the weekday then in force, moved to the previous trading day for a holiday; this week's counts once it has traded.${multi ? ' N = NSE, B = BSE; amber marks counts that differ, where the daily averages are not like for like.' : ''} Before 20 Nov 2024 both exchanges also had other weekly index expiries, not counted; BSE counts before the Sensex relaunch (15 May 2023) are notional.`);
   }
-  // The live line beside the segment tabs (buildLiveCards in 10-revenue-summary.js)
-  if (exs.includes('nse') || exs.includes('bse')) more.push('<strong>The live line</strong> beside the segment tabs shows NSE and BSE total revenue so far today at standard rates (the fees in force that session), from the live polls (about every 5 min, 09:15–16:00 IST), with the predicted close as on the Live Predictor tab (hover for the segments and the typical range); outside market hours it shows the last session, and its actual close once the evening data is in, on the same basis. The revenue banner at the top shows the same figure, with the time of the poll.');
+  // The live bar at the top (02-banner-glance.js)
+  more.push('<strong>The live bar</strong> at the top shows NSE, BSE and MCX revenue and contracts so far today and the projected full day. NSE and BSE are at standard rates from the live polls (about every 5 min, 09:15–16:00 IST), projected as on the Live Predictor tab; MCX is its futures and options transaction revenue, read about every 15 min until it closes at 23:30 or 23:55 IST, with its own projection. Hover a figure for its segments and method. After the close it keeps the session\'s last figures, then the official ones once the evening data is in.');
   // Muhurat / DR test sessions (scripts/trading_calendar.py): left out of every
   // average and day count, listed here with their revenue
   const special = exs.flatMap(ex => (rawFor(ex)?.special_sessions || []).map(r => ({ ex, r })));
@@ -532,17 +532,20 @@ function combineRawData(entries) {
   const segFields = ['total_rev', 'opt_rev', 'fut_rev', 'cash_rev'];
 
   // Collect all unique quarter/month keys across all exchanges
-  const qKeys = new Set(), mKeys = new Set();
-  raws.forEach(raw => {
-    (raw.quarterly || []).forEach(q => qKeys.add(q.quarter));
-    (raw.monthly   || []).forEach(m => mKeys.add(m.month));
-  });
+  // (an older period one exchange lacks still counts), up to the latest every exchange
+  // has reached: MCX can be a day ahead (it trades on past NSE and BSE's evening files), and
+  // a month or quarter only it has started would show MCX alone as the combined figure
+  const keysOf = (field, name, sortKey) => {
+    const lists = raws.map(raw => (raw[field] || []).map(x => x[name])).filter(l => l.length);
+    const end = Math.min(...lists.map(l => Math.max(...l.map(sortKey))));
+    return [...new Set(lists.flat())].filter(k => sortKey(k) <= end).sort((a, b) => sortKey(a) - sortKey(b));
+  };
 
   // For each period: sum (rev / own_days) across exchanges → combined daily avg, days=1
   // NOTE: chronological sort, not the default alphabetical .sort() — "Q4 FY 2026"
   // would otherwise string-sort after "Q1 FY 2027", scrambling the "latest N
   // periods" logic downstream (buildRevenueSummary's defQ0..defQ3).
-  const quarterly = [...qKeys].sort((a, b) => quarterSortKey(a) - quarterSortKey(b)).map(key => {
+  const quarterly = keysOf('quarterly', 'quarter', quarterSortKey).map(key => {
     const out = { quarter: key, days: 1 };
     segFields.forEach(f => {
       out[f] = raws.reduce((sum, raw) => {
@@ -554,7 +557,7 @@ function combineRawData(entries) {
     return out;
   });
 
-  const monthly = [...mKeys].sort((a, b) => monthSortKey(a) - monthSortKey(b)).map(key => {
+  const monthly = keysOf('monthly', 'month', monthSortKey).map(key => {
     const out = { month: key, trading_days: 1, days: 1 };
     segFields.forEach(f => {
       out[f] = raws.reduce((sum, raw) => {
@@ -582,7 +585,37 @@ function combineRawData(entries) {
 
 // ── Build combined ENRICHED_DATA from pre-loaded enriched JSONs ───────────────
 function buildCombinedEnrichedData(exList) {
-  return combineEnrichedData(exList.map(ex => MARKET_DATA[ex]));
+  return combineEnrichedData(alignEnriched(exList.map(ex => ({ raw: MARKET_RAW[ex], enriched: MARKET_DATA[ex] }))));
+}
+
+// Each exchange's enriched object, its month and quarter figures (and the weekday × quarter
+// ones) taken at the latest month every exchange has reached, as combineRawData's rows are.
+// An exchange a day into a new month is summarised again from its rows before it, the
+// pipelines' way (contractsSegSummary, 23-contracts-view.js); its trailing days and latest
+// weekdays stay as they are. The others are returned untouched.
+function alignEnriched(entries) {
+  const lastMonth = raw => { const d = raw?.daily_all || []; return d.length ? monthSortKey(d[d.length - 1].fy_month) : Infinity; };
+  const end = Math.min(...entries.map(e => lastMonth(e.raw)));
+  const FIELDS = { summary_total: 'total_rev', seg_options: 'opt_rev', seg_futures: 'fut_rev', seg_cash: 'cash_rev' };
+  const QUARTER_KEYS = ['prev_q_label', 'prev_q_avg', 'do_prev_q', 'cur_q_label', 'cur_q_avg', 'yoy_q_label', 'yoy_q_avg', 'qoq', 'yoy'];
+  return entries.map(({ raw, enriched }) => {
+    if (!enriched || !isFinite(end) || !(lastMonth(raw) > end) || lastMonth(raw) === Infinity) return enriched;
+    const rows = raw.daily_all.filter(r => monthSortKey(r.fy_month) <= end);
+    const newFY = rows.length && rows[rows.length - 1].fy !== raw.daily_all[raw.daily_all.length - 1].fy;
+    const out = { ...enriched };
+    Object.entries(FIELDS).forEach(([key, field]) => {
+      const seg = enriched[key];
+      if (!seg) return;
+      const at = contractsSegSummary(rows, field);
+      const dow = {};
+      Object.entries(seg.day_of_week || {}).forEach(([day, d]) => {
+        dow[day] = { ...d };
+        QUARTER_KEYS.forEach(k => { dow[day][k] = at.day_of_week[day]?.[k] ?? null; });
+      });
+      out[key] = { ...seg, quarterly: at.quarterly, monthly: at.monthly, day_of_week: dow, fy: newFY ? at.fy : seg.fy };
+    });
+    return out;
+  });
 }
 
 // The combined enriched data of a list of enriched objects; an exchange

@@ -60,10 +60,9 @@ function revPatternMap(rows, field) {
   return out;
 }
 
-// An exchange's daily rows for the open segment and unit (null: none, e.g. MCX in contracts)
+// An exchange's daily rows for the open segment and unit (null: none)
 function revPatternRows(ex, seg = revSegment()) {
   const contracts = contractsModeActive();
-  if (contracts && ex === 'mcx') return null;
   const rows = contracts ? contractsViewFor(ex)?.data?.daily_all : rawFor(ex)?.daily_all;
   return revPatternMap(rows, getRevFieldObj(seg).dField);
 }
@@ -277,12 +276,13 @@ const revEarlyLegend = () => revSwatch(RP_LIGHT, `sessions 1 to ${MP_EARLY}`) + 
 // session ({ date, session, total_rev }) in a one-exchange view, else null.
 function revNotesList({ exs, contracts, feeFrom, special, hasDr }) {
   const eq = exs.filter(e => e !== 'mcx'), mcx = exs.includes('mcx'), out = [];
-  if (contracts) out.push(['Contracts', 'Crore of F&amp;O contracts traded, a daily average. Cash has none.']);
+  if (contracts) out.push(['Contracts', `Crore of ${eq.length ? 'F&amp;O contracts' : 'contracts (lots)'} traded, a daily average. ${eq.length ? 'Cash has none.' : 'Options and futures on every commodity and index.'}`]);
   else if (eq.length) {
     out.push(['Fees', `${mcx ? 'NSE and BSE days' : 'Days'} to 31 Dec 2026 use the fees in force on that date, so earlier periods differ by volume alone. Later days use each day's own fees.${feeFrom.length
       ? ` ${feeFrom.map(f => `${f.ex.toUpperCase()}'s changed on ${rxDate(f.from)}`).join('; ')}.` : ''}`]);
   }
-  if (mcx) {
+  if (mcx && contracts) out.push(['History', "MCX's own counts on every day from January 2022, including the days before 2 Sep 2024 whose revenue is modelled. A day's count arrives the next morning."]);
+  else if (mcx) {
     out.push([eq.length ? 'MCX revenue' : 'Revenue', "Futures plus options, as MCX's own data gives it. It is not re-priced."]);
     out.push([eq.length ? 'MCX history' : 'History', 'Days before 2 Sep 2024 are modelled, marked as such, and left out of YoY and mix.']);
   }
@@ -530,7 +530,6 @@ async function buildRevPatterns() {
 document.addEventListener('click', e => {
   if (e.target.closest('#revSubTabs .sub-tab')) {
     if (REV_PATTERNS.model && REV_PATTERNS.view === currentExchange) renderRevPatterns();
-    renderLiveCards();
     return;
   }
   const b = e.target.closest('[data-rx-seg^="rp-"] button[data-value]');

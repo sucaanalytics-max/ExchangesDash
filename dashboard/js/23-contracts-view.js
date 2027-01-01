@@ -18,7 +18,11 @@
 //   NSE: options = io + so contracts, futures = if + sf, total = both;
 //   BSE: options = total_contracts (BSE publishes one F&O contract count, its
 //        few futures contracts included, so all of it counts as options),
-//        futures = null, total = options.
+//        futures = null, total = options;
+//   MCX: total = total_contracts (every commodity, options and futures), split into
+//        opt_contracts and fut_contracts; until every day of the file has the split,
+//        options and futures are null. Its counts are MCX's own on every day, so the
+//        days whose revenue is modelled are not modelled here.
 // Rows without the exchange's contract figures (BSE before 2023-04-19) are
 // left out, not counted as 0. Contracts are volumes, not fees: no fee-basis
 // label travels with them.
@@ -67,11 +71,16 @@ function contractsWeekLabel(iso) {
 
 // One exchange's daily rows in contracts. Each keeps its date labels and
 // carries opt_contracts (count) and opt_premium (₹ Cr) for contractsRatio.
-// Other exchanges (MCX) have no contracts view: [].
 function contractsDailyRows(rows, exchange) {
   const out = [];
+  // MCX's split of a day, [options, futures]; one side missing is the total less the other
+  const mcxSplit = r => {
+    const t = contractsNum(r.total_contracts), o = contractsNum(r.opt_contracts), f = contractsNum(r.fut_contracts);
+    return o == null && f == null ? null : [o == null ? t - f : o, f == null ? t - o : f];
+  };
+  const split = exchange === 'mcx' && (rows || []).every(r => !(r.total_contracts > 0) || mcxSplit(r));
   (rows || []).forEach(r => {
-    let opt, fut, premium;
+    let opt, fut, premium, total;
     if (exchange === 'nse') {
       const c = ['io_contracts', 'so_contracts', 'if_contracts', 'sf_contracts'].map(k => contractsNum(r[k]));
       if (c.includes(null)) return;
@@ -82,14 +91,20 @@ function contractsDailyRows(rows, exchange) {
       opt = contractsNum(r.total_contracts);
       fut = null;
       premium = contractsNum(r.options_premium_turnover) || 0;
+    } else if (exchange === 'mcx') {
+      total = contractsNum(r.total_contracts);
+      if (!(total > 0)) return;
+      [opt, fut] = split ? mcxSplit(r) : [null, null];
+      premium = 0;   // MCX's file has no option premium
     } else {
       return;
     }
-    if (!(opt + (fut || 0) > 0)) return;   // no contract figures that day
+    if (total == null) total = opt + (fut || 0);
+    if (!(total > 0)) return;   // no contract figures that day
     out.push({
       date: r.date, day: r.day, fy: r.fy, fy_quarter: r.fy_quarter, fy_month: r.fy_month,
-      total_rev: (opt + (fut || 0)) / CONTRACTS_PER_CRORE,
-      opt_rev: opt / CONTRACTS_PER_CRORE,
+      total_rev: total / CONTRACTS_PER_CRORE,
+      opt_rev: opt == null ? null : opt / CONTRACTS_PER_CRORE,
       fut_rev: fut == null ? null : fut / CONTRACTS_PER_CRORE,
       cash_rev: null,
       opt_contracts: opt,
@@ -257,18 +272,21 @@ function contractsAggregates(rows, dp = 4) {
 }
 
 // One exchange's contracts view from its dashboard data file. BSE has no
-// futures (seg_futures null: its Futures figures show "—", never 0), and no
-// exchange has cash in contracts (seg_cash null).
+// futures (seg_futures null: its Futures figures show "—", never 0), MCX neither
+// options nor futures until its file has the split, and no exchange has cash in
+// contracts (seg_cash null). no_premium: no contracts-per-premium column (MCX).
 function contractsView(raw, exchange) {
   const rows = contractsDailyRows(raw && raw.daily_all, exchange);
   const seg = field => contractsSegSummary(rows, field);
+  const has = field => rows.some(r => r[field] != null);
   return {
     exchange,
+    no_premium: exchange === 'mcx',
     data: contractsAggregates(rows),
     enriched: {
       summary_total: seg('total_rev'),
-      seg_options:   seg('opt_rev'),
-      seg_futures:   exchange === 'nse' ? seg('fut_rev') : null,
+      seg_options:   exchange !== 'mcx' || has('opt_rev') ? seg('opt_rev') : null,
+      seg_futures:   exchange === 'nse' || (exchange === 'mcx' && has('fut_rev')) ? seg('fut_rev') : null,
       seg_cash:      null,
     },
   };
@@ -327,24 +345,22 @@ function contractsCombined(viewNse, viewBse) {
   return {
     exchange: 'nsebse',
     data,
-    enriched: combineEnrichedData(views.map(v => v.enriched)),
+    enriched: combineEnrichedData(alignEnriched(views.map(v => ({ raw: v.data, enriched: v.enriched })))),
     fut_note: true,
   };
 }
 
 // ========================
 // ₹ ADR | CONTRACTS TOGGLE — Revenue Summary's unit, in its sub-tab row.
-// Shown in the NSE, BSE and NSE+BSE views; elsewhere (MCX, All, Brokers, MTF)
+// Shown in the NSE, BSE, MCX and NSE+BSE views; elsewhere (All, Brokers, MTF)
 // it is hidden and the page renders revenue, while the stored choice is kept
-// for the next NSE / BSE view. The choice lives in sessionStorage (every access
+// for the next view that has it. The choice lives in sessionStorage (every access
 // guarded: blocked storage means ADR, and a switch still applies in memory).
 // Contracts mode swaps what the Revenue Summary renders from (RS_VIEW in
-// 10-revenue-summary.js) and turns the live NSE / BSE line beside its sub-tabs
-// to F&O contracts so far → predicted close (liveContractsCardFor): DATA,
-// rawFor, MARKET_RAW / MARKET_DATA, every other tab, the banner and the phone
-// glance card stay in revenue.
+// 10-revenue-summary.js): DATA, rawFor, MARKET_RAW / MARKET_DATA, every other tab
+// and the phone glance card stay in revenue; the live bar shows both.
 // ========================
-const CONTRACTS_VIEW_EXCHANGES = ['nse', 'bse', 'nsebse'];
+const CONTRACTS_VIEW_EXCHANGES = ['nse', 'bse', 'nsebse', 'mcx'];
 const CONTRACTS_MODE_KEY = 'revSummaryUnit';
 // mode: 'adr' | 'contracts' once read; cache: contracts views by exchange
 const CONTRACTS_STATE = { mode: null, cache: {} };
@@ -358,7 +374,7 @@ function contractsStoredMode() {
   return CONTRACTS_STATE.mode;
 }
 
-// True when the Revenue Summary renders contracts: stored as Contracts, in an NSE / BSE view
+// True when the Revenue Summary renders contracts: stored as Contracts, in any view but All
 function contractsModeActive() {
   return contractsStoredMode() === 'contracts' && CONTRACTS_VIEW_EXCHANGES.includes(currentExchange);
 }
@@ -367,8 +383,6 @@ function setContractsMode(on) {
   CONTRACTS_STATE.mode = on ? 'contracts' : 'adr';
   try { sessionStorage.setItem(CONTRACTS_MODE_KEY, CONTRACTS_STATE.mode); } catch (e) { /* kept in memory */ }
   rebuildRevenueSummaryPage();
-  // The live line follows the unit (from the last reading: no fetch)
-  try { renderLiveCards(); } catch (e) { console.warn('Live line failed', e); }
 }
 
 // The unit the Revenue Summary's labels use. ADR keeps the page's texts as
@@ -411,7 +425,7 @@ function contractsPageView() {
   return view;
 }
 
-// The toggle (shown in NSE / BSE / NSE+BSE) and the Cash sub-tab (hidden in
+// The toggle (shown in every view but All) and the Cash sub-tab (hidden in
 // Contracts, F&O only, and in the MCX view; an open Cash tab falls back to Total). Every other
 // sub-tab stays open across a switch.
 function syncRevUnitControls() {
@@ -423,7 +437,7 @@ function syncRevUnitControls() {
     const hadFocus = !!(box.contains && document.activeElement && box.contains(document.activeElement));
     box.hidden = !shown;
     box.innerHTML = shown ? rxSeg('revunit', [['adr', '₹ ADR'], ['contracts', 'Contracts']], on ? 'contracts' : 'adr',
-      'Revenue Summary and the live line in revenue or F&O contracts') : '';
+      'Revenue Summary in revenue or F&O contracts') : '';
     if (shown) rxOnSeg(box, 'revunit', v => setContractsMode(v === 'contracts'));
     const pressed = hadFocus && box.querySelector('button[aria-pressed="true"]');
     if (pressed) pressed.focus();
