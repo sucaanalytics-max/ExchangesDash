@@ -1531,6 +1531,6 @@ function buildMarketSharePanel(exList) {
   const title = exList.map(ex => MS_META[ex].label).join(' + ') + ' Market Share';
   el.innerHTML = `<div class="ms-panel">
     <div class="ms-header">${title} <span class="xl-seg-unit">${views ? '% of combined daily avg F&amp;O contracts' : `% of combined daily avg rev · ${feeUnitLabel()}`}</span></div>
-    <div class="ms-segs-row">${segHTML}</div>
+    <div class="ms-segs-row${exList.length > 2 ? ' ms-segs-row--3' : ''}">${segHTML}</div>
   </div>`;
 }
