@@ -1,6 +1,6 @@
-// dashboard/js/19-mcx-top-commodities.js — "Top commodities by month, MCX and NSE", under the MCX view's Revenue
-// Summary, below the commodity period tables (19-mcx-commodity-ledger.js); moved there from the Competition
-// tab on 1 Jan 2027. Reads data/nse_commodity_daily.json through the Competition tab's ccLoad and helpers.
+// dashboard/js/19-mcx-top-commodities.js — "Top commodities by month, MCX and NSE", on the MCX view's
+// Commodities tab, below the commodity period tables (19-mcx-commodity-ledger.js); moved from the
+// Competition tab on 1 Jan 2027. Reads data/nse_commodity_daily.json through the Competition tab's ccLoad and helpers.
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
 const TC_VIEW = { metric: 'prem', month: null };   // month null = the latest
@@ -101,12 +101,11 @@ function ccTopTableHTML(doc, months, idx, metric) {
   </table></div>`;
 }
 
-// Fills #mcxTopCommodities; empty outside the MCX view, so it runs for every exchange
+// Fills #mcxTopCommodities on the Commodities tab
 async function buildMcxTopCommodities() {
   const root = document.getElementById('mcxTopCommodities');
   if (!root) return;
   const seq = ++tcBuildSeq;
-  if (currentExchange !== 'mcx') { root.innerHTML = ''; return; }
   try {
     await ccLoad();
   } catch (err) {
@@ -212,5 +211,5 @@ async function buildMcxTopCommodities() {
   draw();
   rxOnSeg(root, 'ccTop', v => { TC_VIEW.metric = v; draw(); });
   q('topsel').addEventListener('change', e => { TC_VIEW.month = e.target.value; draw(); });
-  RX_TAB_REFRESH.revenue = draw;
+  RX_TAB_REFRESH.commodities = draw;
 }

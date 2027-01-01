@@ -647,6 +647,7 @@ const NAV_ICONS = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
   tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>',
   target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   waterfall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><rect x="4" y="11" width="3" height="10"/><rect x="10.5" y="7" width="3" height="4"/><rect x="17" y="4" width="3" height="17"/></svg>',
   volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 18v-5M10 18V8M14 18v-7M18 18V5"/></svg>',
@@ -669,6 +670,8 @@ const NAV_ICONS = {
 // under each exchange's own view
 // VIX (js/25-vix-history.js, buildVixTab): India VIX and, under MCX and All, the
 // commodity VIX; under every exchange view, after Regression where there is one
+// Commodities (js/19-mcx-commodity-ledger.js, js/19-mcx-top-commodities.js): MCX's revenue by
+// commodity and the top commodities by month, under the MCX view
 // Traded Volume (js/23-traded-volume.js): NSE's and BSE's cash volume with delivery, and F&O
 // volume, under the NSE, BSE and NSE+BSE views (one tab; its sheet opens on the view's exchange)
 // Results Signals (js/24-signals.js) reads NSE, BSE and MCX together, so it is
@@ -707,6 +710,7 @@ const EXCHANGE_TABS = {
     { id: 'prediction', label: 'Revenue Predictor',    icon: 'prediction' },
     { id: 'share',      label: 'Regression',            icon: 'share' },
     { id: 'vix',        label: 'VIX',                 icon: 'vix' },
+    { id: 'commodities', label: 'Commodities',         icon: 'layers' },
     { id: 'valuation',  label: 'Valuation Model',       icon: 'advanced' },
     { id: 'logictree',  label: 'Logic Tree',            icon: 'tree' },
     { id: 'competition', label: 'Competition',          icon: 'versus' },
@@ -760,6 +764,7 @@ const TAB_TITLES = {
     prediction: 'Revenue Predictor',
     share: 'Regression',
     vix: 'VIX — India VIX and commodity VIX',
+    commodities: 'Commodities — silver, gold, crude oil and natural gas',
     valuation: 'Valuation Model',
     logictree: 'Logic Tree — ADR momentum × valuation, live',
     competition: 'Competition — NSE against MCX in commodity derivatives',

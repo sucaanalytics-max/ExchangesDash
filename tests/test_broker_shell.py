@@ -68,6 +68,15 @@ class Lookups(unittest.TestCase):
                 self.assertTrue(title and "VIX" in title)
                 self.assertTrue(icon)
 
+    def test_mcx_commodities_tab_sits_between_vix_and_valuation(self):
+        ids, title, icon, others = run("return [tabsFor('mcx').map(t => t.id), titlesFor('mcx').commodities, "
+                                       "NAV_ICONS[tabsFor('mcx').find(t => t.id === 'commodities').icon] != null, "
+                                       "['nse', 'bse', 'all', 'nsebse'].filter(k => tabsFor(k).some(t => t.id === 'commodities'))];")
+        i = ids.index("commodities")
+        self.assertEqual(ids[i - 1:i + 2], ["vix", "commodities", "valuation"])
+        self.assertTrue(title and icon)
+        self.assertEqual(others, [])
+
     def test_broker_tabs_are_namespaced(self):
         out = run(f"registerBrokerView({ANGEL}); return [tabsFor('broker:angel'), titlesFor('broker:angel')];")
         tabs, titles = out

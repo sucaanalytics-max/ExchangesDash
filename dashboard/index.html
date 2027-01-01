@@ -135,8 +135,6 @@
       <div class="sub-content" id="subtab-rev-options"></div>
       <div class="sub-content" id="subtab-rev-futures"></div>
       <div class="sub-content" id="subtab-rev-cash"></div>
-      <!-- MCX view only: top commodities by month, MCX and NSE (buildMcxTopCommodities in js/19-mcx-top-commodities.js) -->
-      <div id="mcxTopCommodities" class="rx"></div>
       <!-- Week-on-week average daily revenue with holiday-week normalisation: NSE, BSE, MCX and Total in every view (buildWeeklyAdrPanel in js/22-weekly-adr.js) -->
       <div id="weeklyAdrPanel" class="rx"></div>
       <!-- Early vs late in the month: sessions 1–10 against 11–25, BSE, MCX and NSE in every view (buildMonthPhasePanel in js/29-month-phase.js) -->
@@ -160,6 +158,14 @@
       <div id="vixLowRisingPanel" class="rx"></div>
       <!-- Commodity VIX: CBOE VXSLV, GVZ and OVX with 10-year mean ± σ, MCX's elasticity to each; MCX and All views (buildCommodityVixPanel in js/25-vix-history.js) -->
       <div id="commodityVixPanel" class="rx"></div>
+    </section>
+
+    <!-- TAB: Commodities, under the MCX view, between VIX and Valuation Model -->
+    <section class="tab-content" id="tab-commodities">
+      <!-- Silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
+      <div id="mcxCommodityLedger" class="mcl"></div>
+      <!-- Top commodities by month, MCX and NSE (buildMcxTopCommodities in js/19-mcx-top-commodities.js) -->
+      <div id="mcxTopCommodities" class="rx"></div>
     </section>
 
     <!-- TAB: Revenue Predictor (buildRevenuePredictor in js/12-revenue-predictor.js fills the current exchange's block) -->

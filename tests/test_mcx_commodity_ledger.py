@@ -1,4 +1,4 @@
-"""MCX Revenue Summary's commodity tables (dashboard/js/19-mcx-commodity-ledger.js), run in Node: the
+"""The MCX Commodities tab's period tables (dashboard/js/19-mcx-commodity-ledger.js), run in Node: the
 split of MCX's revenue matches the pipeline's (mcx_revenue_by_underlying), a day whose options can't be
 split stays out of the options and total averages only, and each % chg is the top row against that row."""
 
