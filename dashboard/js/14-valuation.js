@@ -193,12 +193,10 @@ async function loadValuationDefaults() {
 
 async function loadValuationDefaultsNow() {
   try {
-    const known = VALUATION_SHARED && !VALUATION_SHARED.error ? VALUATION_SHARED : null;   // a refresh or a save just read it
-    const [file, shared] = await Promise.all([
-      VALUATION_FILE || fetchDataFile('./data/valuation_inputs.json').then(r => valuationDefaultsFrom(r.json)), known || fetchValuationShared()]);
+    const [file] = await Promise.all([
+      VALUATION_FILE || fetchDataFile('./data/valuation_inputs.json').then(r => valuationDefaultsFrom(r.json)), loadValuationShared()]);
     if (!file) return { error: 'a value is missing or not a number' };
     VALUATION_FILE = file;
-    if (!known) { VALUATION_SHARED = shared; VALUATION_SHARED_AT = Date.now(); }
     const all = { ...valuationWithShared(file, VALUATION_SHARED), error: null };
     dropSupersededEdits(all);
     if (!all.sharedError || all.sharedOff) VALUATION_DEFAULTS_CACHE = all;

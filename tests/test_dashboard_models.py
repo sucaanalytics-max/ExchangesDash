@@ -826,10 +826,10 @@ class ValuationInputs(unittest.TestCase):
         self.assertEqual((got["unreadable"], got["blocked"]), ({}, {}))
 
     def test_defaults_report_a_failed_file(self):
-        names = VALUATION_JS + ["valuationWithShared", "loadValuationDefaults", "loadValuationDefaultsNow"]
+        names = VALUATION_JS + ["valuationWithShared", "loadValuationShared", "loadValuationDefaults", "loadValuationDefaultsNow"]
         body = """
           // `let`s in the dashboard; nothing is saved for everyone here (tests/test_valuation_save.py)
-          Object.assign(globalThis, { VALUATION_DEFAULTS_CACHE: null, VALUATION_DEFAULTS_LOADING: null, VALUATION_FILE: null, VALUATION_SHARED: null, VALUATION_SHARED_AT: 0 });
+          Object.assign(globalThis, { VALUATION_DEFAULTS_CACHE: null, VALUATION_DEFAULTS_LOADING: null, VALUATION_FILE: null, VALUATION_SHARED: null, VALUATION_SHARED_AT: 0, VALUATION_SHARED_LOADING: null });
           Object.assign(globalThis, { fetchValuationShared: async () => ({ saved: {}, can_save: true }), dropSupersededEdits: () => {} });
           const out = {};
           globalThis.fetchDataFile = async () => { throw new Error('./data/valuation_inputs.json: HTTP 404'); };

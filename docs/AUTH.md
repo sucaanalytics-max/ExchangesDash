@@ -56,7 +56,9 @@ the code changes nothing on its own.
 ## Saving valuation inputs for everyone
 
 `/api/valuation-inputs` stores the Valuation Model's inputs for all users (Supabase `valuation_inputs`, schema and
-change log in `valuation_sync_schema.sql`). Reading needs sign-in like the rest of the site. Saving also needs a PIN,
+change log in `valuation_sync_schema.sql`): one row per exchange, and since 2 Jan 2027 one per broker with a PAT model
+(`ANGELONE`, `GROWW`), which also holds that broker's PAT Predictor inputs. A table made before that date needs
+`valuation_inputs_brokers.sql` run once, or a broker's save is refused by the table's check (HTTP 502). Reading needs sign-in like the rest of the site. Saving also needs a PIN,
 and the saver's e-mail is stored with each change in `valuation_inputs_log`. Vercel settings, Production only (so a
 preview cannot write):
 
