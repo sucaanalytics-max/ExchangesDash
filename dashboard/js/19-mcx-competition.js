@@ -4,19 +4,19 @@
 // Shares are taken per underlying in ₹ (futures notional, options notional, options premium),
 // never per contract, since the two exchanges' contract sizes differ. A day counts only once
 // both exchanges' figures are in (MCX's per-commodity rows land the next morning), and special
-// sessions stay out. NSE's commodity transaction charges are a memo figure: never part of NSE's
+// sessions stay out. The windows, NSE's expiry cycles and the answer at the top of the tab are in
+// 19-mcx-competition-cycle.js. NSE's commodity transaction charges are a memo figure: never part of NSE's
 // revenue elsewhere on the dashboard.
 
 const CC_URL = './data/nse_commodity_daily.json';
 const CC_MAX_AGE_MS = 15 * 60 * 1000;   // re-fetch when the tab is built after this long
 const CC_DATA = { doc: null, at: 0, loading: null };   // loading: the fetch under way, shared by its callers
-const CC_VIEW = { win: '20d', und: 'all', metric: 'prem', range: '1y', grow: 'prem' };
-const CC_WINDOWS = [['day', 'Latest day'], ['20d', '20 sessions'], ['mtd', 'Month'], ['qtd', 'Quarter'], ['fytd', 'FY']];
+const CC_VIEW = { win: 'cyc', und: 'all', metric: 'prem', range: '1y', grow: 'prem' };
+const CC_WINDOWS = [['cyc', 'Last expiry cycle'], ['run', 'Since expiry'], ['day', 'Latest day'], ['mtd', 'Month'], ['qtd', 'Quarter'], ['fytd', 'FY']];
 const CC_METRICS = [['prem', 'Options premium'], ['onot', 'Options notional'], ['fut', 'Futures notional']];
 const CC_METRIC_TEXT = { prem: 'options premium', onot: 'options notional', fut: 'futures notional' };
 const CC_RANGES = [['6m', '6 M', 6], ['1y', '1 Y', 12], ['all', 'All', null]];
-const CC_CHART_UNDS = ['all', 'natgas', 'crude', 'gold', 'silver', 'electricity'];
-const CC_ROLL = 20;                     // sessions in the rolling share line
+const CC_CHART_UNDS = ['all', 'crude', 'natgas', 'gold', 'silver', 'electricity'];
 let ccBuildSeq = 0;
 
 async function ccLoad() {
@@ -109,35 +109,6 @@ function ccMonthLabel(ym) {
   return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
 }
 
-// The selected window and the one it is compared with
-function ccWindow(days, win) {
-  if (!days.length) return null;
-  const last = days[days.length - 1].date;
-  const by = fn => {
-    const cur = fn(last), groups = [...new Set(days.map(r => fn(r.date)))];
-    const prevKey = groups[groups.indexOf(cur) - 1];
-    return { rows: days.filter(r => fn(r.date) === cur), prev: prevKey ? days.filter(r => fn(r.date) === prevKey) : [], key: cur, prevKey };
-  };
-  if (win === 'day') {
-    return { rows: days.slice(-1), prev: days.slice(-2, -1), label: rxDate(last),
-      prevLabel: days.length > 1 ? rxDate(days[days.length - 2].date) : '' };
-  }
-  if (win === '20d') {
-    const rows = days.slice(-20), prev = days.slice(-40, -20);
-    return { rows, prev, label: `${rxDate(rows[0].date)} – ${rxDate(last)}`, prevLabel: prev.length ? 'the 20 before' : '' };
-  }
-  if (win === 'mtd') {
-    const w = by(d => d.slice(0, 7));
-    return { ...w, label: `${ccMonthLabel(w.key)} to date`, prevLabel: w.prevKey ? ccMonthLabel(w.prevKey) : '' };
-  }
-  if (win === 'qtd') {
-    const w = by(ccQuarter);
-    return { ...w, label: `${ccQuarterLabel(w.key)} to date`, prevLabel: w.prevKey ? ccQuarterLabel(w.prevKey) : '' };
-  }
-  const w = by(ccFy);
-  return { ...w, label: `FY ${w.key} to date`, prevLabel: w.prevKey ? `FY ${w.prevKey}` : '' };
-}
-
 // ₹ Cr with as many decimals as small figures need
 function ccCr(v) {
   if (v == null || !isFinite(v)) return '—';
@@ -161,26 +132,26 @@ function ccPpText(d) {
   return { text: `${d > 0 ? '+' : '−'}${t} pp`, moved: true };
 }
 
-// Change in percentage points, coloured; `cls` adds a class to the cell
+// Change in NSE's share in percentage points: on MCX's view a gain for NSE is red, a loss green. `cls` adds a class to the cell
 function ccPp(cur, prev, cls = '') {
   if (cur == null || prev == null) return `<td${cls ? ` class="${cls}"` : ''}>—</td>`;
   const d = (cur - prev) * 100, t = ccPpText(d);
-  const c = [cls, t.moved ? (d > 0 ? 'rx-up' : 'rx-dn') : ''].filter(Boolean).join(' ');
+  const c = [cls, t.moved ? (d > 0 ? 'rx-dn' : 'rx-up') : ''].filter(Boolean).join(' ');
   return `<td${c ? ` class="${c}"` : ''}>${t.text}</td>`;
 }
 
-// Monthly bars: the latest month is to date, so it is drawn lighter with an outline
-function ccToDateBars(color, n) {
+// Monthly bars: a latest month still under way (open) is drawn lighter with an outline
+function ccToDateBars(color, n, open) {
   return {
-    backgroundColor: Array.from({ length: n }, (_, i) => (i === n - 1 ? rxAlpha(color, 0.4) : color)),
+    backgroundColor: Array.from({ length: n }, (_, i) => (open && i === n - 1 ? rxAlpha(color, 0.4) : color)),
     borderColor: color,
-    borderWidth: Array.from({ length: n }, (_, i) => (i === n - 1 ? 1.5 : 0)),
+    borderWidth: Array.from({ length: n }, (_, i) => (open && i === n - 1 ? 1.5 : 0)),
   };
 }
 
-// A month's tooltip title, naming the latest month as to date
-function ccMonthTitle(months, i) {
-  return `${ccMonthLabel(months[i].month)}${i === months.length - 1 ? ' to date' : ''}`;
+// A month's tooltip title, naming a latest month still under way as to date
+function ccMonthTitle(months, i, open) {
+  return `${ccMonthLabel(months[i].month)}${open && i === months.length - 1 ? ' to date' : ''}`;
 }
 
 // The next 1, 2, 2.5 or 5 × 10ⁿ at or above v (v > 0), for an axis maximum
@@ -213,6 +184,8 @@ function ccMonthTicks(dates, max) {
 // futures always count there). The estimated loss applies an assumed share that would otherwise
 // have traded on MCX to each part (CC_SUB_DEFAULTS, overridable per browser).
 const CC_SUB_DEFAULTS = { ord: 100, exp: 30 };   // valuation_inputs.json exchanges.mcx.competition overrides these
+// A year's figures need a window this long, with an NSE crude expiry in it
+const CC_YEAR_SESSIONS = 15;
 const CC_SUB_KEY = 'mcx_competition_subs_v1';
 
 // {date: Set of underlyings in their NSE options expiry window}, and whether each date's
@@ -317,8 +290,8 @@ function ccSubsSave(sub, defaults) {
 
 // ── Market growth or share shift ─────────────────────────────────────────────────────────
 // Measures: [key, label, underlying, metric]; per-session averages in ₹ Cr
-const CC_GROW_MEASURES = [['prem', 'Options premium', 'all', 'prem'], ['crude', 'Crude options premium', 'crude', 'prem'],
-  ['fut', 'Futures notional', 'all', 'fut']];
+const CC_GROW_MEASURES = [['prem', 'Options premium', 'all', 'prem'], ['crude', 'Crude options', 'crude', 'prem'],
+  ['fut', 'Futures', 'all', 'fut']];
 
 // Shift-share of MCX's change between two sets of sessions (per-session averages):
 // MCX = market × (1 − NSE share), so MCX's change = market effect (the market's change at
@@ -383,41 +356,45 @@ function ccPanelEmpty(msg) {
 function ccTableHTML(doc, w) {
   const n = w.rows.length || 1;
   const premRows = ccRowsFor(w.rows, 'prem'), nPrem = premRows.length;   // premium averages skip days MCX's premium is 0
-  const keys = ['all'].concat((doc.underlyings || []).map(u => u.key));
-  const rows = keys.filter(k => {
-    if (k === 'all') return true;
-    return ['fut', 'onot'].some(m => (ccSum(w.rows, 'nse', k, m) || 0) + (ccSum(w.rows, 'mcx', k, m) || 0) > 0);
-  }).map(k => {
-    const cell = (m, side, rows, cnt) => { if (!cnt) return null; const s = ccSum(rows, side, k, m); return s == null ? null : s / cnt; };
+  const cell = (m, side, k) => {
+    const rows = m === 'prem' ? premRows : w.rows, cnt = m === 'prem' ? nPrem : n;
+    const s = cnt ? ccSum(rows, side, k, m) : null;
+    return s == null ? null : s / cnt;
+  };
+  const traded = (side, k) => (ccSum(w.rows, side, k, 'fut') || 0) + (ccSum(w.rows, side, k, 'onot') || 0) > 0;
+  const head = escHtml(w.prevLabel || 'the window before');
+  const unds = (doc.underlyings || []).filter(u => traded('nse', u.key) || traded('mcx', u.key));
+  const row = k => {
     // An underlying MCX has no contract on (Brent) has no share to show
-    const u = (doc.underlyings || []).find(x => x.key === k);
-    const nseOnly = !!u && !u.mcx.length && !!u.nse.length;
+    const u = unds.find(x => x.key === k), nseOnly = !!u && !u.mcx.length && !!u.nse.length;
     const sh = m => (nseOnly ? null : ccShare(w.rows, k, m));
     const fs = sh('fut'), ps = sh('prem'), os = sh('onot');
-    const nseAny = (ccSum(w.rows, 'nse', k, 'fut') || 0) + (ccSum(w.rows, 'nse', k, 'onot') || 0) > 0;
-    const mcxOnly = k !== 'all' && !nseOnly && !nseAny;
-    const tag = k === 'all' ? '' : nseOnly ? ` ${rxChip('NSE only')}` : mcxOnly ? ` ${rxChip('MCX only')}` : '';
-    const cls = k === 'all' ? 'rx-sub' : mcxOnly ? 'cc-nse-none' : '';
-    // NSE's cells carry cc-n, so an MCX-only row can mute them (its zeros are real, NSE didn't trade)
-    return `<tr${cls ? ` class="${cls}"` : ''}>
-      <td class="rx-l">${escHtml(ccLabel(doc, k))}${tag}</td>
-      <td class="cc-n">${ccCr(cell('fut', 'nse', w.rows, n))}</td><td>${ccCr(cell('fut', 'mcx', w.rows, n))}</td>
-      <td class="rx-hl cc-n">${ccPct(fs)}</td>${ccPp(fs, w.prev.length && fs != null ? ccShare(w.prev, k, 'fut') : null, 'cc-n')}
-      <td class="cc-n">${ccCr(cell('prem', 'nse', premRows, nPrem))}</td><td>${ccCr(cell('prem', 'mcx', premRows, nPrem))}</td>
-      <td class="rx-hl cc-n">${ccPct(ps)}</td>${ccPp(ps, w.prev.length && ps != null ? ccShare(w.prev, k, 'prem') : null, 'cc-n')}
-      <td class="cc-n">${ccPct(os)}</td>
+    return `<tr${k === 'all' ? ' class="rx-sub"' : ''}>
+      <td class="rx-l">${escHtml(ccLabel(doc, k))}${nseOnly ? ` ${rxChip('NSE only')}` : ''}</td>
+      <td>${ccCr(cell('prem', 'nse', k))}</td><td>${ccCr(cell('prem', 'mcx', k))}</td>
+      <td class="rx-hl">${ccPct(ps)}</td>${ccPp(ps, w.prev.length && ps != null ? ccShare(w.prev, k, 'prem') : null)}
+      <td>${ccPct(os)}</td>
+      <td class="cc-div">${ccCr(cell('fut', 'nse', k))}</td><td>${ccCr(cell('fut', 'mcx', k))}</td>
+      <td class="rx-hl">${ccPct(fs)}</td>${ccPp(fs, w.prev.length && fs != null ? ccShare(w.prev, k, 'fut') : null)}
     </tr>`;
-  }).join('');
-  return `<div class="rx-scroll"><table class="rx-table">
+  };
+  // Commodities NSE did not trade in the window share one row: MCX's figures added up, no share to read
+  const mcxOnly = unds.filter(u => !traded('nse', u.key)).map(u => u.key);
+  const add = m => mcxOnly.reduce((a, k) => { const v = cell(m, 'mcx', k); return a == null || v == null ? null : a + v; }, 0);
+  const names = mcxOnly.map(k => ccLabel(doc, k)).join(', ');
+  const rest = mcxOnly.length ? `<tr class="cc-rest">
+      <td class="rx-l"><span class="cc-rest-n">${escHtml(names)}</span>${rxChip('MCX only')}</td>
+      <td>—</td><td>${ccCr(add('prem'))}</td><td class="rx-hl">—</td><td>—</td><td>—</td>
+      <td class="cc-div">—</td><td>${ccCr(add('fut'))}</td><td class="rx-hl">—</td><td>—</td></tr>` : '';
+  const th = `<th scope="col">NSE</th><th scope="col">MCX</th><th scope="col" class="rx-hl">NSE share</th><th scope="col" title="Change in NSE's share against ${head}, in percentage points">Change</th>`;
+  return `<div class="rx-scroll"><table class="rx-table cc-t">
     <thead>
-      <tr><th scope="col" class="rx-l" rowspan="2">Underlying</th>
-        <th scope="colgroup" colspan="4">Futures, notional ₹ Cr a day</th>
-        <th scope="colgroup" colspan="4">Options, premium ₹ Cr a day</th>
-        <th scope="col" rowspan="2" title="NSE's share of options notional (strike + premium) × quantity">Options<br>notional share</th></tr>
-      <tr><th scope="col">NSE</th><th scope="col">MCX</th><th scope="col" class="rx-hl">NSE share</th><th scope="col" title="Change in NSE's share against ${escHtml(w.prevLabel || 'the window before')}">vs before</th>
-        <th scope="col">NSE</th><th scope="col">MCX</th><th scope="col" class="rx-hl">NSE share</th><th scope="col" title="Change in NSE's share against ${escHtml(w.prevLabel || 'the window before')}">vs before</th></tr>
+      <tr><th scope="col" class="rx-l" rowspan="2">Commodity</th>
+        <th scope="colgroup" colspan="5" class="rx-c">Options, premium ₹ Cr a day</th>
+        <th scope="colgroup" colspan="4" class="rx-c cc-div">Futures, notional ₹ Cr a day</th></tr>
+      <tr>${th}<th scope="col" title="NSE's share of options notional, (strike + premium) × quantity">Share of notional</th>${th.replace('<th scope="col">', '<th scope="col" class="cc-div">')}</tr>
     </thead>
-    <tbody>${rows}</tbody>
+    <tbody>${['all'].concat(unds.map(u => u.key).filter(k => !mcxOnly.includes(k))).map(row).join('')}${rest}</tbody>
   </table></div>`;
 }
 
@@ -434,6 +411,7 @@ async function buildMcxCompetition() {
     return;
   }
   if (seq !== ccBuildSeq || currentExchange !== 'mcx') return;   // rebuilt or switched away while loading
+  drawMexStrips();
   const doc = CC_DATA.doc;
   const days = ccDays(doc);
   if (!days.length) {
@@ -448,28 +426,38 @@ async function buildMcxCompetition() {
   const revFy = fyRows.reduce((a, r) => a + r.rev[0], 0), revFyEff = fyRows.reduce((a, r) => a + r.rev[1], 0);
   const premOut = days.filter(r => !ccPremOk(r)).map(r => rxDate(r.date));
   const premNote = premOut.length ? ` Options premium shares and averages leave out ${premOut.join(', ')}, when MCX's file gives every option a premium of 0.` : '';
+  const cycles = ccCycles(doc.daily || [], days);
+  const last = days[days.length - 1].date, monthOpen = mcoOpenDays(last, mcoPeriodEnd(last, 'm')) > 0;
+  const windows = CC_WINDOWS.filter(([v]) => (v !== 'cyc' || cycles.some(c => c.done)) && (v !== 'run' || cycles.some(c => !c.done)));
+  if (!windows.some(([v]) => v === CC_VIEW.win)) CC_VIEW.win = windows[0][0];
+  const win = () => ccWindow(days, CC_VIEW.win, cycles);
 
   el.innerHTML = `<div class="rx">
-    <div class="rx-ph-right" style="margin-bottom:12px">${rxSeg('ccWin', CC_WINDOWS, CC_VIEW.win, 'Window')}</div>
-    <div data-cc="kpis"></div>
-    ${rxPanel({ title: 'NSE against MCX, by underlying', meta: '<span data-cc="winmeta"></span>',
-      body: '<div data-cc="table"></div>',
-      foot: 'Averages per session over the window. NSE share = NSE ÷ (NSE + MCX), in ₹, on the underlying (contract sizes differ).',
-      how: rxHow('How the table is worked out', `<p>"vs before" is the change in percentage points against the window before (the session before, the 20 sessions before, the month, quarter or FY before). `
-        + 'MCX only: NSE had no trades in that underlying over the window, so its figures (grey) are zero. '
-        + 'MCX\'s indices and agri contracts count in "All commodities"; NSE lists neither. NSE\'s Brent crude has no MCX contract, so no share.' + premNote + '</p>') })}
-    ${rxPanel({ title: 'NSE share by day', meta: '<span data-cc="daymeta"></span>',
+    <div class="cc-win">${rxSeg('ccWin', windows, CC_VIEW.win, 'Window')}<span class="rx-meta" data-cc="winmeta"></span></div>
+    ${rxPanel({ title: 'How much is NSE taking?', meta: '<span data-cc="ansmeta"></span>',
+      body: `<div class="rx-pb"><p class="mco-read" data-cc="answer"></p><p class="cc-gap" data-cc="gap" hidden></p></div><div data-cc="kpis"></div>`,
+      how: rxHow('How this is worked out', `<p>NSE share = NSE ÷ (NSE + MCX), in ₹, per underlying (contract sizes differ), over the window's sessions.</p>
+        <p>An expiry cycle is every session after one NSE crude options expiry up to and including the next. NSE's options trade mostly on its expiry day and the session before, so a window with an expiry reads far higher than one without; each full cycle has one. A cycle, month, quarter or FY under way is compared with the same number of first sessions of the one before, and a month, quarter or FY with fewer than ${CC_MIN_SESSIONS} sessions waits.</p>
+        <p>The overall share moves for two reasons: NSE gains or loses inside commodities, or the market's mix moves towards or away from the ones NSE trades. "At an unchanged mix" is the first part alone: each commodity's change in share, weighted by its average part of the market over the two windows.${premNote}</p>`) })}
+    ${rxPanel({ title: 'NSE share over time', meta: '<span data-cc="daymeta"></span>',
       right: rxSeg('ccRange', CC_RANGES.map(([v, l]) => [v, l]), CC_VIEW.range, 'Range'),
       body: `<div class="rx-pb" style="padding-bottom:4px">
-          <div class="cc-ctl">${rxSeg('ccUnd', CC_CHART_UNDS.map(k => [k, escHtml(ccLabel(doc, k))]), CC_VIEW.und, 'Underlying')}
+          <div class="cc-ctl">${rxSeg('ccUnd', CC_CHART_UNDS.map(k => [k, escHtml(ccLabel(doc, k))]), CC_VIEW.und, 'Commodity')}
           ${rxSeg('ccMetric', CC_METRICS, CC_VIEW.metric, 'Measure')}</div>
-          ${rxLegend([{ label: 'Each session', color: RX.light, kind: 'dot' }, { label: `${CC_ROLL}-session share`, color: RX.model, kind: 'line' }])}
-          ${rxCanvas('chartCcDaily')}</div>`,
-      foot: 'Since the December 2025 contract (9 Dec 2025) NSE\'s crude-oil options expire around the 7th–10th of the month, about a week before MCX\'s (to November 2025 they expired on the 14th–17th, close to MCX\'s). Most of NSE\'s options volume comes on its own expiry day and the day before, so the daily share spikes once a month; the 20-session line evens that out. '
-        + 'The scale follows the 20-session line: sessions above the scale are drawn as triangles on the top edge, with their share in the tooltip. '
-        + (doc.notes || []).map(n => `${rxDate(n.date)}: ${escHtml(n.label)}.`).join(' ') + premNote })}
-    ${rxPanel({ title: 'NSE share by month', meta: '<span data-cc="monmeta"></span>', body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas('chartCcMonthly')}</div>` })}
-    ${rxPanel({ title: 'MCX revenue at risk from NSE', meta: '<span data-cc="riskmeta"></span>',
+          <div class="cc-top-grid">
+            <div><h3 class="cc-top-h">By expiry cycle</h3><div data-cc="cycleg"></div>${rxCanvas('chartCcCycles')}</div>
+            <div><h3 class="cc-top-h">By session</h3>
+              ${rxLegend([{ label: 'Each session', color: RX.grey, kind: 'dot' }, { label: 'Its expiry cycle', color: RX.model, kind: 'line' }])}
+              ${rxCanvas('chartCcDaily')}</div>
+          </div></div>`,
+      how: rxHow('Reading these charts', `<p>A cycle is named by the NSE crude expiry that ends it; the one under way (lighter, dashed in the session chart) has not had its expiry yet, so it usually reads low. The darker part is NSE's trading on its own expiry day for a commodity and the session before.</p>
+        <p>Since the December 2025 contract NSE's crude options expire around the 7th–10th of the month, about a week before MCX's (to November 2025 they expired on the 14th–17th, close to MCX's). The session chart's scale follows the cycle line: sessions above it are triangles on the top edge, with their share in the tooltip.
+        ${(doc.notes || []).map(n => `${rxDate(n.date)}: ${escHtml(n.label)}.`).join(' ')}${premNote}</p>`) })}
+    ${rxPanel({ title: 'By commodity', meta: '<span data-cc="tabmeta"></span>', body: '<div data-cc="table"></div>',
+      foot: 'Averages a session. A gain in NSE\'s share is red, a loss green.',
+      how: rxHow('How the table is worked out', `<p>"Change" is in percentage points against the window before. Commodities NSE did not trade in the window share the last row. `
+        + 'MCX\'s indices and agri contracts count in "All commodities"; NSE lists neither. NSE\'s Brent crude has no MCX contract, so no share.' + premNote + '</p>') })}
+    ${rxPanel({ title: 'What it could cost MCX', meta: '<span data-cc="riskmeta"></span>',
       body: `<div class="rx-pb">
           <p class="cc-risk-read" data-cc="riskread"></p>
           <div data-cc="riskinputs"></div>
@@ -480,35 +468,33 @@ async function buildMcxCompetition() {
             <label>NSE expiry window <input class="rx-in" type="number" min="0" max="100" step="5" inputmode="decimal" data-sub="exp" aria-label="NSE expiry window, % that would trade on MCX"> %</label>
             <button type="button" class="cc-risk-reset" data-cc="riskreset">Reset</button>
           </div>
+          <h3 class="cc-top-h cc-grow-h">By month <span class="rx-meta">% of MCX's revenue</span></h3>
           ${rxLegend([{ label: 'Ordinary days', color: RX.rev }, { label: 'NSE expiry day and the day before', color: rxAlpha(RX.rev, 0.35) },
-            { label: 'Split not yet known', color: RX.light }, { label: 'Estimated loss', color: RX.ink, kind: 'line' },
-            { label: 'MCX revenue, ₹ Cr a day (right)', color: RX.model, kind: 'dash' }])}
+            { label: 'Split not yet known', color: RX.light }, { label: 'Estimated loss', color: RX.ink, kind: 'line' }])}
           ${rxCanvas('chartCcRisk')}</div>`,
-      foot: 'Ceiling: NSE\'s commodity futures notional and options premium, priced each session at MCX\'s own rates (its reported futures revenue ÷ its futures notional, options revenue ÷ its options premium: about ₹210 and ₹4,180 per crore a side), against MCX\'s reported transaction revenue over the same sessions. It assumes every NSE trade would otherwise have traded on MCX, at MCX\'s fees. '
-        + 'The split: an underlying\'s NSE options premium on its NSE options expiry day and the session before (crude\'s falls about a week before MCX\'s expiry, and carries most of NSE\'s options volume) against every other session; futures count as ordinary days. The latest day counts as ordinary until the next session\'s file shows whether it was the day before an expiry. '
-        + 'Estimated loss: the ceiling\'s parts at the assumed shares above, which are judgements, not data. MCX\'s own volume shows no consistent dip on NSE\'s expiry days, so much of that window\'s volume looks like new trading. '
-        + 'A year: the loss a session × MCX\'s sessions, PAT margin, shares and base P/E from the Valuation Inputs; value is EPS × P/E, undiscounted. '
-        + 'MCX\'s revenue has kept rising meanwhile (dashed line): a loss here is growth MCX did not get, not a fall. The latest month (outlined) is to date; a month with an NSE expiry but only part of its sessions overstates the share.' })}
-    ${rxPanel({ title: 'Is the market growing, or is MCX losing share?', meta: '<span data-cc="growmeta"></span>',
+      foot: 'The bars are a ceiling: they assume every NSE trade would otherwise have been on MCX, at MCX\'s fees. The assumed shares are judgements, not data. MCX\'s revenue has kept growing, so a loss here is growth it did not get, not a fall.',
+      how: rxHow('How the cost is worked out', `<p>Ceiling: NSE's commodity futures notional and options premium, priced each session at MCX's own rates (its reported futures revenue ÷ its futures notional, options revenue ÷ its options premium: about ₹210 and ₹4,180 per crore a side), against MCX's reported transaction revenue over the same sessions.</p>
+        <p>The split: a commodity's NSE options premium on its NSE expiry day and the session before against every other session; futures count as ordinary days. The latest day counts as ordinary until the next session's file shows whether it was the day before an expiry. Estimated loss: the two parts at the assumed shares.</p>
+        <p>A year: the loss a session × MCX's sessions, PAT margin, shares and base P/E from the Valuation Inputs; value is EPS × P/E, undiscounted. It is shown only for windows of ${CC_YEAR_SESSIONS} sessions or more with an NSE crude expiry. A month under way (outlined) is to date: with an expiry but only part of its sessions it overstates the share.</p>`) })}
+    ${rxPanel({ title: 'Is the market moving, or is MCX losing share?', meta: '<span data-cc="growmeta"></span>',
       right: rxSeg('ccGrow', CC_GROW_MEASURES.map(([v, l]) => [v, l]), CC_VIEW.grow, 'Measure'),
       body: `<div class="rx-pb">
           <div data-cc="growkpis"></div>
           <h3 class="cc-top-h cc-grow-h">MCX against the same month a year earlier</h3>
-          ${rxLegend([{ label: 'From the market\'s growth', color: RX.model }, { label: 'From share NSE gained (at most)', color: RX.neg },
+          ${rxLegend([{ label: 'From the market\'s change', color: RX.model }, { label: 'From NSE\'s change in share (at most)', color: RX.neg },
             { label: 'MCX\'s change', color: RX.ink, kind: 'dot' }])}
           ${rxCanvas('chartCcGrow')}
-          <h3 class="cc-top-h cc-grow-h">MCX's crude options on NSE's crude expiry days</h3>
-          <div data-cc="growexp"></div>
         </div>`,
-      foot: 'MCX = market × (1 − NSE share), so MCX\'s change splits into the market\'s change at the old share and the share NSE gained at the new market size. That second part is the most NSE could have taken from MCX: it counts all of NSE\'s gain as MCX\'s loss, though some of NSE\'s volume is new trading. Per-session averages; the year-on-year chart\'s latest month (lighter) is to date. '
-        + 'Expiry days: MCX\'s crude options premium on NSE\'s crude options expiry day and the session before, as a multiple of its median over the 7 sessions either side; NSE\'s premium those days as a share of the same median; and MCX\'s gold options (which NSE barely trades) the same way, so a day busy for every commodity can be told from one busy for crude. Below 1× with NSE high would mean trading moving from MCX to NSE; at or above 1× it is new trading. '
-        + 'Crude volatility moves both exchanges, and there is no way to see the market without NSE, so this shows the size of each effect, not the cause.' })}
+      how: rxHow('How the split is worked out', `<p>MCX = market × (1 − NSE share), so MCX's change splits into the market's change at the old share and the change in NSE's share at the new market size. The second part is the most NSE could have taken from MCX: it counts all of NSE's gain as MCX's loss, though some of NSE's volume is new trading. Per-session averages; a month under way is compared with the same number of first sessions a year earlier and waits until its ${CC_MIN_SESSIONS}th.</p>
+        <p>Crude volatility moves both exchanges, and there is no way to see the market without NSE, so this shows the size of each effect, not the cause.</p>`) })}
+    ${rxPanel({ title: 'Does NSE\'s expiry take trading from MCX?', meta: 'crude options, NSE\'s last 8 crude expiries',
+      body: '<div data-cc="growexp"></div>',
+      how: rxHow('How to read it', `<p>MCX's crude options premium on NSE's crude expiry day and the session before, as a multiple of its median over the 7 sessions either side; NSE's premium those days as a share of the same median; and MCX's gold options, which NSE barely trades, the same way, so a day quiet or busy for every commodity can be told from one for crude alone. MCX's crude low while gold is normal and NSE is high would mean trading moving to NSE; at or above 1× it is new trading.</p>`) })}
     ${rxPanel({ title: 'NSE commodity transaction charges (memo)',
-      meta: `FY ${ccFy(days[days.length - 1].date)} to date: ₹${fmtNum(revFy * 100, 1)} lakh at standard rates`,
+      meta: `FY ${ccFy(last)} to date: ₹${fmtNum(revFy * 100, 1)} lakh at standard rates`,
       body: `<div class="rx-pb" style="padding-bottom:4px">${rxCanvas('chartCcRev')}</div>`,
-      foot: `Futures ₹10 per crore of traded value and options ₹100 per crore of premium, each side (NSE/FA/61380); electricity futures were free from 14 Jul to 31 Dec 2025 (NSE/FA/69100), so FY to date at the rules then in force is ₹${fmtNum(revFyEff * 100, 1)} lakh. `
-        + 'Monthly totals; the latest month (lighter) is to date. '
-        + 'Not part of NSE\'s revenue anywhere else on the dashboard: it is about ₹0.001–0.1 Cr a day.' })}
+      foot: 'Monthly totals. Not part of NSE\'s revenue anywhere else on the dashboard.',
+      how: rxHow('Rates', `<p>Futures ₹10 per crore of traded value and options ₹100 per crore of premium, each side (NSE/FA/61380); electricity futures were free from 14 Jul to 31 Dec 2025 (NSE/FA/69100), so FY to date at the rules then in force is ₹${fmtNum(revFyEff * 100, 1)} lakh.</p>`) })}
     ${rxHow('Sources and method', `<p>NSE: the daily commodity bhavcopy (UDiFF), one row per contract; ${escHtml(doc.source?.premium || '')}. MCX: its bhavcopy per commodity (Supabase <code>mcx_commodity_daily</code>), notional and premium as published.</p>
       <p>Underlyings: ${(doc.underlyings || []).filter(u => u.nse.length || u.mcx.length).map(u => `<b>${escHtml(u.label)}</b> NSE ${escHtml(u.nse.join(', ') || '—')} · MCX ${escHtml(u.mcx.join(', ') || '—')}`).join('; ')}.</p>
       <p>${days.length} sessions with both exchanges' figures, from ${rxDate(days[0].date)}${pending ? `; ${rxDate(pending)} waits for MCX's per-commodity rows` : ''}.
@@ -518,67 +504,112 @@ async function buildMcxCompetition() {
   const root = el.firstElementChild;
   const q = s => root.querySelector(`[data-cc="${s}"]`);
 
+  const against = w => `${w.label} · ${w.rows.length} session${w.rows.length === 1 ? '' : 's'}${w.prevLabel ? ` · against ${w.prevLabel}` : ''}`;
   const drawTable = () => {
-    const w = ccWindow(days, CC_VIEW.win);
-    q('winmeta').textContent = `${w.label} · ${w.rows.length} session${w.rows.length === 1 ? '' : 's'}${w.prevLabel ? ` · against ${w.prevLabel}` : ''}`;
+    const w = win();
+    q('winmeta').textContent = against(w);
+    q('tabmeta').textContent = w.label;
     q('table').innerHTML = ccTableHTML(doc, w);
-    const kp = (m, label) => {
-      const s = ccShare(w.rows, 'all', m), p = w.prev.length ? ccShare(w.prev, 'all', m) : null;
-      const d = s != null && p != null ? (s - p) * 100 : null;
-      return rxKpi(label, ccPct(s), d == null ? '' : `${ccPpText(d).text} against ${escHtml(w.prevLabel)}`);
-    };
-    const n = w.rows.length;
-    // Premium a day over the same sessions as the table's premium columns (ccRowsFor)
+  };
+
+  const drawAnswer = () => {
+    const w = win();
+    q('ansmeta').textContent = `options premium, to ${rxDate(w.rows[w.rows.length - 1].date)}`;
+    const sh = (rows, k) => (rows.length ? ccShare(rows, k, 'prem') : null);
+    const all = sh(w.rows, 'all'), before = sh(w.prev, 'all');
+    const unds = ['crude', 'natgas'].map(k => ({ label: ccLabel(doc, k), s: sh(w.rows, k), p: sh(w.prev, k), gap: ccExpiryGap(w, ew, k) }));
+    const drv = w.prev.length ? ccShareDrivers(w.prev, w.rows, 'prem') : null;
     const premRows = ccRowsFor(w.rows, 'prem');
-    const sumPrem = premRows.length ? ccSum(premRows, 'nse', 'all', 'prem') : null;   // null when a premium is unknown
-    const nseFut = ccSum(w.rows, 'nse', 'all', 'fut') / n, nsePrem = sumPrem == null ? null : sumPrem / premRows.length;
-    // Premium and notional are different measures, so they are shown side by side, never added
+    const nse = premRows.length ? ccSum(premRows, 'nse', 'all', 'prem') : null;
+    q('answer').innerHTML = ccAnswerHTML({ w, all, before, unds, drv, expPart: nse > 0 && w.rows.length > 1 ? ccExpirySum(w.rows, ew, 'all', 'prem') / nse : null });
+    const gaps = unds.filter(u => u.gap);
+    q('gap').hidden = !gaps.length;
+    q('gap').textContent = gaps.length ? `Not like for like: ${mcoJoin(gaps.map(u => `${u.label.toLowerCase()} has ${u.gap.now || 'no'} NSE expiry-day session${u.gap.now === 1 ? '' : 's'} here against ${u.gap.before || 'none'} before`))}.` : '';
+    const kpi = (label, s, p) => rxKpi(label, ccPctFine(s), s == null || p == null ? '' : `${ccMoveHTML(s - p)} from ${ccPctFine(p)}`);
+    const t = ccRiskSum(w.rows, mcxByDate(), ew), loss = t.days ? ccRiskLoss(t, sub) : null;
     q('kpis').innerHTML = rxKpis([
-      kp('prem', 'NSE share of options premium'),
-      kp('onot', 'NSE share of options notional'),
-      kp('fut', 'NSE share of futures notional'),
-      rxKpi('NSE options premium a day', nsePrem == null ? '—' : `₹${ccCr(nsePrem)} Cr`, `Futures notional ₹${ccCr(nseFut)} Cr a day`),
-    ], 'NSE share of commodity derivatives');
+      kpi('NSE share, all commodities', all, before),
+      ...unds.map(u => kpi(u.label, u.s, u.p)),
+      rxKpi('At an unchanged mix', drv ? ccMoveHTML(drv.own) : '—', drv ? `NSE's own change; the market's mix ${drv.mix < 0 ? 'took off' : 'added'} ${ccPpText(Math.abs(drv.mix) * 100).text.replace('+', '')}` : ''),
+      rxKpi('Estimated loss to MCX', loss == null ? '—' : `₹${ccCr(loss / t.days)} Cr <small>a day</small>`,
+        loss == null ? '' : `${ccPct(t.mcx > 0 ? loss / t.mcx : null)} of its revenue, at the assumed shares below`, { accent: true }),
+    ], 'NSE share of commodity options premium');
+  };
+
+  // The range the two share charts cover: its first date, or null for everything
+  const rangeStart = () => {
+    const months = CC_RANGES.find(r => r[0] === CC_VIEW.range)[2];
+    if (!months) return null;
+    const d = new Date(last + 'T00:00:00Z');
+    d.setUTCMonth(d.getUTCMonth() - months);
+    return d.toISOString().slice(0, 10);
+  };
+  const shortDate = iso => rxDate(iso).replace(/ 20(\d\d)$/, ' $1');
+
+  const drawCycles = () => {
+    const und = CC_VIEW.und, metric = CC_VIEW.metric, start = rangeStart();
+    const shown = cycles.filter(c => !start || c.rows[c.rows.length - 1].date >= start);
+    const tot = c => { const r = ccRowsFor(c.rows, metric); return (ccSum(r, 'nse', und, metric) || 0) + (ccSum(r, 'mcx', und, metric) || 0); };
+    const whole = shown.map(c => { const s = ccShare(c.rows, und, metric); return s == null ? null : s * 100; });
+    const split = metric !== 'fut';   // futures have no options expiry day
+    const exp = shown.map((c, i) => (whole[i] == null ? null : split ? ccExpirySum(c.rows, ew, und, metric) / tot(c) * 100 : 0));
+    const open = shown.map(c => !c.done);
+    const bars = (label, data, color) => ({ label, data, stack: 's', borderColor: color,
+      backgroundColor: open.map(o => (o ? rxAlpha(color, 0.4) : color)), borderWidth: open.map(o => (o ? 1.5 : 0)) });
+    q('cycleg').innerHTML = rxLegend(split ? [{ label: 'NSE expiry day and the session before', color: RX.model }, { label: 'Other sessions', color: RX.below }]
+      : [{ label: 'NSE share', color: RX.model }]);
+    rxChart('ccCycles', 'chartCcCycles', 260, {
+      type: 'bar',
+      data: { labels: shown.map(c => (c.done ? shortDate(c.expiry) : 'Now')), datasets: split
+        ? [bars('On expiry days', exp, RX.model), bars('Other sessions', whole.map((v, i) => (v == null ? null : v - exp[i])), RX.below)]
+        : [bars('NSE share', whole, RX.model)] },
+      options: {
+        interaction: { mode: 'index', intersect: false },
+        plugins: { tooltip: { callbacks: {
+          title: items => { const c = shown[items[0].dataIndex]; return `${ccSpan(c.rows)}${c.done ? '' : ', under way'}`; },
+          label: ctx => (split ? ` ${ctx.dataset.label}: ${ccPct(ctx.raw / 100)}` : ` NSE share: ${ccPct(ctx.raw / 100)}`),
+          footer: items => {
+            const i = items[0].dataIndex, rows = ccRowsFor(shown[i].rows, metric), n = rows.length;
+            return [`NSE share ${ccPct(whole[i] == null ? null : whole[i] / 100)} · ${n} sessions`,
+              `NSE ₹${ccCr(ccSum(rows, 'nse', und, metric) / n)} Cr a day · MCX ₹${ccCr(ccSum(rows, 'mcx', und, metric) / n)} Cr a day`];
+          } } } },
+        scales: {
+          x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 9, maxRotation: 0, autoSkip: true } },
+          y: { stacked: true, min: 0, title: { display: true, text: 'NSE share, %' }, ticks: { callback: v => `${+v.toFixed(3)} %` } },
+        },
+      },
+    });
   };
 
   const drawDaily = () => {
-    const und = CC_VIEW.und, metric = CC_VIEW.metric;
-    const months = CC_RANGES.find(r => r[0] === CC_VIEW.range)[2];
-    const last = days[days.length - 1].date;
-    let start = null;
-    if (months) {
-      const d = new Date(last + 'T00:00:00Z');
-      d.setUTCMonth(d.getUTCMonth() - months);
-      start = d.toISOString().slice(0, 10);
-    }
-    const first = start ? Math.max(0, days.findIndex(r => r.date >= start)) : 0;
-    const shown = days.slice(first);
+    const und = CC_VIEW.und, metric = CC_VIEW.metric, start = rangeStart();
+    const shown = days.slice(start ? Math.max(0, days.findIndex(r => r.date >= start)) : 0);
     const dates = shown.map(r => r.date);
     const daily = shown.map(r => { const s = ccShare([r], und, metric); return s == null ? null : s * 100; });
-    const roll = shown.map((_, i) => {
-      const j = first + i;
-      if (j + 1 < CC_ROLL) return null;
-      const s = ccShare(days.slice(j + 1 - CC_ROLL, j + 1), und, metric);
-      return s == null ? null : s * 100;
-    });
-    // Scale to the 20-session line (the figure to read), not to the expiry-day spikes: 3× its
+    // Each session's cycle share: a step per cycle, dashed while the cycle is under way
+    const cyc = new Map();
+    cycles.forEach(c => { const s = ccShare(c.rows, und, metric); c.rows.forEach(r => cyc.set(r.date, { v: s == null ? null : s * 100, done: c.done })); });
+    const line = dates.map(d => cyc.get(d)?.v ?? null);
+    const running = i => cyc.has(dates[i]) && !cyc.get(dates[i]).done;
+    // Scale to the cycle line (the figure to read), not to the expiry-day spikes: 3× its
     // peak, rounded up; sessions above that are drawn on the top edge
-    const rollMax = Math.max(0, ...roll.filter(v => v != null));
+    const lineMax = Math.max(0, ...line.filter(v => v != null));
     const dayMax = Math.max(0, ...daily.filter(v => v != null));
-    const cap = rollMax > 0 ? Math.min(100, ccNiceCeil(rollMax * 3)) : null;
+    const cap = lineMax > 0 ? Math.min(100, ccNiceCeil(lineMax * 3)) : null;
     const over = cap == null ? [] : daily.map(v => v != null && v > cap);
     const nOver = over.filter(Boolean).length;
     const plotted = cap == null ? daily : daily.map(v => (v != null && v > cap ? cap : v));
-    q('daymeta').textContent = `${ccLabel(doc, und)} · ${CC_METRIC_TEXT[metric]} · ${rxDate(dates[0])} to ${rxDate(last)}`
-      + (nOver ? ` · ${nOver} session${nOver === 1 ? '' : 's'} above ${ccPct(cap / 100)} (up to ${ccPct(dayMax / 100)}) on the top edge` : '');
+    q('daymeta').textContent = `${ccLabel(doc, und)} · ${CC_METRIC_TEXT[metric]} · to ${rxDate(last)}`
+      + (nOver ? ` · ${nOver} session${nOver === 1 ? '' : 's'} above ${ccPct(cap / 100)}, up to ${ccPct(dayMax / 100)}` : '');
     rxChart('ccDaily', 'chartCcDaily', 260, {
       type: 'line',
       data: { labels: dates.map(fmtChartDate), datasets: [
         { label: 'Session', data: plotted, showLine: false, clip: 6,
           pointStyle: ctx => (over[ctx.dataIndex] ? 'triangle' : 'circle'),
           pointRadius: ctx => (over[ctx.dataIndex] ? 4 : 2), pointHoverRadius: 5,
-          pointBackgroundColor: ctx => (over[ctx.dataIndex] ? RX.grey : RX.light), pointBorderWidth: 0 },
-        { label: `${CC_ROLL}-session`, data: roll, borderColor: RX.model, borderWidth: 2, pointRadius: 0, tension: 0, spanGaps: true },
+          pointBackgroundColor: RX.grey, pointBorderWidth: 0 },
+        { label: 'Its expiry cycle', data: line, borderColor: RX.model, borderWidth: 2, pointRadius: 0, stepped: 'before',
+          segment: { borderDash: ctx => (running(ctx.p1DataIndex) ? [4, 3] : undefined) } },
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
@@ -595,35 +626,9 @@ async function buildMcxCompetition() {
             return `NSE ₹${ccCr(ccVal(r.nse, und, metric))} Cr · MCX ₹${ccCr(ccVal(r.mcx, und, metric))} Cr`;
           } } } },
         scales: {
-          x: { grid: { display: false }, afterBuildTicks: ccMonthTicks(dates, 7), ticks: { maxTicksLimit: 7, maxRotation: 0, autoSkip: true } },
+          x: { grid: { display: false }, afterBuildTicks: ccMonthTicks(dates, 6), ticks: { maxTicksLimit: 6, maxRotation: 0, autoSkip: true } },
           y: { min: 0, ...(cap == null ? {} : { max: cap }), title: { display: true, text: 'NSE share, %' },
             ticks: { callback: v => `${+v.toFixed(3)} %` } },
-        },
-      },
-    });
-  };
-
-  const drawMonthly = () => {
-    const und = CC_VIEW.und, metric = CC_VIEW.metric;
-    const months = (doc.monthly || []).filter(p => p.days > 0);
-    const vals = months.map(p => { const s = ccShare([p], und, metric); return s == null ? null : s * 100; });
-    q('monmeta').textContent = `${ccLabel(doc, und)} · ${CC_METRIC_TEXT[metric]} · sessions with both exchanges' figures; the latest month (lighter) is to date`;
-    rxChart('ccMonthly', 'chartCcMonthly', 220, {
-      type: 'bar',
-      data: { labels: months.map(p => ccMonthLabel(p.month)), datasets: [{ label: 'NSE share', data: vals, ...ccToDateBars(RX.model, months.length) }] },
-      options: {
-        plugins: { tooltip: { callbacks: {
-          title: items => ccMonthTitle(months, items[0].dataIndex),
-          label: ctx => ` NSE share: ${ccPct(ctx.raw / 100)}`,
-          footer: items => {
-            const p = months[items[0].dataIndex];
-            const nd = ccPeriodDays(p, metric);
-            const out = nd < p.days ? ` (${p.days - nd} left out: MCX's premium 0)` : '';
-            return `${nd} sessions${out} · NSE ₹${ccCr(ccVal(p.nse, und, metric) / nd)} Cr a day · MCX ₹${ccCr(ccVal(p.mcx, und, metric) / nd)} Cr a day`;
-          } } } },
-        scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0, autoSkip: true } },
-          y: { min: 0, title: { display: true, text: 'NSE share, %' }, ticks: { callback: v => `${v} %` } },
         },
       },
     });
@@ -637,7 +642,7 @@ async function buildMcxCompetition() {
   const nseOptRate = (doc.fee_rules || []).find(r => r.product === 'com_opt' && !r.effective_to)?.rate_per_cr_per_side;
 
   const drawRiskKpis = () => {
-    const w = ccWindow(days, CC_VIEW.win);
+    const w = win();
     const byDate = mcxByDate();
     const t = ccRiskSum(w.rows, byDate, ew), tp = w.prev.length ? ccRiskSum(w.prev, byDate, ew) : null;
     if (!t.days) {
@@ -650,7 +655,7 @@ async function buildMcxCompetition() {
     const vsPrev = (cur, prev) => {
       if (cur == null || prev == null || !w.prevLabel) return '';
       const d = (cur - prev) * 100;
-      return ` · ${ccPpText(d).text} against ${escHtml(w.prevLabel)}`;
+      return ` · ${ccPpText(d).text} on the window before`;
     };
     const pPrev = tp && tp.days && tp.mcx > 0 ? tp.ceil / tp.mcx : null;
     const lossPrev = tp && tp.days && tp.mcx > 0 ? ccRiskLoss(tp, sub) : null;
@@ -667,24 +672,25 @@ async function buildMcxCompetition() {
         { accent: true }),
     ];
     let row2 = '';
-    if (loss != null && val) {
+    const whole = t.days >= CC_YEAR_SESSIONS && w.rows.some(r => (r.xo || []).includes('crude'));
+    if (loss != null && val && !whole) row2 = '<p class="cc-gap">What a year of this would cost MCX is shown for windows that hold a full expiry cycle or more.</p>';
+    if (loss != null && val && whole) {
       const shares = SHARES_OUTSTANDING_CR.mcx?.value;
       const y = ccRiskYear(loss / n, val.days, val.margin, shares, val.pe1);
       const totalRev = (t.mcx / n) * val.days;
       row2 = rxKpis([
         rxKpi('Estimated loss a year', `₹${fmtNum(y.rev, 0)} Cr`, `${val.days} sessions · ${ccPct(totalRev > 0 ? y.rev / totalRev : null)} of MCX's transaction revenue at this pace`),
         rxKpi('PAT a year', `₹${fmtNum(y.pat, 0)} Cr`, `at MCX's ${fmtNum(val.margin, 0)} % PAT margin`),
-        rxKpi('EPS', y.eps == null ? '—' : `₹${fmtNum(y.eps, 2)}`, `${fmtNum(shares, 2)} Cr shares ${sharesChip('mcx')}`),
+        rxKpi('EPS', y.eps == null ? '—' : `₹${fmtNum(y.eps, 2)}`, `${fmtNum(shares, 2)} Cr shares <span class="cc-chip">${sharesChip('mcx')}</span>`),
         rxKpi('Value a share', y.value == null ? '—' : `₹${fmtNum(y.value, 0)}`, `EPS × base P/E ${fmtNum(val.pe1, 0)}, undiscounted`),
       ], 'MCX\'s estimated loss a year');
     }
     q('riskkpis').innerHTML = rxKpis(row1, 'MCX revenue at risk from NSE') + row2;
-    // The reading: NSE's share, what it earns, and what the same volume is worth at MCX's fees
-    const share = ccShare(w.rows, 'all', 'prem');
+    // The reading: what NSE earns, and what the same volume is worth at MCX's fees
     const mcxSide = t.mcxPrem > 0 ? t.mcxOpt / t.mcxPrem * 1e7 / 2 : null;   // ₹ per crore of premium, a side
     const nseRows = (rawFor('nse')?.daily_all || []).filter(r => w.rows.some(x => x.date === r.date));
     const nseRev = nseRows.length ? nseRows.reduce((a, r) => a + (r.total_rev || 0), 0) / nseRows.length : null;
-    q('riskread').innerHTML = `${escHtml(w.label)}: NSE took <b>${ccPct(share)}</b> of commodity options premium and earned `
+    q('riskread').innerHTML = 'NSE earned '
       + `<b>₹${fmtNum(t.nse / n * 100, 2)} lakh</b> a day${nseRev ? ` (${ccPct(t.nse / n / nseRev)} of NSE's own revenue)` : ''}. `
       + `${mcxSide && nseOptRate ? `MCX charges about ₹${fmtNum(mcxSide, 0)} per crore of premium a side against NSE's ₹${fmtNum(nseOptRate, 0)} (${fmtNum(mcxSide / nseOptRate, 0)}×), so ` : ''}`
       + `at MCX's fees the same volume is <b>₹${ccCr(t.ceil / n)} Cr</b> a day, ${ccPct(frac(t.ceil))} of MCX's revenue.`;
@@ -698,30 +704,27 @@ async function buildMcxCompetition() {
       if (charts.ccRisk) { charts.ccRisk.destroy(); delete charts.ccRisk; }
       return;
     }
-    q('riskmeta').textContent = `${ccWindow(days, CC_VIEW.win).label} · chart by month, % of MCX's revenue`;
+    q('riskmeta').textContent = win().label;
     const nM = months.length, lastI = nM - 1;
     const pct = (p, x) => (p.mcx > 0 && x != null ? (x / p.mcx) * 100 : null);
-    const outline = color => ({ borderColor: color, borderWidth: months.map((_, i) => (i === lastI ? 1.5 : 0)) });
-    rxChart('ccRisk', 'chartCcRisk', 240, {
+    const outline = color => ({ borderColor: color, borderWidth: months.map((_, i) => (monthOpen && i === lastI ? 1.5 : 0)) });
+    rxFixHeight(rxChart('ccRisk', 'chartCcRisk', 240, {
       type: 'bar',
       data: { labels: months.map(p => ccMonthLabel(p.month)), datasets: [
-        { label: 'Ordinary days', data: months.map(p => pct(p, p.ord)), stack: 'r', yAxisID: 'y',
-          backgroundColor: months.map((_, i) => (i === lastI ? rxAlpha(RX.rev, 0.55) : RX.rev)), ...outline(RX.rev) },
-        { label: 'NSE expiry window', data: months.map(p => pct(p, p.exp)), stack: 'r', yAxisID: 'y',
+        { label: 'Ordinary days', data: months.map(p => pct(p, p.ord)), stack: 'r',
+          backgroundColor: months.map((_, i) => (monthOpen && i === lastI ? rxAlpha(RX.rev, 0.55) : RX.rev)), ...outline(RX.rev) },
+        { label: 'NSE expiry window', data: months.map(p => pct(p, p.exp)), stack: 'r',
           backgroundColor: rxAlpha(RX.rev, 0.35), ...outline(RX.rev) },
-        { label: 'Split not yet known', data: months.map(p => (p.ord == null ? pct(p, p.ceil) : null)), stack: 'r', yAxisID: 'y',
+        { label: 'Split not yet known', data: months.map(p => (p.ord == null ? pct(p, p.ceil) : null)), stack: 'r',
           backgroundColor: RX.light, ...outline(RX.grey) },
-        { type: 'line', label: 'Estimated loss', data: months.map(p => pct(p, ccRiskLoss(p, sub))), yAxisID: 'y', stack: 'loss',
+        { type: 'line', label: 'Estimated loss', data: months.map(p => pct(p, ccRiskLoss(p, sub))), stack: 'loss',
           borderColor: RX.ink, backgroundColor: RX.ink, borderWidth: 2, pointRadius: 2, tension: 0, spanGaps: false, order: -1 },
-        { type: 'line', label: 'MCX revenue', data: months.map(p => p.mcx / p.days), yAxisID: 'y2',
-          borderColor: RX.model, backgroundColor: RX.model, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, tension: 0, order: -2 },
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
         plugins: { tooltip: { filter: item => item.raw != null, callbacks: {
-          title: items => ccMonthTitle(months, items[0].dataIndex),
+          title: items => ccMonthTitle(months, items[0].dataIndex, monthOpen),
           label: ctx => {
-            if (ctx.dataset.yAxisID === 'y2') return ` MCX revenue: ₹${ccCr(ctx.raw)} Cr a day`;
             const p = months[ctx.dataIndex];
             const amt = [p.ord, p.exp, p.ceil, ccRiskLoss(p, sub)][ctx.datasetIndex];
             return ` ${ctx.dataset.label}: ${ccPct(ctx.raw / 100)} of MCX's revenue (₹${ccCr(amt / p.days)} Cr a day)`;
@@ -729,15 +732,14 @@ async function buildMcxCompetition() {
           footer: items => {
             const p = months[items[0].dataIndex];
             return [`Ceiling: ₹${ccCr(p.ceil / p.days)} Cr a day, ${ccPct(p.mcx > 0 ? p.ceil / p.mcx : null)}`,
-              `NSE's own charges: ₹${ccCr(p.nse / p.days)} Cr a day · ${p.days} sessions`];
+              `MCX's revenue ₹${ccCr(p.mcx / p.days)} Cr a day · NSE's own charges ₹${ccCr(p.nse / p.days)} Cr · ${p.days} sessions`];
           } } } },
         scales: {
           x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0, autoSkip: true } },
           y: { stacked: true, min: 0, title: { display: true, text: '% of MCX\'s revenue' }, ticks: { callback: v => `${v} %` } },
-          y2: { position: 'right', min: 0, grid: { display: false }, title: { display: true, text: 'MCX, ₹ Cr a day' } },
         },
       },
-    });
+    }));
   };
 
   // Assumption inputs: shown values, edited state, and redraw on change
@@ -753,8 +755,9 @@ async function buildMcxCompetition() {
     ccSubsSave(sub, subDefaults);
     showSubs();
     drawRisk();
+    drawAnswer();
   }));
-  q('riskreset').addEventListener('click', () => { sub = { ...subDefaults }; ccSubsSave(sub, subDefaults); showSubs(); drawRisk(); });
+  q('riskreset').addEventListener('click', () => { sub = { ...subDefaults }; ccSubsSave(sub, subDefaults); showSubs(); drawRisk(); drawAnswer(); });
   showSubs();
   // MCX's valuation inputs (sessions, PAT margin, base P/E: as saved for everyone, with this
   // browser's edits) and the file's substitution defaults; the year's figures appear once they load
@@ -766,18 +769,19 @@ async function buildMcxCompetition() {
     q('riskinputs').innerHTML = valuationSharedNotes(defaults, 'mcx');
     showSubs();
     drawRisk();
+    drawAnswer();
   }).catch(() => { /* no year figures */ });
 
   const drawRev = () => {
     const months = (doc.monthly || []).filter(p => p.days > 0);
-    rxChart('ccRev', 'chartCcRev', 200, {
+    rxFixHeight(rxChart('ccRev', 'chartCcRev', 160, {
       type: 'bar',
       data: { labels: months.map(p => ccMonthLabel(p.month)), datasets: [
-        { label: 'At standard rates', data: months.map(p => p.rev[0] * 100), ...ccToDateBars(RX.rev, months.length) },
+        { label: 'At standard rates', data: months.map(p => p.rev[0] * 100), ...ccToDateBars(RX.rev, months.length, monthOpen) },
       ] },
       options: {
         plugins: { tooltip: { callbacks: {
-          title: items => ccMonthTitle(months, items[0].dataIndex),
+          title: items => ccMonthTitle(months, items[0].dataIndex, monthOpen),
           label: ctx => ` ₹${fmtNum(ctx.raw, 2)} lakh at standard rates`,
           footer: items => {
             const p = months[items[0].dataIndex];
@@ -788,25 +792,24 @@ async function buildMcxCompetition() {
           y: { min: 0, title: { display: true, text: '₹ lakh' }, ticks: { callback: v => fmtNum(v, 0) } },
         },
       },
-    });
+    }));
   };
 
   const growPct = (x, base) => (x == null || !(base > 0) ? null : x / base);
   const growSign = f => (f == null || !isFinite(f) ? '—' : `${f >= 0 ? '+' : '−'}${fmtNum(Math.abs(f) * 100, 1)} %`);
   const drawGrowKpis = () => {
     const [, label, und, metric] = CC_GROW_MEASURES.find(m => m[0] === CC_VIEW.grow);
-    const w = ccWindow(days, CC_VIEW.win);
+    const w = win();
     q('growmeta').textContent = `${label} · ${w.label}${w.prevLabel ? ` against ${w.prevLabel}` : ''}`;
     const ss = w.prev.length ? ccShiftShare(w.prev, w.rows, und, metric) : null;
     if (!ss) { q('growkpis').innerHTML = rxKpis([rxKpi('Market (NSE + MCX)', '—', 'Needs a window before this one')]); return; }
     const nseGain = ss.n1 - ss.n0, mktGain = ss.M1 - ss.M0;
     q('growkpis').innerHTML = rxKpis([
-      rxKpi('Market (NSE + MCX)', `₹${ccCr(ss.M1)} Cr <small>a day</small>`, `${growSign(growPct(mktGain, ss.M0))} against ${escHtml(w.prevLabel)}`),
+      rxKpi('Market (NSE + MCX)', `₹${ccCr(ss.M1)} Cr <small>a day</small>`, `${growSign(growPct(mktGain, ss.M0))} on the window before`),
       rxKpi('MCX', `₹${ccCr(ss.m1)} Cr <small>a day</small>`, `${growSign(growPct(ss.m1 - ss.m0, ss.m0))} · NSE share ${ccPct(ss.s0)} → ${ccPct(ss.s1)}`),
-      rxKpi('From the market\'s growth', `${ss.mkt >= 0 ? '+' : '−'}₹${ccCr(Math.abs(ss.mkt))} Cr`, `${growSign(growPct(ss.mkt, ss.m0))} of MCX's level before`, { accent: true }),
-      rxKpi('From share NSE gained (at most)', `${ss.shr >= 0 ? '+' : '−'}₹${ccCr(Math.abs(ss.shr))} Cr`, `${growSign(growPct(ss.shr, ss.m0))} of MCX's level before`),
-      rxKpi('NSE\'s part of the market\'s change', mktGain > 0 ? ccPct(nseGain / mktGain) : '—',
-        mktGain > 0 ? `NSE ₹${ccCr(ss.n0)} → ₹${ccCr(ss.n1)} Cr a day` : 'The market did not grow'),
+      rxKpi(ss.mkt < 0 ? 'From the market\'s fall' : 'From the market\'s growth', `${ss.mkt >= 0 ? '+' : '−'}₹${ccCr(Math.abs(ss.mkt))} Cr`, `${growSign(growPct(ss.mkt, ss.m0))} of MCX's level before`, { accent: true }),
+      rxKpi(ss.shr <= 0 ? 'From share NSE gained (at most)' : 'From share NSE lost', `${ss.shr >= 0 ? '+' : '−'}₹${ccCr(Math.abs(ss.shr))} Cr`, `${growSign(growPct(ss.shr, ss.m0))} of MCX's level before`),
+      rxKpi('NSE', `₹${ccCr(ss.n1)} Cr <small>a day</small>`, `${growSign(growPct(nseGain, ss.n0))}${mktGain > 0 && nseGain > 0 ? ` · ${ccPct(nseGain / mktGain)} of the market's growth` : ''}`),
     ], 'Market growth against share shift');
   };
 
@@ -814,21 +817,28 @@ async function buildMcxCompetition() {
     drawGrowKpis();
     const [, label, und, metric] = CC_GROW_MEASURES.find(m => m[0] === CC_VIEW.grow);
     const months = (doc.monthly || []).filter(p => p.days > 0);
-    const yoy = ccShiftYoY(months, und, metric);
-    const n = yoy.length, lastI = n - 1, isToDate = n && yoy[lastI].month === months[months.length - 1].month;
+    const yoy = ccShiftYoY(months, und, metric), ym = last.slice(0, 7);
+    let baseN = 0;   // sessions of the year-earlier month a month under way is compared with
+    if (monthOpen && yoy.length && yoy[yoy.length - 1].month === ym) {
+      const y = yoy.pop(), rows = days.filter(r => r.date.startsWith(ym));
+      const base = days.filter(r => r.date.startsWith(y.base)).slice(0, rows.length);
+      const ss = rows.length >= CC_MIN_SESSIONS ? ccShiftShare(base, rows, und, metric) : null;
+      if (ss) { yoy.push({ ...y, ss }); baseN = base.length; }
+    }
+    const n = yoy.length, lastI = n - 1, isToDate = baseN > 0;
     const fade = c => yoy.map((_, i) => (isToDate && i === lastI ? rxAlpha(c, 0.45) : c));
-    rxChart('ccGrow', 'chartCcGrow', 240, {
+    rxFixHeight(rxChart('ccGrow', 'chartCcGrow', 240, {
       type: 'bar',
       data: { labels: yoy.map(y => ccMonthLabel(y.month)), datasets: [
-        { label: 'From the market\'s growth', data: yoy.map(y => y.ss.mkt / y.ss.m0 * 100), backgroundColor: fade(RX.model), stack: 's' },
-        { label: 'From share NSE gained', data: yoy.map(y => y.ss.shr / y.ss.m0 * 100), backgroundColor: fade(RX.neg), stack: 's' },
+        { label: 'From the market\'s change', data: yoy.map(y => y.ss.mkt / y.ss.m0 * 100), backgroundColor: fade(RX.model), stack: 's' },
+        { label: 'From NSE\'s change in share', data: yoy.map(y => y.ss.shr / y.ss.m0 * 100), backgroundColor: fade(RX.neg), stack: 's' },
         { type: 'line', label: 'MCX\'s change', data: yoy.map(y => (y.ss.m1 / y.ss.m0 - 1) * 100), stack: 'net', showLine: false,
           pointRadius: 4, pointHoverRadius: 5, pointBackgroundColor: RX.ink, borderColor: RX.ink, order: -1 },
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
         plugins: { tooltip: { callbacks: {
-          title: items => `${ccMonthLabel(yoy[items[0].dataIndex].month)}${isToDate && items[0].dataIndex === lastI ? ' to date' : ''} against ${ccMonthLabel(yoy[items[0].dataIndex].base)}`,
+          title: items => `${ccMonthLabel(yoy[items[0].dataIndex].month)}${isToDate && items[0].dataIndex === lastI ? ' to date' : ''} against ${isToDate && items[0].dataIndex === lastI ? `the first ${baseN} sessions of ` : ''}${ccMonthLabel(yoy[items[0].dataIndex].base)}`,
           label: ctx => ` ${ctx.dataset.label}: ${growSign(ctx.raw / 100)}`,
           footer: items => {
             const y = yoy[items[0].dataIndex].ss;
@@ -840,8 +850,11 @@ async function buildMcxCompetition() {
           y: { stacked: true, title: { display: true, text: `% of MCX's ${label.toLowerCase()} a year earlier` }, ticks: { callback: v => `${v} %` } },
         },
       },
-    });
-    // The expiry-day check (crude); needs xo, from parser 2
+    }));
+  };
+
+  // The expiry-day check (crude); needs xo, from parser 2
+  const drawExpiry = () => {
     const ev = ccExpiryEvents(days).slice(-8);
     if (!ev.length) {
       q('growexp').innerHTML = '<p class="rx-foot">Shown once NSE\'s options expiry dates are in the data (the pipeline\'s re-read of past days).</p>';
@@ -854,22 +867,27 @@ async function buildMcxCompetition() {
       <td${cls(e.before.mcx)}>${x(e.before.mcx)}</td><td${cls(e.expiry.mcx)}>${x(e.expiry.mcx)}</td>
       <td>${ccPct(e.before.nse)}</td><td>${ccPct(e.expiry.nse)}</td>
       <td>${x(e.before.placebo)}</td><td>${x(e.expiry.placebo)}</td></tr>`;
-    q('growexp').innerHTML = `<div class="rx-scroll"><table class="rx-table">
+    const e0 = ev[ev.length - 1], ran = k => `${x(e0.before[k])} the session before and ${x(e0.expiry[k])} on the day`;
+    q('growexp').innerHTML = `<div class="rx-pb"><p class="mco-read"><b>Over NSE's last ${ev.length} crude expiries, MCX's crude options ran at a median ${x(med('mcx'))} of their nearby level.</b>
+      At the latest, ${rxDate(e0.date)}, they ran at ${ran('mcx')}; MCX's gold ran at ${ran('placebo')}.</p></div>
+    <div class="rx-scroll"><table class="rx-table cc-t">
       <thead><tr><th scope="col" class="rx-l" rowspan="2">NSE crude expiry</th>
-        <th scope="colgroup" colspan="2">MCX crude, × nearby</th><th scope="colgroup" colspan="2">NSE crude, % of MCX's nearby</th><th scope="colgroup" colspan="2">MCX gold, × nearby</th></tr>
+        <th scope="colgroup" colspan="2" class="rx-c">MCX crude, × nearby</th><th scope="colgroup" colspan="2" class="rx-c">NSE crude, % of MCX's nearby</th><th scope="colgroup" colspan="2" class="rx-c">MCX gold, × nearby</th></tr>
         <tr><th scope="col">Day before</th><th scope="col">Expiry day</th><th scope="col">Day before</th><th scope="col">Expiry day</th><th scope="col">Day before</th><th scope="col">Expiry day</th></tr></thead>
       <tbody>${ev.map(row).join('')}
         <tr class="rx-sub"><td class="rx-l">Median, both days</td><td colspan="2">${x(med('mcx'))}</td><td colspan="2">${ccPct(med('nse'))}</td><td colspan="2">${x(med('placebo'))}</td></tr></tbody>
     </table></div>`;
   };
 
-  const drawCharts = () => { drawDaily(); drawMonthly(); drawRisk(); drawGrow(); drawRev(); };
+  const drawCharts = () => { drawCycles(); drawDaily(); drawRisk(); drawGrow(); drawExpiry(); drawRev(); };
+  const drawShares = () => { drawCycles(); drawDaily(); };
   drawTable();
+  drawAnswer();
   drawCharts();
-  rxOnSeg(root, 'ccWin', v => { CC_VIEW.win = v; drawTable(); drawRiskKpis(); drawGrowKpis(); q('riskmeta').textContent = `${ccWindow(days, CC_VIEW.win).label} · chart by month, % of MCX's revenue`; });
-  rxOnSeg(root, 'ccUnd', v => { CC_VIEW.und = v; drawDaily(); drawMonthly(); });
-  rxOnSeg(root, 'ccMetric', v => { CC_VIEW.metric = v; drawDaily(); drawMonthly(); });
-  rxOnSeg(root, 'ccRange', v => { CC_VIEW.range = v; drawDaily(); });
+  rxOnSeg(root, 'ccWin', v => { CC_VIEW.win = v; drawTable(); drawAnswer(); drawRiskKpis(); drawGrowKpis(); q('riskmeta').textContent = win().label; });
+  rxOnSeg(root, 'ccUnd', v => { CC_VIEW.und = v; drawShares(); });
+  rxOnSeg(root, 'ccMetric', v => { CC_VIEW.metric = v; drawShares(); });
+  rxOnSeg(root, 'ccRange', v => { CC_VIEW.range = v; drawShares(); });
   rxOnSeg(root, 'ccGrow', v => { CC_VIEW.grow = v; drawGrow(); });
   RX_TAB_REFRESH.competition = drawCharts;
 }

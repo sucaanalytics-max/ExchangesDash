@@ -4,9 +4,11 @@
  * The Valuation Model's inputs as saved for everyone: one row per exchange in
  * Supabase `valuation_inputs` (valuation_sync_schema.sql), holding only what differs
  * from dashboard/data/valuation_inputs.json, e.g. {"pe1": 48, "adr": 25, "adrQ": "Q4 FY 2027"}.
+ * The brokers with a PAT model have a row each too (BROKERS, by sb_brokers.broker_id): the inputs
+ * of their Valuation Model and PAT Predictor tabs, over the defaults the brokers engine publishes.
  *
- *   GET  → 200 {configured: true, can_save, saved: {bse: {inputs, updated_at, updated_by}, mcx: …, nse: …}}
- *          (inputs {} and updated_at null for an exchange never saved). can_save: a PIN is set.
+ *   GET  → 200 {configured: true, can_save, saved: {bse: {inputs, updated_at, updated_by}, mcx: …, nse: …, ANGELONE: …, GROWW: …}}
+ *          (inputs {} and updated_at null for one never saved). can_save: a PIN is set.
  *   POST {exchange, inputs, base_updated_at, pin}
  *        → replaces that exchange's saved inputs, only if the row is still the one the
  *          edit was based on: base_updated_at is the updated_at the page last read (null
@@ -25,7 +27,10 @@
  * Values follow the drawer's rules (valuationInputOk in dashboard/js/14-valuation.js;
  * tests/test_valuation_inputs_api.py checks they agree), and for a save the weights must
  * also add to 100 % and the P/Es run bear ≤ base ≤ bull. A data-from date is checked
- * against today only, since the server does not know the latest data date.
+ * against today only, since the server does not know the latest data date. A broker's
+ * (brkValInputOk in js/34-brokers-valuation.js) come as the page sends them: its defaults are the
+ * engine's, which the server does not hold, so the page leaves out what equals them and sends the
+ * three weights, and the three P/Es, together or not at all.
  *
  * Env (Production only, so a preview cannot write): SUPABASE_URL with SUPABASE_SERVICE_KEY
  * or SUPABASE_SERVICE_ROLE_KEY, the name Vercel's Supabase integration gives it (service
@@ -40,9 +45,17 @@ const FILE = require('../data/valuation_inputs.json');
 const NO_STORE = 'no-store';   // dashboard/vercel.json sets the same
 const SUPABASE_TIMEOUT_MS = 5000;   // two calls at most, inside the page's 15 s
 const EXCHANGES = ['bse', 'mcx', 'nse'];
+const BROKERS = ['ANGELONE', 'GROWW'];
+const IDS = [...EXCHANGES, ...BROKERS];
 const EDITABLE = ['adr', 'g', 'pe0', 'pe1', 'pe2', 'w0', 'w1', 'w2', 'd2', 'from', 'margin', 'fee'];
 const ONLY = { margin: ['bse'], fee: ['bse'] };   // inputs only some exchanges have (VALUATION_ONLY)
 const editable = ex => EDITABLE.filter(k => !ONLY[k] || ONLY[k].includes(ex));
+// A broker's inputs (BRK_INPUTS on the page): the Valuation Model's, then the PAT Predictor's. Rates in %
+const BROKER_EDITABLE = ['adr', 'w0', 'w1', 'w2', 'regBase', 'regBand', 'ratBase', 'ratBand', 'from',
+  'g', 'gm', 'g29', 'gm29', 'pe0', 'pe1', 'pe2', 'disc', 'today'];
+const SD_BASE = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
+const SD_BAND = [0.5, 1, 1.5, 2];
+const TOGETHER = [['w0', 'w1', 'w2'], ['pe0', 'pe1', 'pe2']];
 const PIN_MIN = 6;
 const FAILS_MAX = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -72,6 +85,13 @@ function inputOk(k, x, today) {
   return x > -100;
 }
 
+// brkValInputOk's rules, with `today` in place of the last published day
+function brokerInputOk(k, x, today) {
+  if (k === 'regBase' || k === 'ratBase') return SD_BASE.includes(x);
+  if (k === 'regBand' || k === 'ratBand') return SD_BAND.includes(x);
+  return inputOk(k, x, today);
+}
+
 // One exchange's defaults in valuation_inputs.json, by the drawer's keys
 function fileInputs(ex, file = FILE) {
   const ed = file.exchanges[ex].editable;
@@ -90,11 +110,14 @@ function fileInputs(ex, file = FILE) {
 // fees, so without it a fee change would silently re-read the number (valuationModel).
 function problemWith(ex, inputs, today = istToday()) {
   if (!isObj(inputs)) return { bad: ['inputs'], error: 'No inputs sent' };
-  const bad = Object.keys(inputs).filter(k => (k === 'adrQ' ? !isQuarter(inputs.adrQ) : !editable(ex).includes(k) || !inputOk(k, inputs[k], today)));
+  const broker = BROKERS.includes(ex), keys = broker ? BROKER_EDITABLE : editable(ex), ok = broker ? brokerInputOk : inputOk;
+  const bad = Object.keys(inputs).filter(k => (k === 'adrQ' ? !isQuarter(inputs.adrQ) : !keys.includes(k) || !ok(k, inputs[k], today)));
   const hasAdr = 'adr' in inputs && inputs.adr !== null;
   if (hasAdr !== ('adrQ' in inputs) && !bad.includes('adrQ')) bad.push('adrQ');
+  if (broker) TOGETHER.forEach(set => { const gone = set.filter(k => !(k in inputs)); if (gone.length && gone.length < set.length) bad.push(...gone); });
   if (bad.length) return { bad, error: `Not accepted: ${bad.join(', ')}` };
-  const v = { ...fileInputs(ex), ...inputs };
+  // A broker's weights or P/Es left out are the engine's own, which are not checked here
+  const v = { ...(broker ? { w0: 0, w1: 0, w2: 100, pe0: 1, pe1: 1, pe2: 1 } : fileInputs(ex)), ...inputs };
   if (Math.abs(v.w0 + v.w1 + v.w2 - 100) > 1e-9) return { bad: ['w0', 'w1', 'w2'], error: 'The weights must add to 100 %' };
   if (!(v.pe0 <= v.pe1 && v.pe1 <= v.pe2)) return { bad: ['pe0', 'pe1', 'pe2'], error: 'The P/Es must run bear ≤ base ≤ bull' };
   return null;
@@ -103,6 +126,7 @@ function problemWith(ex, inputs, today = istToday()) {
 // Only what differs from the file is kept, so a later edit of the file still reaches the
 // inputs nobody changed here. The estimate stays when its value or its quarter differs.
 function sparse(ex, inputs) {
+  if (BROKERS.includes(ex)) return inputs;   // the page has left out what equals the engine's defaults
   const d = fileInputs(ex), out = {};
   editable(ex).forEach(k => {
     if (!(k in inputs)) return;
@@ -158,7 +182,7 @@ const rowOut = r => ({ inputs: isObj(r && r.inputs) ? r.inputs : {}, updated_at:
 
 async function readAll() {
   const rows = await sb(`valuation_inputs?select=${COLS}`);
-  return Object.fromEntries(EXCHANGES.map(ex => [ex, rowOut(rows.find(r => r.exchange === ex))]));
+  return Object.fromEntries(IDS.map(ex => [ex, rowOut(rows.find(r => r.exchange === ex))]));
 }
 
 // The updated_at a write stores: now, but always later than the base it replaces, so no
@@ -217,7 +241,7 @@ async function save(req, res) {
   }
   fails.delete(who);
 
-  if (!EXCHANGES.includes(body.exchange)) return res.status(400).json({ error: 'Unknown exchange', bad: ['exchange'] });
+  if (!IDS.includes(body.exchange)) return res.status(400).json({ error: 'Unknown exchange', bad: ['exchange'] });
   if (!baseOk(body.base_updated_at)) return res.status(400).json({ error: 'Reload the page and try again', bad: ['base_updated_at'] });
   const problem = problemWith(body.exchange, body.inputs);
   if (problem) return res.status(400).json(problem);
@@ -240,7 +264,7 @@ module.exports = async function handler(req, res) {
     if (req.method === 'POST') return await save(req, res);
     const saved = await readAll();
     // Behind sign-in the middleware has checked the reader; with sign-in switched off, no names go out
-    if (!signedInEmail(req)) EXCHANGES.forEach(ex => { saved[ex].updated_by = null; });
+    if (!signedInEmail(req)) IDS.forEach(ex => { saved[ex].updated_by = null; });
     return res.status(200).json({ configured: true, can_save: !!savePin(process.env) && process.env.AUTH_REQUIRED === '1', saved });
   } catch (e) {
     console.error('valuation-inputs:', e.message);
@@ -249,4 +273,4 @@ module.exports = async function handler(req, res) {
 };
 
 // readAll and configured: for house-targets.js. The rest: for tests/test_valuation_inputs_api.py
-Object.assign(module.exports, { readAll, configured, EDITABLE, ONLY, inputOk, fileInputs, problemWith, sparse, nextStamp, limits, SUPABASE_TIMEOUT_MS, NO_STORE });
+Object.assign(module.exports, { readAll, configured, EDITABLE, ONLY, BROKERS, BROKER_EDITABLE, inputOk, brokerInputOk, fileInputs, problemWith, sparse, nextStamp, limits, SUPABASE_TIMEOUT_MS, NO_STORE });

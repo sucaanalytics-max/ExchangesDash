@@ -1,7 +1,9 @@
 """
 Fail if the JS expiry calendar (const EXPIRY_RULES in dashboard/js/) drifts
 from scripts/expiry_calendar.py (the Python source of truth), if the JS holiday
-list (const EQUITY_HOLIDAYS) drifts from scripts/trading_calendar.py's, or if the Python
+list (const EQUITY_HOLIDAYS) drifts from scripts/trading_calendar.py's, if the JS copy of
+MCX's options expiry dates (const MCX_OPTIONS_EXPIRIES) drifts from expiry_calendar.py's or lists
+a weekend, a holiday or a month twice, or if the Python
 table itself is malformed: per exchange the rules must be sorted, contiguous
 (no gap, no overlap), open-ended at both ends, and change only on week edges
 (effective_from a Monday, effective_to a Sunday) so every week has exactly one
@@ -62,6 +64,28 @@ def table_problems():
     return bad
 
 
+def mcx_expiry_problems(js):
+    """MCX_OPTIONS_EXPIRIES: sorted weekdays MCX trades, one a month at most, and the JS copy equal"""
+    bad = []
+    for und, days in ec.MCX_OPTIONS_EXPIRIES.items():
+        if list(days) != sorted(set(days)):
+            bad.append(f"MCX {und}: expiry dates not sorted or repeated")
+        if len({d[:7] for d in days}) != len(days):
+            bad.append(f"MCX {und}: two expiries in one month")
+        shut = [d for d in days if date.fromisoformat(d).weekday() > 4 or d in tc.MCX_HOLIDAYS]
+        if shut:
+            bad.append(f"MCX {und}: expiry on a day MCX is closed: {shut}")
+    m = re.search(r"const MCX_OPTIONS_EXPIRIES\s*=\s*\{(.*?)\};", js, re.S)
+    if not m:
+        return bad + ["const MCX_OPTIONS_EXPIRIES not found in dashboard/js/*.js"]
+    got = {k: tuple(re.findall(r"'(\d{4}-\d{2}-\d{2})'", v)) for k, v in re.findall(r"(\w+): \[(.*?)\]", m.group(1), re.S)}
+    for und in sorted(set(got) | set(ec.MCX_OPTIONS_EXPIRIES)):
+        a, b = got.get(und, ()), ec.MCX_OPTIONS_EXPIRIES.get(und, ())
+        if a != tuple(b):
+            bad.append(f"dashboard/js MCX_OPTIONS_EXPIRIES.{und} != expiry_calendar.py's (differ on {sorted(set(a) ^ set(b))})")
+    return bad
+
+
 def main():
     bad = table_problems()
     got = js_rules("\n".join(p.read_text() for p in sorted(JS_DIR.glob("*.js"))))
@@ -88,6 +112,7 @@ def main():
             extra = sorted(set(js_days) - set(days))
             bad.append(f"dashboard/js {name} != trading_calendar.{name} "
                        f"(missing {missing}, extra {extra}{', order differs' if not (missing or extra) else ''})")
+    bad += mcx_expiry_problems(js)
     if tc.HOLIDAYS["nse"] != tc.HOLIDAYS["bse"]:
         bad.append("trading_calendar: NSE and BSE holidays differ, but the dashboard keeps one equity list")
     if bad:

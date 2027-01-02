@@ -256,6 +256,9 @@ def _commodity_long(period_key):
                         # `xo` is omitted on days with no expiry, and unknown on days read before parser 2
                         known = side == "nse" and (p.get("parser") or 1) >= 2
                         row["nse_option_expiry"] = (und in expiring) if known else None
+                        # MCX's quantity in barrels / mmBtu / kg (`mq`); null for NSE, and with no lot size
+                        q = ((p.get("mq") or {}).get(und) if side == "mcx" else None) or [None, None]
+                        row["fut_qty"], row["opt_qty"] = q
                     else:
                         row["days"] = p.get("days")
                     out.append(row)
@@ -598,7 +601,7 @@ _reg("nse_forecast", f"{D}nse_enriched_data.json", _nse_forecast,
                      "year-on-year rate). Forecasts carry no one-offs."))
 
 _reg("nse_commodity_daily", f"{D}nse_commodity_daily.json", _commodity_long("daily"),
-     "NSE vs MCX commodity derivatives per day and underlying", "contracts / ₹ Cr",
+     "NSE vs MCX commodity derivatives per day and underlying", "contracts / ₹ Cr / quantity",
      caveats=_commodity_caveats)
 _reg("nse_commodity_monthly", f"{D}nse_commodity_daily.json", _commodity_long("monthly"),
      "NSE vs MCX commodity derivatives per month and underlying (days with both sides)",
@@ -606,6 +609,11 @@ _reg("nse_commodity_monthly", f"{D}nse_commodity_daily.json", _commodity_long("m
 _reg("nse_commodity_quarterly", f"{D}nse_commodity_daily.json", _commodity_long("quarterly"),
      "NSE vs MCX commodity derivatives per quarter and underlying", "contracts / ₹ Cr",
      date_key=None, caveats=_commodity_caveats)
+_reg("nse_option_expiries", f"{D}nse_commodity_daily.json",
+     lambda d: [{"symbol": s, "expiry": x, "as_of": d["nse_expiries"]["as_of"]}
+                for s, xs in ((d.get("nse_expiries") or {}).get("dates") or {}).items() for x in xs],
+     "NSE's next commodity options expiry dates per symbol, as its latest bhavcopy lists them", "dates",
+     date_key=None)
 _reg("nse_commodity_charges", f"{D}nse_commodity_daily.json", _commodity_charges,
      "NSE commodity transaction charges per day (memo; never in NSE total_rev)", "₹ Cr")
 
@@ -684,9 +692,9 @@ _reg("active_clients", f"{D}active_clients.json", _active_clients,
          "A month's change is clients with a first trade in a year less clients whose last trade is now over a year "
          "old, not account openings. A client with two brokers counts at both.",
          "NSE lists mostly members with a complaint in the year: a small broker can be absent from a month (no row), "
-         "which is not zero. March only to FY20, monthly from September 2020 without October and November 2020, so "
-         "check `month` before calling a difference monthly.",
-         "Nine months (source 'tradingqna') come from the lists forum members copied from NSE's file: larger brokers "
+         "which is not zero. March only to FY20, monthly from September 2020, so check `month` before "
+         "calling a difference monthly.",
+         "Seven months (source 'tradingqna') come from the lists forum members copied from NSE's file: larger brokers "
          "only and no exchange total, so share is null.",
          "Renamed companies are joined through a hand-kept list (RENAMES in scripts/active_clients.py); `member` is "
          "the latest name filed. Published 5 to 12 days after the month end: use .raw['months'][i]['modified'] for "
@@ -694,7 +702,8 @@ _reg("active_clients", f"{D}active_clients.json", _active_clients,
 _reg("active_clients_total", f"{D}active_clients.json", _key("months"),
      "NSE's exchange-wide active clients at each month end", "clients", date_key="month", caveats=_static(
          "total is null where NSE printed the exact sum of the listed rows as the exchange total (kept in "
-         "total_rows_only), and in the nine months copied from TradingQnA (source 'tradingqna')."))
+         "total_rows_only), and in six of the seven months copied from TradingQnA (source 'tradingqna'). "
+         "total_about then gives a rounded total others reported, where there is one: not for shares or changes."))
 _reg("futures_basis", f"{D}futures_basis.json", _futures_basis_days,
      "Futures vs cash: each session's cash close, near and next futures of the group's F&O names and the "
      "Nifty (symbol NIFTY, S = the index), with the annualised basis, a holder's swap gain and the calendar term",

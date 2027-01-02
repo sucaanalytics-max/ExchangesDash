@@ -20,7 +20,7 @@ What the file does and does not say, and how it is stored:
     figure and is a little above the sum of the rows.
   - In a few months (May 2022, December 2023, February 2025) NSE printed the exact sum of the rows
     as the exchange total, which leaves out every member not listed. `total` is null there and the
-    printed figure is kept as `total_rows_only`.
+    printed figure is kept as `total_rows_only`. (May 2022's total is on NSE's web page of it, below.)
   - The month is the last month end before the file was saved (Last-Modified): NSE saves a month's
     file on the 5th to 12th of the next. The footnote's period ("… to November 30, 2026") and the
     sheet name (isc_report1C_2627_301126) confirm it, but never override it, because NSE leaves old
@@ -34,11 +34,17 @@ What the file does and does not say, and how it is stored:
     of the TradingQnA forum copied from NSE's file each month (source "tradingqna", basis "list").
     They leave out the smallest brokers and have no exchange total, so `total` is null. NSE's own
     file, or an archived copy of it, always replaces one.
+  - NSE also put the report on its site as a web page until 2023. Where a month still lacks the file
+    or its total, the archived copy of that page is read (source "archive_page"). December 2021's page
+    has that month's total over a table some ten years old, so only the total is taken from it
+    (`total_url`); the brokers stay the copied list's.
+  - Where `total` is null, `total_about` holds the exchange total others reported or implied, if any
+    (REPORTED_TOTALS): rounded, so for reading only, never for shares or changes.
   - Proven mistakes in NSE's file (one member's count on another's row) are in NOT_ITS_COUNT.
 
 Output: dashboard/data/active_clients.json
     {updated_at, months: [{month, as_of, basis, total, listed, members, source, url, modified,
-               total_rows_only?}],
+               total_rows_only?, total_about?: {value, from, url}, total_url?}],
      brokers: [{id, name, member, clients: [one per month, null = not listed]}]}
 rewritten only when something but updated_at changed.
 
@@ -57,6 +63,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +78,9 @@ ARCHIVED_PATHS = tuple(f"{host}.nseindia.com/{folder}/isc_report1C_{{fy}}.xls"
                        for folder in ("miscellaneous/ArbitrationReports", "content/assist"))
 CDX_URL = ("https://web.archive.org/cdx/search/cdx?url={url}&output=json&fl=timestamp,original,digest"
            "&filter=statuscode:200&collapse=digest")
+# the same report as a web page; {fy} is 2020_21
+ARCHIVED_PAGE = "www1.nseindia.com/invest/content/arbitration_reports/report_1c_{fy}.htm"
+PAGES_TO_FY = 2023           # the pages stop with FY23
 WAYBACK_URL = "https://web.archive.org/web/{ts}id_/{original}"
 
 FIRST_FY = 2014              # FY14: the first report with active clients (before: registered codes)
@@ -85,6 +95,13 @@ MONTH_NAMES = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
 
 class SourceError(Exception):
     """The file could not be fetched, or does not read as Report 1C."""
+
+
+class WrongRows(SourceError):
+    """The rows can't belong to the exchange total above them (`total`)."""
+    def __init__(self, message, total):
+        super().__init__(message)
+        self.total = total
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -159,6 +176,18 @@ RENAMES = {
 # published. Add one only with proof from NSE's files themselves.
 _BOI = "the count on Bank of India's row is Share India Securities' (0 before, '-' after)"
 NOT_ITS_COUNT = {("BANK OF", "2026-01"): _BOI, ("BANK OF", "2026-02"): _BOI, ("BANK OF", "2026-03"): _BOI}
+
+# NSE's exchange-wide total as others reported it, for months without an exact one: rounded figures,
+# or (the last words say so) worked out from brokers' published shares and the counts on file.
+_MO = "Motilal Oswal"
+REPORTED_TOTALS = {
+    "2023-02": (33_600_000, _MO, "https://www.india.com/business/number-of-active-users-on-nse-declines-for-eighth-consecutive-month-5943807/"),
+    "2023-12": (36_200_000, _MO, "https://www.goodreturns.in/news/42-lakhs-demat-opened-in-december-2023-how-it-will-reflect-in-an-investment-boost-1324549.html"),
+    "2024-02": (40_050_000, _MO, "https://investmentguruindia.com/newsdetail/total-demat-accounts-increased-to-148m-in-feb-24-by-motilal-oswal-financial-services-245434-105062"),
+    "2024-04": (41_800_000, _MO, "https://www.goodreturns.in/news/indian-demat-accounts-surge-to-154-million-amid-retail-investors-lead-motilal-oswal-1346553.html"),
+    "2024-07": (45_670_000, "three brokers’ published shares", "https://tradebrains.in/biggest-stockbrokers-india-with-highest-clients/"),
+    "2025-04": (48_800_000, "BusinessLine", "https://www.precize.in/unlistedsharesnews/nses-active-client-base-shrinks-by-34-lakh-in-april-2025"),
+}
 
 # name_key → the name people use (the app's, where the company's differs)
 SHORT = {
@@ -242,7 +271,7 @@ def parse_rows(rows, sheet_name=""):
                if isinstance(r[0], (int, float)) and str(r[name_col]).strip()]
     listed = sum(n or 0 for _, n in by_broker(members).values())
     if listed > total * 1.001 or listed < total * 0.8:
-        raise SourceError(f"members add up to {listed:,}, the exchange total is {total:,}")
+        raise WrongRows(f"members add up to {listed:,}, the exchange total is {total:,}", total)
 
     note_end = None
     for r in rows[first:]:
@@ -293,6 +322,49 @@ def parse_xls(content):
     except Exception as e:  # xlrd raises several types on a damaged or non-Excel file
         raise SourceError(f"not an Excel file ({type(e).__name__}: {e})") from e
     return parse_rows([sheet.row_values(i) for i in range(sheet.nrows)], sheet.name)
+
+
+class _Cells(HTMLParser):
+    """The cells of a page's tables, row by row; whole numbers as numbers, as Excel gives them."""
+    def __init__(self):
+        super().__init__()
+        self.rows, self.cell = [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows.append([])
+        elif tag in ("td", "th") and self.rows:
+            self.cell = ""
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell += data
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None:
+            c = self.cell.strip()
+            self.rows[-1].append(float(c) if c.isdigit() else c)
+            self.cell = None
+
+
+def parse_page(content, fy, saved):
+    """The report as NSE's web page → {month, as_of, total, members}; members is None when the rows
+    under the total are another year's (WrongRows). The page must name the month end it was saved after."""
+    html = content.decode("latin-1")
+    cells = _Cells()
+    cells.feed(html)
+    m = re.search(r"Last updated on (\d{1,2})-([A-Za-z]{3})-(\d{4})", html)
+    named = m and date(int(m.group(3)), list(calendar.month_abbr).index(m.group(2).title()), int(m.group(1)))
+    d, _ = resolve_month({"note_end": None, "sheet_end": None}, saved, fy)
+    if named != d:
+        raise SourceError(f"the page says {named}, its save date {saved} says {d}")
+    try:
+        p = parse_rows([r for r in cells.rows if r])
+        total, members = p["total"], p["members"]
+    except WrongRows as e:
+        print(f"  {d.isoformat()[:7]}: only the total is read from the page: {e}")
+        total, members = e.total, None
+    return {"month": d.isoformat()[:7], "as_of": d.isoformat(), "total": total, "members": members}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -385,6 +457,25 @@ def archived_readings(session, fy):
         time.sleep(PAUSE_S)
 
 
+def archived_pages(session, fy, lacks_total):
+    """The archived copies of a year's web page that can hold a month `lacks_total` says yes to."""
+    path = ARCHIVED_PAGE.format(fy=f"{fy - 1}_{fy % 100:02d}")
+    r = _get(session, CDX_URL.format(url=path), tries=4)
+    time.sleep(PAUSE_S)
+    for ts, original, _ in (json.loads(r.content or b"[]") if r.status_code == 200 else [])[1:]:
+        taken = datetime.strptime(ts[:8], "%Y%m%d").date()
+        if not lacks_total((taken.replace(day=1) - timedelta(days=1)).isoformat()[:7]):
+            continue
+        try:
+            r = _get(session, WAYBACK_URL.format(ts=ts, original=original), tries=5)
+            page = parse_page(r.content, fy, http_date(r.headers.get("x-archive-orig-last-modified")))
+            yield {**page, "basis": "page", "source": "archive_page", "url": str(r.url).replace("id_/", "/"),
+                   "modified": http_date(r.headers["x-archive-orig-last-modified"]).isoformat()}
+        except SourceError as e:
+            print(f"::warning::FY{fy % 100} page of {ts} left out: {e}")
+        time.sleep(PAUSE_S)
+
+
 # ═══════════════════════════════════════════════════════════════
 # STORE
 # ═══════════════════════════════════════════════════════════════
@@ -435,6 +526,19 @@ def add_reading(store, r, replace=True):
     return True
 
 
+def add_page(store, r):
+    """Use a web page for a month without NSE's total; True when it changed something."""
+    old = store.get(r["month"])
+    if old is not None and old["total"] is not None:
+        return False
+    if r["members"] is not None:
+        return add_reading(store, r)
+    if old is None or not old["listed"] < r["total"]:
+        return False
+    old.update(total=r["total"], total_url=r["url"])
+    return True
+
+
 def add_missing(store, r):
     """Add the members a stored month lacks from NSE's current file of it (a finished year's March:
     the first copies of March 2021 and 2022 had no Bajaj Financial Securities). Stored counts stay."""
@@ -477,7 +581,11 @@ def document(store, now):
     brokers = [{"id": broker_id(k), "key": k, "name": SHORT.get(k) or tidy(names[k]), "member": tidy(names[k]),
                 "clients": [m["clients"][k][1] if k in m["clients"] else None for m in months]}
                for k in sorted(keys, key=lambda k: (-last[k], k))]
-    return {"updated_at": now, "months": [{k: v for k, v in m.items() if k != "clients"} for m in months],
+    meta = [{k: v for k, v in m.items() if k not in ("clients", "total_about")} for m in months]
+    for m in meta:
+        if m["total"] is None and m["month"] in REPORTED_TOTALS:
+            m["total_about"] = dict(zip(("value", "from", "url"), REPORTED_TOTALS[m["month"]]))
+    return {"updated_at": now, "months": meta,
             "brokers": brokers}
 
 
@@ -520,6 +628,15 @@ def backfill(session, store, today):
             print(f"  {r['month']} {r['total']:>12,} basis={r['basis']:8} saved={r['modified']} "
                   f"rows={len(r['members'])} {r['evidence']} {'stored' if new else 'already there'} (NSE, FY{fy % 100})"
                   + (f", added {added}" if added else ""))
+    add_lists(store)                     # a page's total may need the list's brokers
+    for fy in range(MONTHLY_FROM_FY, PAGES_TO_FY + 1):
+        try:
+            for r in archived_pages(session, fy, lambda m: store.get(m, {"total": None})["total"] is None):
+                new = add_page(store, r)
+                print(f"  {r['month']} {r['total']:>12,} basis=page saved={r['modified']} "
+                      f"{'stored' if new else 'already there'} {r['url']}")
+        except SourceError as e:
+            print(f"::warning::FY{fy % 100}: no list of pages: {e}")
 
 
 def main(argv=None):

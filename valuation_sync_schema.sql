@@ -2,10 +2,11 @@
 -- valuation_inputs: the Valuation Model's inputs, saved for everyone
 -- ============================================================================
 -- Applied to the ExchangesDash Supabase project on 23 Nov 2026; this file is the record of
--- it, not a step to run again. The inputs drawer on the Valuation Model tab keeps edits in
+-- it, not a step to run again. Brokers' rows (ANGELONE, GROWW) were added by
+-- valuation_inputs_brokers.sql, whose checks this file already carries. The inputs drawer on the Valuation Model tab keeps edits in
 -- each viewer's browser until they are saved for everyone, here:
 --
---   valuation_inputs      one row per exchange: the sparse overrides of
+--   valuation_inputs      one row per exchange or broker: the sparse overrides of
 --                         dashboard/data/valuation_inputs.json, the same shape the
 --                         browser keeps, e.g. {"pe1": 48, "adr": null}; a number in
 --                         "adr" comes with "adrQ", the quarter it is for ("Q4 FY 2027")
@@ -24,7 +25,7 @@
 begin;
 
 create table if not exists public.valuation_inputs (
-  exchange   text        primary key check (exchange in ('bse', 'mcx', 'nse')),
+  exchange   text        primary key check (exchange in ('bse', 'mcx', 'nse', 'ANGELONE', 'GROWW')),
   inputs     jsonb       not null default '{}'::jsonb,   -- sparse overrides, {"pe1": 48, "adr": null}
   updated_at timestamptz not null default now(),
   updated_by text                                         -- who saved: their e-mail
@@ -35,7 +36,7 @@ comment on table public.valuation_inputs is
 
 create table if not exists public.valuation_inputs_log (
   id         bigserial   primary key,
-  exchange   text        not null check (exchange in ('bse', 'mcx', 'nse')),
+  exchange   text        not null check (exchange in ('bse', 'mcx', 'nse', 'ANGELONE', 'GROWW')),
   before     jsonb,
   after      jsonb,
   changed_at timestamptz not null default now(),

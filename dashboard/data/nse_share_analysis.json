@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T11:23:58Z",
+  "updated_at": "2027-01-01T20:16:59Z",
   "ticker": "NSE.BO",
   "ma_window": 45,
   "regression_start": "2026-09-24",
@@ -69,7 +69,7 @@
   },
   "latest": {
     "date": "2027-01-01",
-    "revenue_cr": null,
+    "revenue_cr": 47.1349,
     "rev_ma": 64.8994,
     "price_actual": 2574.5,
     "price_pred": 2364.08,
@@ -540,7 +540,7 @@
     },
     {
       "date": "2027-01-01",
-      "revenue_cr": null,
+      "revenue_cr": 47.1349,
       "rev_ma": 64.8994,
       "price": 2574.5,
       "price_pred": 2364.08
@@ -1414,6 +1414,10 @@
     {
       "date": "2026-12-31",
       "revenue_cr": 37.466
+    },
+    {
+      "date": "2027-01-01",
+      "revenue_cr": 47.1349
     }
   ],
   "status": "ready",

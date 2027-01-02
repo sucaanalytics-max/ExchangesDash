@@ -201,6 +201,44 @@ class CopiedLists(unittest.TestCase):
             self.assertGreaterEqual(len(rows), 80, month)
 
 
+def page(total, rows, updated="31-Oct-2020"):
+    cells = "".join(f"<tr><td>{i}</td><td >{n}</td><td >No</td><td >{c}</td></tr>" for i, (n, c) in enumerate(rows, 1))
+    return (f"<p>Last updated on {updated}</p><table><tr><td> Total number of active clients for all the stock brokers"
+            f" of the exchange</td><td>{total}</td></tr></table><table><tr><th>SN</th><th>NAME OF THE TM</th>"
+            f"<th>DEFAULTER (YES/NO)</th><th>UCC OF ACTIVE CLIENTS</th></tr>{cells}</table>").encode()
+
+
+class WebPage(unittest.TestCase):
+    SAVED = date(2020, 11, 11)
+
+    def test_a_page_reads_like_the_file(self):
+        p = ac.parse_page(page(1000, [("A Ltd", 900), ("B &amp; C Ltd", "-")]), 2021, self.SAVED)
+        self.assertEqual((p["month"], p["total"], p["members"]), ("2020-10", 1000, [("A Ltd", 900), ("B & C Ltd", None)]))
+
+    def test_a_page_of_another_month_end_than_its_save_date_is_an_error(self):
+        with self.assertRaises(ac.SourceError):
+            ac.parse_page(page(1000, [("A Ltd", 900)], "30-Sep-2020"), 2021, self.SAVED)
+
+    def test_an_old_table_under_the_total_gives_the_total_only(self):
+        p = ac.parse_page(page(1000, [("A Ltd", 300)]), 2021, self.SAVED)
+        self.assertIsNone(p["members"])
+        r = {**p, "url": "u"}
+        store = {"2020-10": {"total": None, "listed": 900, "clients": {}}}
+        self.assertTrue(ac.add_page(store, r))
+        self.assertEqual(store["2020-10"], {"total": 1000, "total_url": "u", "listed": 900, "clients": {}})
+        self.assertFalse(ac.add_page({}, r))                                    # no brokers, no month
+        self.assertFalse(ac.add_page({"2020-10": {"total": 999, "listed": 900}}, r))  # NSE's file stands
+
+
+class ReportedTotals(unittest.TestCase):
+    def test_a_reported_total_is_only_for_a_month_without_nses(self):
+        month = {"as_of": "2024-04-30", "clients": {"A": ("A Ltd", 5)}, "total_about": {"value": 1}}
+        doc = ac.document({"2024-04": {**month, "month": "2024-04", "total": None},
+                           "2024-05": {**month, "month": "2024-05", "total": None},
+                           "2024-07": {**month, "month": "2024-07", "total": 9}}, "now")
+        self.assertEqual([m.get("total_about", {}).get("value") for m in doc["months"]], [41_800_000, None, None])
+
+
 class RowsOnlyTotal(unittest.TestCase):
     def test_a_total_that_is_just_the_sum_of_the_rows_is_not_an_exchange_total(self):
         rows = [list(r) for r in NEW]

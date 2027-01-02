@@ -1,6 +1,7 @@
 // dashboard/js/19-mcx-commodity-ledger.js — the MCX view's Commodities tab: silver, gold, crude oil and
 // natural gas, each in Revenue Summary's own period table (Financial Year, Quarter, Month, Week), for
-// Total, Options or Futures. Top commodities by month is below them (19-mcx-top-commodities.js).
+// Total, Options or Futures: all four side by side, first on the page, or one beside its charts. Below them
+// the coming expiries (19-mcx-expiry-strip.js), the table of every commodity (19-mcx-commodity-overview.js) and top commodities by month (19-mcx-top-commodities.js).
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 //
 // MCX reports revenue by segment, not by commodity. Each session's futures revenue is split by the
@@ -14,6 +15,13 @@ const MCL_SEGS = [['total', 'Total'], ['options', 'Options'], ['futures', 'Futur
 // Picked periods by row, as labels ('Q3 FY 2027'), shared by every table and segment; null = the default
 let mclPicks = { fy: [], q: [], m: [] };
 let mclSeg = 'total';
+let mclShow = 'all';   // 'all' = the four tables (first on the page); or one commodity, beside its charts
+// What to redraw when the tab is shown again, one entry per part of it (RX_TAB_REFRESH holds one function a tab)
+const MCL_REFRESH = {};
+function mclOnShow(part, draw) {
+  MCL_REFRESH[part] = draw;
+  RX_TAB_REFRESH.commodities = () => Object.values(MCL_REFRESH).forEach(f => f());
+}
 let mclBuildSeq = 0;
 
 // One session's revenue per ₹ Cr of futures notional and of options premium: { fut, opt }, null when
@@ -44,6 +52,19 @@ function mclRows(commodityDaily, mcxDaily, und) {
   });
 }
 
+// The quarter and month just begun: with under MCO_MIN_SESSIONS sessions a period can be picked but is not
+// what the tables open on, as one session against a full quarter reads as a collapse (the overview's
+// mcoPeriods waits the same way). { q, m } labels (null = not waiting) and n, the sessions so far. A new
+// financial year waits with its first quarter.
+function mclWaiting(agg, daily) {
+  const early = (list, name, field) => {
+    const label = list[list.length - 1][name], n = daily.filter(r => r[field] === label).length;
+    return list.length > 1 && n < MCO_MIN_SESSIONS ? { label, n } : null;
+  };
+  const q = early(agg.quarterly, 'quarter', 'fy_quarter'), m = early(agg.monthly, 'month', 'fy_month');
+  return q || m ? { q: q && q.label, m: m && m.label, n: (m || q).n } : null;
+}
+
 // One table's figures: each section's rows as [{ label, value, chg }] with the labels to choose from.
 // As in the Revenue Summary, % chg is the section's top row against that row. `picks` as mclPicks.
 function mclModel(rows, segKey, picks) {
@@ -51,7 +72,9 @@ function mclModel(rows, segKey, picks) {
   const daily = rows.filter(r => r[f] != null);   // averages divide by the sessions with a figure
   if (!daily.length) return null;
   const agg = contractsAggregates(daily);
-  const defs = rsDefaultRows(agg.quarterly, agg.monthly);
+  const waiting = mclWaiting(agg, daily);
+  const open = (list, label) => (label ? list.slice(0, -1) : list);
+  const defs = rsDefaultRows(open(agg.quarterly, waiting && waiting.q), open(agg.monthly, waiting && waiting.m));
   const qs = agg.quarterly.map(q => q.quarter), ms = agg.monthly.map(m => m.month), fys = rsFYList(agg.quarterly);
   const section = (key, labels, defaults, valueOf) => {
     const out = defaults.map((d, i) => {
@@ -77,13 +100,18 @@ function mclModel(rows, segKey, picks) {
   };
 }
 
+// 'FY 2027 December' → 'FY 2027 Dec', so it fits with four tables in a row; quarters and years as they are
+function mclShortLabel(label) {
+  return label.replace(/^(FY \d{4} [A-Z][a-z]{2})[a-z]+$/, '$1');
+}
+
 function mclTableHTML(model, name) {
   const hdr = cells => `<tr class="xl-col-hdr">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
   const tr = (cur, label, value, c1 = '', c2 = '') =>
     `<tr${cur ? ' class="xl-r-cur"' : ''}><td>${label}</td><td>${xlValPlain(value, 2)}</td><td>${c1}</td><td>${c2}</td></tr>`;
   const picker = (key, what, s) => s.rows.map((r, i) => tr(i === 0,
     `<select class="xl-row-sel" data-mcl-sel="${key}" data-mcl-row="${i}" aria-label="${escHtml(name)}, ${what} row ${i + 1}">${
-      s.labels.map(l => `<option${l === r.label ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>`,
+      s.labels.map(l => `<option value="${escHtml(l)}"${l === r.label ? ' selected' : ''}>${escHtml(mclShortLabel(l))}</option>`).join('')}</select>`,
     r.value, i ? wireChg(r.chg) : '')).join('');
   const { w, m } = model;
   const l5 = lastFiveBreakdown(model.segKey, [{ exchange: 'mcx', daily_all: model.daily }]);
@@ -94,17 +122,17 @@ function mclTableHTML(model, name) {
     <tbody class="xl-sec">${hdr(['Quarter&gt;&gt;', '₹ Cr', '% chg', ''])}${picker('q', 'quarter', model.q)}</tbody>
     <tbody class="xl-sec">${hdr(['Month&gt;&gt;', '₹ Cr', '% chg', ''])}${picker('m', 'month', m)}${
       tr(false, `<span class="mcl-avg6">${AVG_6M_LABEL}</span>`, m.avg6.value, wireChg(m.avg6.chg))}</tbody>
-    <tbody class="xl-sec">${hdr(['Week&gt;&gt;', '₹ Cr', 'WoW', '<span title="Last 5 days vs the last 45 days">vs 45D</span>'])}${
+    <tbody class="xl-sec">${hdr(['Week&gt;&gt;', '₹ Cr', 'WoW', '<span title="Last 5, 10 and 20 days, each vs the last 45 days">vs 45D</span>'])}${
       tr(true, lastFiveLabel(l5Title) + lastFiveChip(l5, l5Title), w.last5.value, wireChg(w.last5.wow), wireChg(w.last5.wo10w))}${
-      tr(false, 'Prev 5 Days', w.prev5)}${tr(false, 'Last 10 Days', w.last10)}${tr(false, 'Last 20 Days', w.last20)}${
-      tr(false, 'Last 45 Days', w.last45)}${tr(false, 'Mon–Fri Avg (Latest)', w.monFri)}</tbody>
+      tr(false, 'Prev 5 Days', w.prev5)}${tr(false, 'Last 10 Days', w.last10, '', wireChg(rsVs45(w.last10, w.last45)))}${tr(false, 'Last 20 Days', w.last20, '', wireChg(rsVs45(w.last20, w.last45)))}${
+      tr(false, 'Last 45 Days', w.last45)}${tr(false, '<span title="The latest Monday to Friday, averaged">Mon–Fri Avg</span>', w.monFri)}</tbody>
   </table>`;
 }
 
-// One segment's four tables, under the segment switch
-function mclSegHTML(doc, rowsBy, segKey, mcxLast) {
+// One segment's tables: the commodity on show beside its charts, or all four
+function mclSegHTML(doc, rowsBy, segKey, mcxLast, show, cycle) {
   const segLabel = MCL_SEGS.find(s => s[0] === segKey)[1];
-  const tables = MCL_COMMODITIES.map(und => {
+  const tables = MCL_COMMODITIES.filter(u => show === 'all' || u === show).map(und => {
     const name = ccLabel(doc, und), model = mclModel(rowsBy[und], segKey, mclPicks);
     return `<div class="xl-segment"><div class="xl-seg-header">${escHtml(name)}</div><div class="mcl-scroll">${
       model ? mclTableHTML({ ...model, segKey }, name) : '<p class="rs-unit-empty">No data.</p>'}</div></div>`;
@@ -112,19 +140,27 @@ function mclSegHTML(doc, rowsBy, segKey, mcxLast) {
   const rows = rowsBy[MCL_COMMODITIES[0]], f = getRevFieldObj(segKey).dField;
   const first = rows[0].date, last = rows[rows.length - 1].date;
   const out = rows.filter(r => r[f] == null).map(r => rxDate(r.date));
+  const withFigure = rows.filter(r => r[f] != null);
+  const wait = withFigure.length ? mclWaiting(contractsAggregates(withFigure), withFigure) : null;
+  const early = wait ? [wait.q, wait.m].filter(Boolean).map(mclShortLabel) : [];
+  const waitText = wait ? `${escHtml(early.join(' and '))} ${early.length > 1 ? 'have' : 'has'} ${wait.n} session${wait.n === 1 ? '' : 's'} so far, `
+    + `so the tables open on the periods before until the ${MCO_MIN_SESSIONS}th; pick ${early.length > 1 ? 'them' : 'it'} in a row to see ${early.length > 1 ? 'them' : 'it'} now. ` : '';
   const split = { total: 'futures revenue is split across commodities by futures notional, and its options revenue by options premium',
     options: 'options revenue is split across commodities by options premium',
     futures: 'futures revenue is split across commodities by futures notional' }[segKey];
-  return `<div class="mcl-head"><h3>${segLabel} revenue by commodity</h3><span>₹ Cr · daily avg · to ${rxDate(last)}</span>
-      <div class="rx mcl-seg">${rxSeg('mclSeg', MCL_SEGS, segKey, 'Segment')}</div></div>
-    <div class="mcl-grid">${tables}</div>
-    <p class="fee-note">MCX reports revenue by segment: each session's ${split}. A commodity includes all its contract sizes. `
-    + `Choosing a period changes that row in all four tables. Data start ${rxDate(first)}, so ${escHtml(rows[0].fy)} and ${escHtml(rows[0].fy_quarter)} are part periods.`
+  const names = [['all', 'All four']].concat(MCL_COMMODITIES.map(u => [u, escHtml(ccLabel(doc, u))]));
+  return rxPanel({ title: 'Period tables', meta: `${segLabel.toLowerCase()} revenue · ₹ Cr · daily avg · to ${rxDate(last)}`,
+    right: rxSeg('mclShow', names, show, 'Commodity') + rxSeg('mclSeg', MCL_SEGS, segKey, 'Segment'),
+    body: `<div class="rx-pb">${show === 'all' ? `<div class="mcl-grid">${tables}</div>`
+      : `<div class="mco-detail">${tables}${mcoDetailHTML(ccLabel(doc, show), cycle)}</div>`}</div>`,
+    foot: `${waitText}MCX reports revenue by segment: each session's ${split}. A commodity includes all its contract sizes. `
+    + `Choosing a period changes that row for all four commodities. Data start ${rxDate(first)}, so ${escHtml(rows[0].fy)} and ${escHtml(rows[0].fy_quarter)} are part periods.`
     + `${out.length ? ` ${out.join(', ')} left out: MCX's file gives every option a premium of 0.` : ''}`
-    + `${mcxLast > last ? ` MCX's commodity figures for ${rxDate(mcxLast)} are not in yet.` : ''}</p>`;
+    + `${mcxLast > last ? ` MCX's commodity figures for ${rxDate(mcxLast)} are not in yet.` : ''}` });
 }
 
-// Fills #mcxCommodityLedger on the Commodities tab; the segment and the picked periods survive a rebuild
+// Fills #mcxCommodityOverview and #mcxCommodityLedger on the Commodities tab; the segment, the commodity
+// on show and the picked periods survive a rebuild
 async function buildMcxCommodityLedgers() {
   const box = document.getElementById('mcxCommodityLedger');
   if (!box) return;
@@ -140,17 +176,32 @@ async function buildMcxCommodityLedgers() {
   const daily = DATA.daily_all || [];
   const rowsBy = failed ? {} : Object.fromEntries(MCL_COMMODITIES.map(u => [u, mclRows(CC_DATA.doc.daily, daily, u)]));
   if (failed || !rowsBy[MCL_COMMODITIES[0]].length) {
+    const top = document.getElementById('mcxCommodityOverview');
+    if (top) top.innerHTML = '';
     box.innerHTML = `<p class="fee-note">${failed ? 'Couldn\'t load the per-commodity data. Try again in a moment.' : 'No per-commodity data yet.'}</p>`;
     return;
   }
   const draw = () => {
-    box.innerHTML = mclSegHTML(CC_DATA.doc, rowsBy, mclSeg, daily[daily.length - 1].date);
-    rxOnSeg(box, 'mclSeg', v => {
-      mclSeg = v;
-      draw();
-      box.querySelector(`[data-rx-seg="mclSeg"] [data-value="${v}"]`)?.focus();
+    const field = getRevFieldObj(mclSeg).dField;
+    const rows = mclShow === 'all' ? [] : rowsBy[mclShow].filter(r => r[field] != null);
+    const cycle = rows.length ? mcoCycleFor(mclShow, mclSeg, rows.map(r => r.date), rows.map(r => r[field])) : null;
+    box.innerHTML = mclSegHTML(CC_DATA.doc, rowsBy, mclSeg, daily[daily.length - 1].date, mclShow, cycle);
+    if (rows.length) mcoDrawDetail(rows, cycle);
+    const pick = (group, set) => rxOnSeg(box, group, v => {
+      set(v);
+      box.querySelector(`[data-rx-seg="${group}"] [data-value="${v}"]`)?.focus();
     });
+    pick('mclSeg', onSeg);
+    pick('mclShow', onShow);
   };
+  const overview = () => drawMcxCommodityOverview(CC_DATA.doc, daily, onSeg, und => {
+    onShow(und);
+    document.querySelector(`#mcxCommodityOverview [data-mco-open="${und}"]`)?.focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+  const drawAll = () => { drawMexStrips(); overview(); draw(); };
+  const onSeg = v => { mclSeg = v; drawAll(); };
+  const onShow = v => { mclShow = v; drawAll(); };
   box.onchange = e => {
     const s = e.target.closest('select[data-mcl-sel]');
     if (!s) return;
@@ -162,5 +213,6 @@ async function buildMcxCommodityLedgers() {
     draw();
     box.querySelectorAll('table')[table]?.querySelector(`select[data-mcl-sel="${key}"][data-mcl-row="${row}"]`)?.focus();
   };
-  draw();
+  drawAll();
+  mclOnShow('tables', drawAll);
 }

@@ -65,7 +65,8 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
 - **Files:** new code goes in new files, named so they load after the exchange tabs and before
   `99-init.js`: `dashboard/js/30-brokers.js`, `31-brokers-price.js`, … `33-brokers-pat.js`, `34-brokers-valuation.js`.
   (`35-brokers-clients.js` is the All brokers page: NSE's published active clients, not the engine's
-  tables, so the rules on data access and numbers below do not apply to it.) Each needs its
+  tables, so the rules on data access and numbers below do not apply to it. `36-brokers-inputs.js` saves the brokers'
+  inputs for everyone.) Each needs its
   `<script src="./js/NN-….js"></script>` tag in `index.html`, in name order. Styles go in a
   separate CSS file linked from `index.html`. No changes to `00-core.js`/`01-data.js` should be
   needed; if one is, explain it in the PR.
@@ -81,7 +82,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   Revenue Summary's (30 Dec 2026): 2 financial years, 4 quarters and 3 months, each row with its own drop-down that
   stays in step across the panels, then Avg 6M and the six Week rows. Each value is the period's own published cell; the
   page derives only the `% chg` ((first row − this row) ÷ this row), Last 10 Days (the mean of the published last 5 and
-  previous 5), Mon–Fri Avg (the mean of the five published weekday figures) and the `Exp` counts (days on which NSE's or
+  previous 5), `vs 45D` for Last 10 and Last 20 Days (÷ the published last 45; the engine gives Last 5 Days' only), Mon–Fri Avg (the mean of the five published weekday figures) and the `Exp` counts (days on which NSE's or
   BSE's weekly index expiry fell, over the run's daily rows; Muhurat, DR-test and weekend sessions out, except
   for MTF, as in the engine's averages). `tests/test_brokers_summary.py` covers them. Another exception: when the reader
   edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026, and
@@ -106,8 +107,20 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   engine's published lines: from 10 Dec 2026 the engine publishes the regression's standard error (`inputs` line `se`)
   and its Bear / Bull are Base ∓ it, in place of the workbook's ∓ 10 % on the slope term). Each table's weighted average is the exchanges' `valuationTriangulate` (Σ weight × price ÷ Σ weight over the
   methods with a value) at the reader's weights, by default the published ones; the ADR estimate defaults to the
-  published `adr_now`. `tests/test_broker_pat.py` checks these on a published Groww run. The inputs are saved in this
-  browser (`brk_valuation_inputs_v1`, per broker), as the exchanges' are. Motilal Oswal has a Valuation
+  published `adr_now`. `tests/test_broker_pat.py` checks these on a published Groww run. The inputs of both tabs
+  are saved for everyone with the exchanges' PIN and panel (since 2 Jan 2027, `36-brokers-inputs.js`): one set per broker,
+  in the `valuation_inputs` row of its broker id, read in three layers: the run's published defaults, the saved row over
+  them, then this browser's own unsaved edits (`brk_valuation_inputs_v1`). A save adds this browser's edits to what is saved,
+  and an edit back to the published default (an ADR estimate: as shown, to 2 decimals) takes that input out again, so it
+  follows each run; a saved input nobody edited stays, even if equal to this run's default. Before it is sent, the page
+  re-reads the latest run and refuses a save whose defaults have changed since the page loaded (`brkStaleDefaults`). Edits
+  that are switched off (the page's fit or the PAT model does not reproduce the engine's) are left out of a save, named in
+  the panel and kept in the browser. The three weights, and the three P/Es, are saved together or
+  not at all; a saved ADR estimate carries its quarter (`adrQ`) and is flagged once that quarter is over. A newer save
+  drops the browser's older edits of that broker and says so (`brk_valuation_inputs_base_v1`); while there are edits on the
+  PAT Predictor tab on show, it waits and the tab offers "Use theirs" or saving over it (`brkPatHolds`). The strip marks a
+  broker whose PAT inputs cannot be applied. The engine never reads a
+  save. A new PAT-model broker needs its id in `BROKERS` (`dashboard/api/valuation-inputs.js`) and in both tables' checks. Motilal Oswal has a Valuation
   tab without a PAT model (`val: true` in `BRK_VIEWS`): it shows only the consolidated P/B the engine publishes in
   `sb_valuation_lines` (sections `pb`, `pb_bands`, `pb_book`), with mean ± 1 / 2 SD bands per period (3M, 6M, 1Y, 2Y, 3Y,
   since Apr 2025; every period in one table on one scale, and a toggle over the chart, 3Y by default); the page draws the bands from the published mean and SD and

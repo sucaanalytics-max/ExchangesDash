@@ -6,13 +6,15 @@
 // null (shown —), never 0, and a change is only taken between two published counts. The exchange
 // total is null in the few months NSE printed the sum of its rows instead (total_rows_only), and in
 // the months filled from TradingQnA's copies of NSE's list (source "tradingqna", marked ‡): those
-// have the larger brokers only.
+// have the larger brokers only. total_about is then the total others reported, rounded: it is shown
+// with a ≈ and used for nothing else.
 
 const AC_URL = './data/active_clients.json';
 const AC_MAX_AGE_MS = 15 * 60 * 1000;
 const AC_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const AC_TABS = {
   clients: { label: 'Active Clients', icon: 'users', title: 'NSE active clients by broker' },
+  ledger: { label: 'Period Ledger', icon: 'revenue', title: 'NSE active clients: financial years, quarters and months' },
   months: { label: 'Month by Month', icon: 'calendar', title: 'NSE active clients: additions and reductions by month' },
   analysis: { label: 'Analysis', icon: 'share', title: 'NSE active clients: who is gaining and losing' },
 };
@@ -26,7 +28,8 @@ const AC_MIN_BASE = 1000;
 
 // View state; `month` is the month on show (YYYY-MM)
 let AC = { doc: null, at: 0, month: null, sort: { key: 'clients', dir: -1 }, limit: 25, find: '', chartRange: '36',
-  measure: 'net', span: '12', rows: 25, over: 'd12', built: {} };
+  measure: 'net', span: '12', rows: 25, over: 'd12', built: {},
+  ledger: 6, picks: { fy: [], q: [], m: [] } };
 
 // ═══════════════════════════════════════════════════════════════
 // CALCULATIONS (pure; tests/test_active_clients_dashboard.py)
@@ -66,6 +69,12 @@ function acDelta(now, then) {
 
 // A month filled from the public copies of NSE's list: larger brokers only, no exchange total
 function acIsList(m) { return m.source === 'tradingqna'; }
+
+// NSE's total at doc.months[i], or "≈" and the rounded one others reported, or a dash
+function acTotalText(doc, i, fmt = acNum) {
+  const m = doc.months[i];
+  return m.total != null ? fmt(m.total) : m.total_about ? `≈ ${fmt(m.total_about.value)}` : '—';
+}
 
 // Part of the exchange total, null when either is not published
 function acShare(v, total) { return v == null || !total ? null : v / total; }
@@ -147,6 +156,43 @@ function acOthers(doc, shown, i, j) {
   const out = shown.filter(c => ends.every(k => c[k] != null));
   const left = k => doc.months[k].total - out.reduce((s, c) => s + c[k], 0);
   return { now: left(i), was: j == null ? null : left(j) };
+}
+
+// ── Period ledger: Revenue Summary's period table for a count, which has an end and a net change
+// rather than an average. [section, heading, default rows as months back from the latest period]
+const AC_LEDGER = [['fy', 'Financial Year', [0, 12]], ['q', 'Quarter&gt;&gt;', [0, 3, 6, 12]], ['m', 'Month&gt;&gt;', [0, 1, 2, 12]]];
+
+// The periods on file up to `month`, oldest first: { fy, q, m } lists of { key (the period's last
+// month, which a running one has yet to reach), i (its last month on file), base (the month before it
+// began, -1 when not on file) }. Quarters and months start where NSE's monthly figures do
+function acPeriods(doc, month) {
+  const last = acIndex(doc, month), first = doc.months.findIndex((m, i) => i > 0 && acPrev(doc, i).gap <= 6);
+  const list = (len, from) => {
+    const out = new Map();
+    for (let i = from; i <= last; i++) {
+      const m = doc.months[i].month, left = len - 1 - (+m.slice(5) + 8) % len;   // months to the period's end
+      if (left && i < last) continue;
+      const key = acShift(m, left);
+      out.set(key, { key, i, base: acIndex(doc, acShift(key, -len)) });
+    }
+    return [...out.values()];
+  };
+  return { fy: list(12, 0), q: list(3, first), m: list(1, first) };
+}
+
+// One table of the ledger. `at(i, j)` gives { now, was } at doc.months[i] and [j] (now alone with j
+// null). Each section's rows: { key, i, value (at the period's end), net (over the period), chg (the
+// section's top row against this row, as in Revenue Summary; null for the top row) }
+function acLedger(doc, month, at, picks) {
+  const periods = acPeriods(doc, month);
+  return Object.fromEntries(AC_LEDGER.map(([sec, , steps]) => {
+    const by = new Map(periods[sec].map(p => [p.key, p])), keys = mpLedgerKeys(periods[sec], steps, picks[sec]);
+    const top = by.get(keys[0]);
+    return [sec, keys.map((key, n) => {
+      const { i, base } = by.get(key), step = base < 0 ? null : at(i, base), vs = n ? at(top.i, i) : null;
+      return { key, i, value: at(i, null).now, net: (step && acDelta(step.now, step.was)?.net) ?? null, chg: (vs && acDelta(vs.now, vs.was)?.pct) ?? null };
+    })];
+  }));
 }
 
 // Months in a row, up to doc.months[i], that a series moved the same way: { dir, n }; a month
@@ -248,7 +294,7 @@ function acShow(tab) {
   const el = acSection(tab);
   if (!el) return;
   try {
-    ({ clients: acBuildClients, months: acBuildMonths, analysis: acBuildAnalysis })[tab](el);
+    ({ clients: acBuildClients, ledger: acBuildLedger, months: acBuildMonths, analysis: acBuildAnalysis })[tab](el);
     AC.built[tab] = true;
   } catch (err) {
     console.error(`Active clients ${tab} failed:`, err);
@@ -268,7 +314,7 @@ function acMonthPicker(id) {
     `<option value="${m}"${m === AC.month ? ' selected' : ''}>${acMonthLong(m)}</option>`).join('')}</select>`;
 }
 
-// Changing the month redraws this tab now and the other two when they are next shown
+// Changing the month redraws this tab now and the others when they are next shown
 function acOnMonth(el, id, tab) {
   el.querySelector('#' + id)?.addEventListener('change', e => {
     AC.month = e.target.value;
@@ -297,13 +343,22 @@ function acKpisHTML() {
     breadth = [`<span class="rx-up">▲ ${big.filter(p => p.net > 0).length}</span> <span class="rx-dn">▼ ${big.filter(p => p.net < 0).length}</span>`, `gained / lost clients, of brokers with ${fmtNum(AC_MIN_BASE, 0)}+`];
   }
   return rxKpis([
-    rxKpi('NSE active clients', t.clients == null ? '—' : acShort(t.clients), t.clients == null ? (acIsList(doc.months[i]) ? 'from a public copy of NSE’s list: larger brokers only, no total' : 'NSE’s file gave no exchange-wide total') : `${acNum(t.clients)} at ${rxDate(doc.months[i].as_of)}`, { accent: true }),
+    rxKpi('NSE active clients', acTotalText(doc, i, acShort), t.clients == null ? (doc.months[i].total_about ? `from ${escHtml(doc.months[i].total_about.from)}; NSE’s exact total is not on file` : acIsList(doc.months[i]) ? 'from a public copy of NSE’s list: larger brokers only, no total' : 'NSE’s file gave no exchange-wide total') : `${acNum(t.clients)} at ${rxDate(doc.months[i].as_of)}`, { accent: true }),
     kpi('Net change, month', t.d1, streak.n > 1 ? `· ${streak.n} months ${streak.dir > 0 ? 'up' : 'down'} in a row` : 'on the month'),
     kpi('Since March', t.fy, `vs ${acMonthLong(fy)}`),
     kpi('Over a year', t.d12, `vs ${acMonthLong(acHorizons(AC.month).d12)}`),
     rxKpi('Five largest brokers', acPct(top5), j5 < 0 || acTopShare(doc, j5, 5) == null || top5 == null ? 'of all active clients' : `of the total · ${acPp(top5 - acTopShare(doc, j5, 5), 1)} over a year`),
     rxKpi('Brokers, on the month', breadth[0], breadth[1]),
   ], 'NSE active clients');
+}
+
+// The largest gainer's part of a year's additions. Dividing its gain by NSE's net change instead
+// overstates it, because the net change is after other brokers' losses.
+function acGrossHTML(doc, month) {
+  const b = acBridge(doc, month, 'd12'), top = b?.parts[0];
+  if (!top || top.net <= 0) return '';
+  const lost = b.losers ? ` and ${b.losers} lost ${acShort(-b.lost)}` : '';
+  return `<p class="ac-gross">Over a year, of the brokers listed in both months, ${b.gainers} added ${acShort(b.added)} clients${lost}. <b>${escHtml(top.name)}</b> added the most, ${acShort(top.net)}: <b>${acPct(top.net / b.added, 0)} of all additions</b>.${b.total && b.total.net > 0 && b.total.net < b.added ? ` NSE’s net change (${acSigned(b.total.net, acShort)}) is after the losses, so dividing a broker’s gain by it overstates its share.` : ''}</p>`;
 }
 
 const AC_COLS = {
@@ -346,7 +401,7 @@ function acLeagueHTML() {
     <td class="rx-strong">${acNum(r.clients)}</td><td>${acPct(r.share, 2)}</td>
     ${net(r.d1)}${pct(r.d1)}${net(r.d3, 'ac-ph')}${net(r.fy, 'ac-ph')}${net(r.d12)}${pct(r.d12, 'ac-ph')}
     <td class="ac-ph">${acSpark(series.get(r.key).slice(from, i + 1))}</td></tr>`).join('');
-  const foot = `<tr class="rx-sub"><td></td><td class="rx-l">NSE total</td><td>${acNum(t.clients)}</td><td>${t.clients == null ? '—' : '100 %'}</td>
+  const foot = `<tr class="rx-sub"><td></td><td class="rx-l">NSE total</td><td>${acTotalText(doc, i)}</td><td>${t.clients == null ? '—' : '100 %'}</td>
     ${net(t.d1)}${pct(t.d1)}${net(t.d3, 'ac-ph')}${net(t.fy, 'ac-ph')}${net(t.d12)}${pct(t.d12, 'ac-ph')}
     <td class="ac-ph">${acSpark(doc.months.slice(from, i + 1).map(m => m.total))}</td></tr>`;
   return {
@@ -419,6 +474,7 @@ function acBuildClients(el) {
       <p class="rx-foot">${AC_SOURCE}</p>
     </div>
     ${acKpisHTML()}
+    ${acGrossHTML(AC.doc, AC.month)}
     ${acChartPair('NSE active clients', ['acTotalChart', 'acNetChart'])}
     ${rxPanel({ title: 'Brokers', meta: '<span data-ac-el="count"></span>',
       right: `<input type="search" class="ac-find" placeholder="Find a broker" aria-label="Find a broker" value="${escHtml(AC.find)}">${rxSeg('acLimit', [['25', 'Top 25'], ['50', '50'], ['0', 'All']], AC.limit, 'Brokers shown')}`,
@@ -477,11 +533,88 @@ function acOpenBroker(key) {
 }
 
 function acGapMark(gap, why = 'NSE’s files for the months between were not kept') { return `<span class="ac-dag" title="Over ${gap} months: ${why}">†</span>`; }
-const AC_LIST_NOTE = '‡ from TradingQnA members’ copy of NSE’s list: larger brokers only, no exchange total. ';
-function acListMark(m) { return acIsList(m) ? '<span class="ac-dag" title="From a public copy of NSE’s list: larger brokers only, no exchange total">‡</span>' : ''; }
+const AC_LIST_NOTE = '‡ from TradingQnA members’ copy of NSE’s list: larger brokers only. ';
+function acListMark(m) { return acIsList(m) ? '<span class="ac-dag" title="From a public copy of NSE’s list: larger brokers only">‡</span>' : ''; }
 
 // ═══════════════════════════════════════════════════════════════
-// TAB 2: MONTH BY MONTH
+// TAB 2: PERIOD LEDGER
+// ═══════════════════════════════════════════════════════════════
+
+function acPeriodLabel(sec, key) {
+  const [y, m] = key.split('-').map(Number), fy = m >= 4 ? y + 1 : y;
+  return sec === 'fy' ? `FY ${fy}` : sec === 'q' ? `Q${Math.floor((m + 8) % 12 / 3) + 1} FY ${fy}` : acMonthLong(key);
+}
+
+function acLakh(v) { return (v / 1e5).toFixed(2); }
+
+function acLedgerTable(name, rows, periods, { total = false } = {}) {
+  const doc = AC.doc, num = (v, cls = '') => `<span class="xl-num${cls && ` ${cls}`}">${v}</span>`;
+  const chip = v => (v == null ? '<span class="xl-chg xl-neu">—</span>'
+    : `<span class="xl-chg ${Math.abs(v) < 0.0005 ? 'xl-neu' : v > 0 ? 'xl-pos' : 'xl-neg'}">${acSignedPct(v).replace(' %', '%')}</span>`);
+  return `<table class="xl-period-table ac-ledger"><colgroup><col class="ac-l-per"><col class="ac-l-val"><col class="ac-l-net"><col class="ac-l-chg"></colgroup>${
+    AC_LEDGER.map(([sec, head]) => `<tbody class="xl-sec"><tr class="xl-col-hdr"><td>${head}</td><td>Lakh</td><td>Net</td><td>% chg</td></tr>${
+      rows[sec].map((r, n) => `<tr${n ? '' : ' class="xl-r-cur"'}><td><select class="xl-row-sel" data-ac-pick="${sec}" data-ac-row="${n}" aria-label="${escHtml(name)}, ${head.replace('&gt;&gt;', '').toLowerCase()} row ${n + 1}">${
+        periods[sec].slice().reverse().map(p => `<option value="${p.key}"${p.key === r.key ? ' selected' : ''}>${acPeriodLabel(sec, p.key)}</option>`).join('')}</select></td><td${
+        r.value == null ? '' : ` title="${acNum(r.value)} at ${rxDate(doc.months[r.i].as_of)}"`}>${num(total ? acTotalText(doc, r.i, acLakh) : r.value == null ? '—' : acLakh(r.value))}</td><td${
+        r.net == null ? '' : ` title="${acSigned(r.net)}"`}>${Math.abs(r.net) < 500 && r.net != null ? num('0.00') : num(acSigned(r.net, acLakh), acCls(r.net))}</td><td>${n ? chip(r.chg) : ''}</td></tr>`).join('')}</tbody>`).join('')}</table>`;
+}
+
+function acLedgerHTML() {
+  const doc = AC.doc, end = acIndex(doc, AC.month), periods = acPeriods(doc, AC.month), totals = doc.months.map(m => m.total);
+  const league = acLeague(doc, AC.month).slice(0, AC.ledger), of = new Map(doc.brokers.map(b => [b.key, b.clients]));
+  const series = league.map(r => of.get(r.key));
+  const counts = c => (i, j) => ({ now: c[i], was: j == null ? null : c[j] });
+  const tables = [{ name: 'NSE total', at: counts(totals), total: true }]
+    .concat(league.map((r, n) => ({ name: r.name, key: r.key, share: r.share, at: counts(series[n]) })),
+      { name: 'All other brokers', share: acShare(acOthers(doc, series, end, null).now, totals[end]), at: (i, j) => acOthers(doc, series, i, j) })
+    .map(t => ({ ...t, rows: acLedger(doc, AC.month, t.at, AC.picks) }));
+  const shown = Object.values(tables[0].rows).flat();
+  const running = ['fy', 'q'].filter(s => periods[s][periods[s].length - 1].key !== AC.month).map(s => acPeriodLabel(s, periods[s][periods[s].length - 1].key));
+  return {
+    html: `<div class="mcl"><div class="mcl-grid">${tables.map(t => `<div class="xl-segment"><div class="xl-seg-header">${
+      t.key ? `<button type="button" class="ac-open" data-ac-broker="${escHtml(t.key)}">${escHtml(t.name)}</button>` : t.name}${
+      t.share == null ? '' : `<span class="xl-seg-unit" title="Share of NSE’s total at ${acMonthLong(AC.month)}">${acPct(t.share, 2)} of NSE</span>`}</div><div class="mcl-scroll">${acLedgerTable(t.name, t.rows, periods, t)}</div></div>`).join('')}</div></div>`,
+    foot: `${running.length ? `${running.join(' and ')} ${running.length > 1 ? 'run' : 'runs'} to ${acMonthLong(AC.month)}. ` : ''}Net = clients added less lost from the end of the period before. % chg = the top row of each section against that row: by default the periods before, and the same quarter and month a year earlier. Choosing a period changes that row in every table. — not published: the broker is not in that month’s list, or there is no exchange total. A broker missing from a period counts in “All other brokers” there, and at both ends of a change.${
+      shown.some(r => doc.months[r.i].total == null && doc.months[r.i].total_about) ? ' ≈ a rounded total others reported.' : ''}`,
+  };
+}
+
+function acBuildLedger(el) {
+  el.innerHTML = `<div class="rx">
+    <div class="rx-bar" role="toolbar" aria-label="Period ledger controls">
+      <div class="rx-grp">${acMonthPicker('acMonth4')}</div>
+      <div class="rx-grp"><span class="rx-lbl">Brokers</span>${rxSeg('acLedgerN', [['6', '6'], ['10', '10'], ['22', '22']], AC.ledger, 'Largest brokers shown')}</div>
+      <p class="rx-foot">${AC_SOURCE}</p>
+    </div>
+    ${rxPanel({ title: 'Period ledger', meta: 'active clients at the period’s end · lakh', body: '<div class="rx-pb" data-ac-el="ledger"></div>', foot: '<span data-ac-el="ledgernote"></span>' })}
+  </div>`;
+  const box = el.querySelector('[data-ac-el="ledger"]');
+  const draw = () => {
+    const t = acLedgerHTML();
+    box.innerHTML = t.html;
+    el.querySelector('[data-ac-el="ledgernote"]').textContent = t.foot;
+  };
+  draw();
+  acOnMonth(el, 'acMonth4', 'ledger');
+  rxOnSeg(el, 'acLedgerN', v => { AC.ledger = +v; draw(); });
+  box.onchange = e => {
+    const s = e.target.closest('select[data-ac-pick]');
+    if (!s) return;
+    const { acPick: sec, acRow: row } = s.dataset, all = () => [...box.querySelectorAll(`select[data-ac-pick="${sec}"][data-ac-row="${row}"]`)];
+    const at = all().indexOf(s), picks = AC.picks[sec].slice();
+    picks[+row] = s.value;
+    AC.picks = { ...AC.picks, [sec]: picks };
+    draw();
+    all()[at]?.focus();
+  };
+  box.onclick = e => {
+    const b = e.target.closest('[data-ac-broker]');
+    if (b) acOpenBroker(b.dataset.acBroker);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TAB 3: MONTH BY MONTH
 // ═══════════════════════════════════════════════════════════════
 
 const AC_MEASURES = [['net', 'Net additions'], ['pct', '% change'], ['clients', 'Clients'], ['share', 'Share']];
@@ -517,11 +650,11 @@ function acMatrixHTML() {
       : `<td class="ac-sum ${acCls(v)}">${measure === 'share' ? acPp(v) : measure === 'pct' ? acSignedPct(v) : acSigned(v)}</td>`;
   };
   // `back`: the months changes are measured from, where that is not the month before
-  const row = (name, f, { cls = '', key = '', tint = true, back = () => null } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
+  const row = (name, f, { cls = '', key = '', tint = true, back = () => null, none = () => '—' } = {}) => `<tr class="${cls}"${key ? ` data-ac="${escHtml(key)}"` : ''}>
     <td class="rx-l ac-name">${key ? `<button type="button" class="ac-open">${escHtml(name)}</button>` : name}</td>${sum(f)}${cols.map(col => {
       const p = back(col), c = p ? { ...col, j: p.i } : col;
       const v = val(f, c), mv = moved(f, c.at, c.j), { now, was } = f(c.at, c.j);
-      if (v == null) return '<td class="ac-none">—</td>';
+      if (v == null) return `<td class="ac-none">${none(c)}</td>`;
       const title = mv == null ? '' : ` title="${escHtml(`${name}, ${acMonthLong(doc.months[c.at].month)}: ${acNum(now)}, ${acSigned(now - was)} on ${acMonthLong(doc.months[c.j].month)}`)}"`;
       return `<td${tint && mv ? ` style="${acTint(mv, max)}"` : ''}${title}>${fmt(v)}${p && (measure === 'net' || measure === 'pct') ? acGapMark(p.gap, 'no exchange total for the months between') : ''}</td>`;
     }).join('')}</tr>`;
@@ -530,7 +663,7 @@ function acMatrixHTML() {
   const html = `<table class="rx-table ac-matrix"><thead><tr><th scope="col" class="rx-l">Broker</th><th scope="col" class="ac-sum">${cols.length ? `Since ${acMonthLabel(doc.months[base].month)}` : ''}</th>${cols.map(c =>
     `<th scope="col">${acMonthLabel(doc.months[c.at].month)}${acListMark(doc.months[c.at])}${c.gap > 1 ? acGapMark(c.gap) : ''}</th>`).join('')}</tr></thead>
     <tbody>${league.map(r => row(r.name, counts(series.get(r.key)), { cls: 'ac-row', key: r.key })).join('')}</tbody>
-    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', counts(totals), { cls: 'rx-sub', tint: false, back: lastTotal })}</tfoot></table>`;
+    <tfoot>${row('All other brokers', others, { tint: false })}${row('NSE total', counts(totals), { cls: 'rx-sub', tint: false, back: lastTotal, none: c => (measure === 'clients' ? acTotalText(doc, c.at) : '—') })}</tfoot></table>`;
   return { html, gaps: cols.some(c => c.gap > 1 || (measure !== 'clients' && measure !== 'share' && lastTotal(c))), lists: cols.some(c => acIsList(doc.months[c.at])) };
 }
 
@@ -572,7 +705,7 @@ function acBuildMonths(el) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// TAB 3: ANALYSIS
+// TAB 4: ANALYSIS
 // ═══════════════════════════════════════════════════════════════
 
 const AC_OVER = [['d1', 'Month'], ['d3', '3 months'], ['fy', 'Since March'], ['d12', 'A year']];
@@ -637,15 +770,16 @@ function acAboutHTML() {
   const doc = AC.doc, monthly = doc.months.filter((m, i) => i > 0 && acPrev(doc, i).gap <= 6);
   const have = new Set(monthly.map(m => m.month));
   const missing = acSlots(monthly).filter(m => !have.has(m));
-  const noTotal = doc.months.filter(m => m.total_rows_only != null), lists = doc.months.filter(acIsList);
+  const noTotal = doc.months.filter(m => m.total_rows_only != null), lists = doc.months.filter(acIsList), about = doc.months.filter(m => m.total_about);
   return `<div class="rx-pb ac-about"><ul>
     <li><b>Active client:</b> one who traded at least once in the last twelve months in cash, F&amp;O, currency or commodity. A client with two brokers counts at both.</li>
     <li><b>Net additions are not account openings.</b> They are clients whose first trade in a year came this month, less clients whose last trade is now over a year old. A fall can therefore reflect a busy month a year ago dropping out as much as weak trading now.</li>
     <li><b>Small brokers come and go.</b> NSE’s file lists members in its complaints report, not every member, so a small broker can be missing (—) for months, mostly early in a financial year. The NSE total is NSE’s own and includes members not listed.</li>
     <li><b>Renamed companies are joined</b> (RKSV and Upstox, NextBillion and Groww, Moneylicious and Raise / Dhan, Angel Broking and Angel One, and others), from a hand-kept list.</li>
-    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${lists.length ? `
-    <li><b>${lists.map(m => acMonthLabel(m.month)).join(', ')} (‡)</b> come from the lists TradingQnA members copied from NSE’s file each month, because no copy of the file itself could be had. Every count that can be checked against the month before or after agrees; the smallest brokers and the exchange total are not in them.</li>` : ''}${noTotal.length ? `
-    <li><b>No exchange total for ${noTotal.map(m => acMonthLabel(m.month)).join(', ')}.</b> NSE printed the sum of the listed brokers there instead, so the total, shares and the change in the total are left out; brokers’ own counts stand.</li>` : ''}
+    <li><b>History:</b> NSE overwrites one file each month. Past months come from the Internet Archive’s copies of NSE’s file, or of the web page with the same table; years before FY 2021 have March only.${missing.length ? ` No file could be had for ${missing.map(acMonthLabel).join(', ')}.` : ''}</li>${lists.length ? `
+    <li><b>${lists.map(m => acMonthLabel(m.month)).join(', ')} (‡)</b> come from the lists TradingQnA members copied from NSE’s file each month, because no copy of the file itself could be had. Every count that can be checked against the month before or after agrees; the smallest brokers are not in them, nor the exchange total${lists.filter(m => m.total != null).map(m => ` (${acMonthLabel(m.month)}’s is from NSE’s archived web page)`).join('')}.</li>` : ''}${noTotal.length ? `
+    <li><b>No exchange total for ${noTotal.map(m => acMonthLabel(m.month)).join(', ')}.</b> NSE printed the sum of the listed brokers there instead, so the total, shares and the change in the total are left out; brokers’ own counts stand.</li>` : ''}${about.length ? `
+    <li><b>≈ marks a total NSE’s file did not give us,</b> as others reported it or worked out from brokers’ published shares. It is rounded, so no share or change is worked out from it: ${about.map(m => `<a href="${escHtml(m.total_about.url)}" target="_blank" rel="noopener">${acMonthLabel(m.month)}</a>`).join(', ')}.</li>` : ''}
   </ul></div>`;
 }
 

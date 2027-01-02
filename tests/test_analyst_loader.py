@@ -50,13 +50,14 @@ class Fixture(unittest.TestCase):
             {"date": "2024-08-30", "total_rev": 1.0, "modelled": True},
             {"date": "2024-09-02", "total_rev": 2.0, "modelled": False}],
             "monthly": [], "quarterly": [], "special_sessions": []})
-        write(r, "dashboard/data/nse_commodity_daily.json", {"unavailable": {}, "daily": [
+        write(r, "dashboard/data/nse_commodity_daily.json", {"unavailable": {}, "nse_expiries": {
+            "as_of": "2026-01-02", "dates": {"CRUDEOIL": ["2026-01-08", "2026-02-10"]}}, "daily": [
             {"date": "2026-01-01", "parser": 1, "rev": [0.1, 0.1], "ru": None,
              "nse": {"crude": {"f": [1, 2.0], "o": [3, 4.0, 0.5]}}, "mcx": None},
             {"date": "2026-01-02", "parser": 2, "rev": [0.2, 0.2], "xo": ["crude"],
              "ru": {"nse": {"crude": 0.01}, "mcx": {"crude": 3.0, "gold": 1.0}},
              "nse": {"crude": {"f": [1, 2.0]}, "gold": {"f": [1, 1.0]}},
-             "mcx": {"crude": {"f": [10, 20.0], "o": [30, 40.0, 5.0]}, "gold": {"f": [5, 9.0]}}}]})
+             "mcx": {"crude": {"f": [10, 20.0], "o": [30, 40.0, 5.0]}, "gold": {"f": [5, 9.0]}}, "mq": {"crude": [1000, 3000]}}]})
         write(r, "dashboard/data/mtf_daily.json", {
             "updated_at": "2026-01-02T00:00:00Z", "notes": [], "combined": [],
             "nse": [{"date": "2026-01-01", "closing_cr": 10.0, "flags": []}],
@@ -157,6 +158,10 @@ class Fixture(unittest.TestCase):
         self.assertIsNone(day2[("mcx", "crude")]["nse_option_expiry"])
         self.assertEqual(day2[("mcx", "crude")]["txn_rev_cr"], 3.0)
         self.assertIsNone(day2[("nse", "gold")]["opt_contracts"])
+        self.assertEqual((day2[("mcx", "crude")]["fut_qty"], day2[("mcx", "crude")]["opt_qty"]), (1000, 3000))
+        self.assertIsNone(day2[("mcx", "gold")]["fut_qty"])            # no quantity that day: null, not 0
+        self.assertIsNone(day2[("nse", "crude")]["opt_qty"])
+        self.assertEqual([r["expiry"] for r in self.snap().load("nse_option_expiries").rows], ["2026-01-08", "2026-02-10"])
 
     def test_mtf_flags_and_unavailable_in_caveats(self):
         cav = self.snap().load("mtf_bse").meta["caveats"]

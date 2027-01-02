@@ -137,6 +137,27 @@ class Mcx(unittest.TestCase):
         _, unmapped = com.mcx_by_date([mcx_row("2026-11-17", "COTTONOIL", "FUTCOM", 5, 1.0, head="BASE")])
         self.assertEqual(unmapped, ["COTTONOIL"])
 
+    def test_quantity_is_contracts_times_lot_size(self):
+        d = "2026-12-31"
+        rows = [mcx_row(d, "GOLD", "OPTFUT", 6331511, 7856769.84, 8327.81), mcx_row(d, "GOLDM", "OPTFUT", 619604, 78024.67, 1043.14),
+                mcx_row(d, "GOLDPETAL", "FUTCOM", 471735, 591.45), mcx_row(d, "NATGASLITE", "FUTCOM", 2051, 24.32),
+                mcx_row(d, "ZINC", "FUTCOM", 10, 1.0)]
+        self.assertEqual(com.mcx_quantities(rows), {d: {"gold": [471.735, 6393471.4], "natgas": [1025500, 0]}})
+        self.assertEqual(com.mcx_by_date(rows)[0][d]["natgas"], {"f": [2051, 24.32]})
+
+    def test_a_symbol_with_no_lot_size_leaves_the_quantity_out(self):
+        rows = [mcx_row("2026-12-31", "GOLD", "FUTCOM", 1, 1.0), mcx_row("2026-12-31", "CRUDEOIL", "FUTCOM", 1, 1.0)]
+        saved = com.MCX_LOT.pop("GOLD")
+        try:
+            self.assertEqual(com.mcx_quantities(rows), {"2026-12-31": {"crude": [100, 0]}})
+        finally:
+            com.MCX_LOT["GOLD"] = saved
+
+    def test_every_mcx_symbol_with_a_unit_has_a_lot_size(self):
+        for und in com.MCX_UNITS:
+            for s in com.UNDERLYINGS[und][2]:
+                self.assertIn(s, com.MCX_LOT)
+
 
 class Revenue(unittest.TestCase):
     def test_futures_on_notional_options_on_premium(self):
@@ -362,6 +383,15 @@ class MainRun(unittest.TestCase):
         self.assertEqual(doc["daily"][-1]["xo"], ["crude"])
         self.assertEqual(doc["daily"][-1]["parser"], com.PARSER_VERSION)
 
+    def test_next_expiries_come_from_the_latest_file_and_survive_a_failed_run(self):
+        opt = [dict(row("FUO", "CRUDEOIL", 0, 0.0, strike="7600"), XpryDt=x) for x in ("2026-11-17", "2027-01-08", "2026-12-09", "2026-12-09")]
+        fut = [dict(row("COF", "CRUDEOIL", 1, 1e6), XpryDt="2026-11-19")]
+        _, _, doc = self.run_main({"2026-11-17": bhavcopy(DAY + opt + fut)}, [])
+        want = {"as_of": "2026-11-17", "dates": {"CRUDEOIL": ["2026-12-09", "2027-01-08"]}}
+        self.assertEqual(doc["nse_expiries"], want)
+        self.assertEqual(self.run_main({}, [])[2]["nse_expiries"], want)   # NSE's file not served this time
+        self.assertNotIn("ahead", doc["daily"][-1])
+
     def test_unchanged_run_counts_zero(self):
         served = {"2026-11-17": bhavcopy(DAY)}
         mcx_rows = [mcx_row("2026-11-17", "NATURALGAS", "OPTFUT", 100, 1000.0, 20.0)]
@@ -379,6 +409,7 @@ class MainRun(unittest.TestCase):
                  mcx_fetch=boom, pause=lambda s: None, today=date(2026, 11, 18))
         doc = json.loads(com.OUT_PATH.read_text())
         self.assertEqual(doc["daily"][-1]["mcx"]["natgas"]["o"], [100, 1000.0, 20.0])
+        self.assertEqual(doc["daily"][-1]["mq"], {"natgas": [0, 125000]})
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@
 // inputs follows a save. Each edit in 3 remembers the save it was made on
 // (VALUATION_BASE_KEY); once someone saves that exchange again, the older edit is dropped
 // and the tab says so. If 2 cannot be read, the tabs say the file's defaults are showing.
+// The brokers' inputs are saved the same way, over the engine's published defaults
+// (js/36-brokers-inputs.js): what differs between the two is in VALUATION_KINDS.
 
 const VALUATION_API = './api/valuation-inputs';
 const VALUATION_BASE_KEY = 'valuation_inputs_base_v1';   // { bse: updated_at of the save the edits sit on, or null }
@@ -28,6 +30,22 @@ let VALUATION_LATER = null;        // an answer that came while a drawer was ope
 let VALUATION_CHECK = { fails: 0, error: null, okAt: 0 };   // how the last looks went; okAt: the last good one
 let VALUATION_DRAWER = null;       // the open inputs drawer: { ex, onNewer }
 const VALUATION_NOTES = {};        // { bse: { kind: 'saved' | 'dropped' | 'failed' | 'unknown', by, at, keys, error } }: what just happened, for the tab
+
+// What saving and its notes need to know of the thing whose inputs they are: an exchange, or a
+// broker (registered in VALUATION_KINDS by js/36-brokers-inputs.js, by broker id).
+//   defaults / default1 / short: what the unsaved defaults are called; keys: its inputs in order;
+//   over(file, shared) → valuationWithShared's answer; send: what a save stores; block: why not
+//   (held, a broker's only: edits a save leaves out and keeps in this browser)
+const VALUATION_KINDS = {};
+const VALUATION_EXCHANGE_KIND = {
+  name: ex => SHARE_EXCHANGE_NAMES[ex] || ex,
+  defaults: 'the file’s defaults', default1: 'its file default', short: 'file',
+  keys: () => VALUATION_EDITABLE, label: k => VALUATION_INPUT_LABELS[k], text: (k, v) => valuationInputText(k, v),
+  same: (k, a, b) => valuationSameAt(k, a, b), over: (file, shared) => valuationWithShared(file, shared),
+  send: (row, v, edited) => valuationSaveInputs(row, v, edited), block: (v, edited) => valuationSaveBlock(v, edited),
+  read: () => readValuationOverrides(), write: o => writeValuationOverrides(o),
+};
+const valuationKind = id => VALUATION_KINDS[id] || VALUATION_EXCHANGE_KIND;
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -51,6 +69,19 @@ async function readValuationShared() {
   } catch (e) {
     return { error: e && e.name === 'AbortError' ? 'no answer in time' : 'no connection' };
   }
+}
+
+// The last good answer, or a new one: one read shared by all who ask at once
+let VALUATION_SHARED_LOADING = null;
+async function loadValuationShared() {
+  if (VALUATION_SHARED && !VALUATION_SHARED.error) return VALUATION_SHARED;
+  if (!VALUATION_SHARED_LOADING) {
+    VALUATION_SHARED_LOADING = fetchValuationShared().then(s => {
+      if (!VALUATION_SHARED || VALUATION_SHARED.error) { VALUATION_SHARED = s; VALUATION_SHARED_AT = Date.now(); }
+      return VALUATION_SHARED;
+    }).finally(() => { VALUATION_SHARED_LOADING = null; });
+  }
+  return VALUATION_SHARED_LOADING;
 }
 
 // The file's defaults with the saved inputs on top, in the same shape, so everything that
@@ -83,9 +114,10 @@ const valuationSavedAt = (shared, ex) => (shared && shared.saved && shared.saved
 
 // ── This browser's edits and the save they sit on ────────────────────────────
 
-function readValuationBase() {
+// key: the brokers' edits keep their bases apart (js/36-brokers-inputs.js)
+function readValuationBase(key = VALUATION_BASE_KEY) {
   try {
-    const o = JSON.parse(localStorage.getItem(VALUATION_BASE_KEY) || 'null');
+    const o = JSON.parse(localStorage.getItem(key) || 'null');
     return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
   } catch (e) { return {}; }
 }
@@ -99,8 +131,8 @@ function valuationBaseAfter(base, before, after, shared) {
   return out;
 }
 
-function setValuationBase(base) {
-  try { localStorage.setItem(VALUATION_BASE_KEY, JSON.stringify(base)); } catch (e) { /* storage blocked: nor are the edits kept */ }
+function setValuationBase(base, key = VALUATION_BASE_KEY) {
+  try { localStorage.setItem(key, JSON.stringify(base)); } catch (e) { /* storage blocked: nor are the edits kept */ }
 }
 const writeValuationBase = (before, after) => setValuationBase(valuationBaseAfter(readValuationBase(), before, after, VALUATION_SHARED));
 
@@ -135,7 +167,7 @@ function dropSupersededEdits(defaults) {
 
 // ── Keeping an open page up to date ──────────────────────────────────────────
 
-const valuationSharedSig = s => JSON.stringify(!s || s.error ? [s && s.error] : [s.can_save, ...VALUATION_EXCHANGES.map(ex => valuationSavedAt(s, ex))]);
+const valuationSharedSig = s => JSON.stringify(!s || s.error ? [s && s.error] : [s.can_save, ...Object.keys(s.saved).sort().map(ex => valuationSavedAt(s, ex))]);
 
 // Puts a fresh answer in use and redraws the tabs that read it. A failed look at a page that
 // already holds saved inputs keeps them, the last ones known (valuationCheckNote says so).
@@ -161,7 +193,7 @@ function valuationCheckNote() {
 // What a tab says about the looks and about a save that failed after its drawer was closed. No
 // input changes with these, so they have an element of their own on each tab, rewritten in place
 function valuationCheckHTML(ex) {
-  const n = VALUATION_NOTES[ex], name = SHARE_EXCHANGE_NAMES[ex] || ex, look = valuationCheckNote();
+  const n = VALUATION_NOTES[ex], name = valuationKind(ex).name(ex), look = valuationCheckNote();
   return (look ? rxAlert(look) : '')
     + (n && n.kind === 'failed' ? rxAlert(`<strong>${name}’s inputs were not saved for everyone:</strong> ${escHtml(n.error)}`) : '')
     + (n && n.kind === 'unknown' ? rxAlert(`<strong>No answer to the save of ${name}’s inputs</strong>, so it may or may not have saved. Checking.`) : '');
@@ -171,7 +203,8 @@ function showValuationChecks() {
 }
 
 // Looks for a newer save. With a drawer open the numbers under it are left alone: the inputs
-// drawer says a newer save is there, and it is applied once the drawer closes.
+// drawer says a newer save is there, and it is applied once the drawer closes. The brokers' PAT
+// Predictor has its inputs on the tab, so edits under way there hold it in the same way (brkPatHolds).
 async function refreshValuationShared() {
   if (document.hidden || !VALUATION_SHARED || Date.now() - VALUATION_SHARED_AT < VALUATION_RECHECK_MS) return;
   VALUATION_SHARED_AT = Date.now();
@@ -179,9 +212,14 @@ async function refreshValuationShared() {
   const shared = await fetchValuationShared();
   showValuationChecks();
   if (saves !== VALUATION_SAVES) return;
-  if (!rxDrawerOpen()) { await applyValuationShared(shared); return; }
+  if (!rxDrawerOpen() && !brkPatHolds(shared)) {
+    if (!shared.error) VALUATION_LATER = null;
+    await applyValuationShared(shared);
+    return;
+  }
   if (shared.error) return;
   VALUATION_LATER = shared;
+  if (!rxDrawerOpen()) { BRK_PAT_TAB.onNewer(); return; }
   const d = VALUATION_DRAWER;
   if (d && !VALUATION_SHARED.error && valuationSavedAt(shared, d.ex) !== valuationSavedAt(VALUATION_SHARED, d.ex)) d.onNewer(shared.saved[d.ex]);
 }
@@ -192,9 +230,10 @@ function applyValuationLater() {
   if (later) applyValuationShared(later);
 }
 
-// Redraws the exchange on show's tabs that read the valuation inputs
+// Redraws the tabs on show that read the valuation inputs (an exchange's or a broker's)
 async function rebuildValuationTabs() {
   const ex = currentExchange;
+  if (modeOf(ex) === 'brokers') { if (shownExchange === ex) await brkInputsRebuild(); return; }
   if (!VALUATION_EXCHANGES.includes(ex) || shownExchange !== ex) return;   // still loading, or a view without them
   buildShareAnalysis(ex);
   await Promise.all([buildValuation(ex), buildLogicTree(ex), ex === 'mcx' ? buildMcxCompetition() : null]);
@@ -204,7 +243,7 @@ async function rebuildValuationTabs() {
 }
 
 function initValuationShared() {
-  const look = () => { if (VALUATION_LATER && !rxDrawerOpen()) applyValuationLater(); else refreshValuationShared(); };
+  const look = () => { if (VALUATION_LATER && !rxDrawerOpen() && !brkPatHolds(VALUATION_LATER)) applyValuationLater(); else refreshValuationShared(); };
   document.addEventListener('visibilitychange', look);
   window.addEventListener('focus', look);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.nav-item[data-tab]')) look(); });
@@ -235,17 +274,17 @@ function valuationInputText(k, v) {
 // (so these are the file's defaults), a saved value is unusable, or what just happened
 function valuationSharedNotes(defaults, ex) {
   if (!defaults || defaults.error) return '';
-  const name = SHARE_EXCHANGE_NAMES[ex] || ex, notes = [];
-  if (defaults.sharedOff) notes.push(rxAlert('<strong>Saving for everyone is not set up on this site yet.</strong> These are the file’s default inputs with your own edits; nobody else sees your edits.', 'info'));
-  else if (defaults.sharedError) notes.push(rxAlert(`<strong>The saved valuation inputs did not load</strong> (${escHtml(defaults.sharedError)}). These targets use the file’s defaults, <strong>not</strong> the inputs saved for everyone. Reload the page to try again.`));
+  const kind = valuationKind(ex), name = kind.name(ex), notes = [];
+  if (defaults.sharedOff) notes.push(rxAlert(`<strong>Saving for everyone is not set up on this site yet.</strong> These are ${kind.defaults} with your own edits; nobody else sees your edits.`, 'info'));
+  else if (defaults.sharedError) notes.push(rxAlert(`<strong>The saved valuation inputs did not load</strong> (${escHtml(defaults.sharedError)}). These targets use ${kind.defaults}, <strong>not</strong> the inputs saved for everyone. Reload the page to try again.`));
   notes.push(`<div data-val-check="${ex}">${valuationCheckHTML(ex)}</div>`);
   const s = defaults.saved && defaults.saved[ex];
-  if (s && s.bad.length) notes.push(rxAlert(`<strong>A saved input cannot be used</strong> (${s.bad.map(k => VALUATION_INPUT_LABELS[k]).join(', ')}), so its file default is showing. Save ${name}’s inputs again.`));
+  if (s && s.bad.length) notes.push(rxAlert(`<strong>A saved input cannot be used</strong> (${s.bad.map(k => kind.label(k)).join(', ')}), so ${kind.default1} is showing. Save ${name}’s inputs again.`));
   const n = VALUATION_NOTES[ex];
   if (n && n.kind === 'saved' && s && Date.parse(s.updated_at) !== Date.parse(n.at)) notes.push(rxAlert(`<strong>${valuationWho(s.updated_by)} saved new ${name} inputs</strong> (${valuationWhen(s.updated_at)}) after yours of ${valuationWhen(n.at)}.`, 'info'));
   else if (n && (n.kind === 'saved' || n.kind === 'dropped')) notes.push(rxAlert(n.kind === 'saved'
     ? `<strong>${name}’s inputs are saved for everyone</strong> (${valuationWhen(n.at)}).`
-    : `<strong>${valuationWho(n.by)} saved new ${name} inputs</strong> (${valuationWhen(n.at)}). Your own edits were made before that and have been dropped: ${n.keys.map(k => VALUATION_INPUT_LABELS[k]).join(', ')}.`, 'info'));
+    : `<strong>${valuationWho(n.by)} saved new ${name} inputs</strong> (${valuationWhen(n.at)}). Your own edits were made before that and have been dropped: ${n.keys.map(k => kind.label(k)).join(', ')}.`, 'info'));
   return notes.join('');
 }
 
@@ -289,28 +328,35 @@ function valuationSaveError(status, body) {
   return { text: body.error || `Not saved (HTTP ${status}).` };
 }
 
-// Puts one exchange's row, as the server gave it, in use here; its edits in this browser go
-function useSavedRow(ex, row) {
+// Puts one exchange's row, as the server gave it, in use here; its edits in this browser go, but
+// for the held ones, which the save left out: they sit on this save from now on
+function useSavedRow(ex, row, held = []) {
   const s = VALUATION_LATER || VALUATION_SHARED;
   VALUATION_LATER = null;
   VALUATION_SAVES++;
   VALUATION_SHARED = { ...s, saved: { ...s.saved, [ex]: row } };
   VALUATION_DEFAULTS_CACHE = null;
-  const o = readValuationOverrides();
+  const kind = valuationKind(ex), o = kind.read(), mine = o[ex] || {};
   delete o[ex];
-  writeValuationOverrides(o);
+  kind.write(o);
+  const kept = held.filter(k => k in mine);
+  if (!kept.length) return;
+  o[ex] = Object.fromEntries(kept.map(k => [k, mine[k]]));
+  if ('adr' in o[ex] && mine.adrQ) o[ex].adrQ = mine.adrQ;
+  kind.write(o);
 }
 
-// The drawer's last section. box: its element; ctx: { ex, defaults, inputs(defaults) → { v, edited }
-// now, discard() → drops the edits, lock(on) → holds the inputs while a save is on its way,
-// rebase(defaults) → moves the drawer and the tab behind it onto newer saved inputs }. Returns
-// { draw } for the drawer to call after each edit, and onNewer for a save seen meanwhile.
+// The drawer's last section. box: its element; ctx: { ex, defaults, inputs(defaults) → { v, edited,
+// held } now, discard() → drops the edits, lock(on) → holds the inputs while a save is on its way,
+// rebase(defaults) → moves the drawer and the tab behind it onto newer saved inputs, stale(edited) →
+// why the defaults are out of date, or null (a broker's) }. Returns { draw } for the drawer to call
+// after each edit, onNewer for a save seen meanwhile, and meet to open on a save already seen.
 //   idle     → the edits, Save for everyone, Discard my edits, who saved last
 //   confirm  → each change, old → new, and the PIN
 //   conflict → someone saved meanwhile: the drawer moves onto theirs with my edits on top, so what
 //              it shows is what a save would store; use theirs, or save mine over them
 function valuationSavePanel(box, ctx) {
-  const { ex } = ctx, name = SHARE_EXCHANGE_NAMES[ex];
+  const { ex } = ctx, kind = valuationKind(ex), name = kind.name(ex);
   let defaults = ctx.defaults, mode = 'idle', busy = false, error = '', newer = null;
   let conflict = null;   // { by, at, also: [[key, before, after], …] }: also = what they changed that I did not
   box.tabIndex = -1;     // takes focus while a save is on its way and every control is off
@@ -319,24 +365,25 @@ function valuationSavePanel(box, ctx) {
 
   function lastSaved() {
     const s = row();
-    if (!s || !s.updated_at) return `Nobody has saved ${name}’s inputs yet: these are the file’s defaults.`;
+    if (!s || !s.updated_at) return `Nobody has saved ${name}’s inputs yet: these are ${kind.defaults}.`;
     const f = defaults.file.ex[ex], d = defaults.ex[ex];
-    const own = VALUATION_EDITABLE.filter(k => k in s.inputs && !s.bad.includes(k));
+    // (a broker's weights and P/Es are saved three together, so some can equal the default)
+    const own = kind.keys().filter(k => k in s.inputs && !s.bad.includes(k) && !(k in f && kind.same(k, d, f)));
     return `Last saved by ${valuationWho(s.updated_by)}, ${valuationWhen(s.updated_at)}.`
-      + (own.length ? ` Saved over the file’s defaults: ${own.map(k => `${VALUATION_INPUT_LABELS[k]} ${valuationInputText(k, d)} (file ${valuationInputText(k, f)})`).join('; ')}.` : ' Same as the file’s defaults.');
+      + (own.length ? ` Saved over ${kind.defaults}: ${own.map(k => `${kind.label(k)} ${kind.text(k, d)}${k in f ? ` (${kind.short} ${kind.text(k, f)})` : ''}`).join('; ')}.` : ` Same as ${kind.defaults}.`);
   }
 
   function changesTable(keys, v) {
     const d = defaults.ex[ex], bad = row().bad;
     return `<table class="rx-table rx-save-table"><thead><tr><th scope="col" class="rx-l">Input</th><th scope="col">${conflict ? `${valuationWho(conflict.by)}’s` : 'Saved now'}</th><th scope="col">${conflict ? 'Yours' : 'New'}</th></tr></thead><tbody>${
-      keys.map(k => `<tr><td class="rx-l">${VALUATION_INPUT_LABELS[k]}</td><td>${bad.includes(k) ? 'unusable' : valuationInputText(k, d)}</td><td><strong>${valuationInputText(k, v)}</strong></td></tr>`).join('')}</tbody></table>`;
+      keys.map(k => `<tr><td class="rx-l">${kind.label(k)}</td><td>${bad.includes(k) ? 'unusable' : kind.text(k, d)}</td><td><strong>${kind.text(k, v)}</strong></td></tr>`).join('')}</tbody></table>`;
   }
 
   function draw() {
-    const { v, edited } = ctx.inputs(defaults), keys = toSave(edited), off = busy ? ' disabled' : '';
+    const { v, edited, held = [] } = ctx.inputs(defaults), keys = toSave(edited), off = busy ? ' disabled' : '';
     const why = defaults.sharedOff ? 'saving for everyone is not set up on this site yet'
       : defaults.sharedError ? 'the saved inputs did not load; reload the page first'
-        : !defaults.can_save ? 'the save PIN is not set up yet' : valuationSaveBlock(v, edited);
+        : !defaults.can_save ? 'the save PIN is not set up yet' : kind.block(v, edited, held);
     if (mode === 'confirm' && (!keys.length || why)) mode = 'idle';
     const err = error ? `<div class="rx-save-err" role="alert">${escHtml(error)}</div>` : '';
     const pin = `<label class="rx-save-pin">PIN <input class="rx-in" type="password" inputmode="numeric" autocomplete="off" maxlength="100" data-save-pin data-1p-ignore data-lpignore="true"${off}></label>`;
@@ -345,7 +392,7 @@ function valuationSavePanel(box, ctx) {
       const who = valuationWho(conflict.by), can = edited.length && !why;
       html = `<p><strong>${who} saved ${name}’s inputs</strong> while you were editing (${valuationWhen(conflict.at)}). Nothing of yours was saved. This panel now shows theirs with your edits on top; closing it uses theirs.</p>
         ${edited.length ? changesTable(edited, v) : '<p>None of your edits differ from theirs now.</p>'}
-        ${conflict.also.length ? `<p>${who} also changed, and it stays either way: ${conflict.also.map(([k, a, b]) => `${VALUATION_INPUT_LABELS[k]} ${a} → ${b}`).join('; ')}.</p>` : ''}
+        ${conflict.also.length ? `<p>${who} also changed, and it stays either way: ${conflict.also.map(([k, a, b]) => `${kind.label(k)} ${a} → ${b}`).join('; ')}.</p>` : ''}
         ${edited.length && why ? `<p class="rx-foot">Yours cannot be saved: ${escHtml(why)}.</p>` : ''}${can ? pin : ''}${err}
         <div class="rx-save-btns"><button type="button" class="rx-btn rx-btn--primary" data-save-theirs${off}>Use theirs</button>
           ${can ? `<button type="button" class="rx-btn" data-save-go${off}>${busy ? 'Saving…' : 'Save mine over theirs'}</button>` : ''}</div>`;
@@ -355,17 +402,18 @@ function valuationSavePanel(box, ctx) {
         <div class="rx-save-btns"><button type="button" class="rx-btn rx-btn--primary" data-save-go${off}>${busy ? 'Saving…' : 'Save for everyone'}</button>
           <button type="button" class="rx-btn" data-save-cancel${off}>Cancel</button></div>`;
     } else {
-      html = `${edited.length ? `<div>${rxChip(`Not saved, only you see this: ${edited.map(k => VALUATION_INPUT_LABELS[k]).join(', ')}`, 'edit')}</div>` : ''}${err}
+      html = `${edited.length ? `<div>${rxChip(`Not saved, only you see this: ${edited.map(k => kind.label(k)).join(', ')}`, 'edit')}</div>` : ''}${err}
         <div class="rx-save-btns"><button type="button" class="rx-btn rx-btn--primary" data-save-open${!keys.length || why ? ' disabled' : ''}>Save for everyone</button>
-          ${edited.length ? '<button type="button" class="rx-btn" data-save-discard>Discard my edits</button>' : ''}</div>
+          ${edited.length || held.length ? '<button type="button" class="rx-btn" data-save-discard>Discard my edits</button>' : ''}</div>
         ${why ? `<p class="rx-foot">Cannot save: ${escHtml(why)}.</p>` : ''}`;
     }
     if (newer && !conflict) html = `${rxAlert(`<strong>${valuationWho(newer.updated_by)} saved new ${name} inputs</strong> (${valuationWhen(newer.updated_at)}). They replace your edits when you close this drawer, unless you save yours over them.`, 'info')}${html}`;
+    if (held.length) html += `<p class="rx-foot">Switched off for now, so not part of a save: ${held.map(k => kind.label(k)).join(', ')}. ${conflict ? 'Saving yours keeps' : 'A save keeps'} ${held.length === 1 ? 'this edit' : 'these edits'} in your browser.</p>`;
     if (!defaults.sharedError) html += `<p class="rx-foot">${lastSaved()}</p>`;
     // A redraw replaces the control in use: focus stays in the drawer, or its Escape and Tab stop working
-    const held = box.contains(document.activeElement);
+    const focused = box.contains(document.activeElement);
     box.innerHTML = html;
-    if (held) (box.querySelector('[data-save-pin]:enabled, button:enabled') || box).focus({ preventScroll: true });
+    if (focused) (box.querySelector('[data-save-pin]:enabled, button:enabled') || box).focus({ preventScroll: true });
   }
 
   const focusPin = () => { const p = box.querySelector('[data-save-pin]'); if (p) p.focus(); };
@@ -373,8 +421,8 @@ function valuationSavePanel(box, ctx) {
 
   // One row, saved by me or taken from a colleague, in use on the whole page. The drawer goes at
   // once (one opened again meanwhile too: it holds the inputs from before)
-  function finish(saved, note) {
-    useSavedRow(ex, saved);
+  function finish(saved, note, held) {
+    useSavedRow(ex, saved, held);
     if (note) VALUATION_NOTES[ex] = note;
     if (box.isConnected || VALUATION_DRAWER) closeRxDrawer();
     rebuild();
@@ -384,10 +432,12 @@ function valuationSavePanel(box, ctx) {
     if (busy) return;
     const p = box.querySelector('[data-save-pin]'), pin = p ? p.value.trim() : '';
     if (!pin) { error = 'Enter the PIN'; draw(); focusPin(); return; }
-    const { v, edited } = ctx.inputs(defaults);
+    const { v, edited, held = [] } = ctx.inputs(defaults);
     busy = true; error = ''; draw(); ctx.lock(true);   // nothing typed now could be part of this save
-    const { status, body } = await postValuationSave({ exchange: ex, inputs: valuationSaveInputs(row(), v, edited), base_updated_at: row().updated_at, pin });
-    if (status === 200 && body.saved) { finish(body.saved, { kind: 'saved', at: body.saved.updated_at }); return; }
+    const stale = ctx.stale ? await ctx.stale(edited) : null;
+    const { status, body } = stale ? { status: 412, body: { error: stale } }
+      : await postValuationSave({ exchange: ex, inputs: kind.send(row(), v, edited, defaults.file.ex[ex]), base_updated_at: row().updated_at, pin });
+    if (status === 200 && body.saved) { finish(body.saved, { kind: 'saved', at: body.saved.updated_at }, held); return; }
     busy = false; ctx.lock(false);
     if (status === 409 && body.current) { meet(body.current); return; }
     const err = valuationSaveError(status, body);
@@ -404,12 +454,13 @@ function valuationSavePanel(box, ctx) {
     const s = VALUATION_LATER || VALUATION_SHARED, before = defaults.ex[ex];
     VALUATION_LATER = { ...s, saved: { ...s.saved, [ex]: theirs } };
     if (!box.isConnected) { if (!rxDrawerOpen()) applyValuationLater(); return; }
-    defaults = { ...valuationWithShared(defaults.file, { saved: { ...defaults.saved, [ex]: theirs }, can_save: true }), error: null };
-    const now = defaults.ex[ex], { edited } = ctx.inputs(defaults);
-    if (!edited.length) { finish(theirs, { kind: 'saved', at: theirs.updated_at }); return; }   // they saved the same values
+    defaults = { ...kind.over(defaults.file, { saved: { ...defaults.saved, [ex]: theirs }, can_save: true }), error: null };
+    const now = defaults.ex[ex], { edited, held } = ctx.inputs(defaults);
+    if (!edited.length) { finish(theirs, { kind: 'saved', at: theirs.updated_at }, held); return; }   // they saved the same values
     conflict = { by: theirs.updated_by, at: theirs.updated_at,
-      also: VALUATION_EDITABLE.filter(k => !edited.includes(k) && !valuationSameAt(k, before, now)).map(k => [k, valuationInputText(k, before), valuationInputText(k, now)]) };
+      also: kind.keys().filter(k => !edited.includes(k) && !kind.same(k, before, now)).map(k => [k, kind.text(k, before), kind.text(k, now)]) };
     ctx.rebase(defaults);
+    mode = 'idle'; draw();   // here, not left to rebase: the PAT Predictor's drawer has no fields of its own to redraw
     focusPin();
   }
 
@@ -425,7 +476,9 @@ function valuationSavePanel(box, ctx) {
 
   return {
     // After an edit: back to the first step, so what is confirmed is always what is on screen
-    draw() { if (busy) return; mode = 'idle'; error = ''; draw(); },
+    // (to: 'confirm' opens it on the PIN)
+    draw(to = 'idle') { if (busy) return; mode = to; error = ''; draw(); },
     onNewer(r) { newer = r; if (!busy && mode === 'idle') draw(); },
+    meet,
   };
 }

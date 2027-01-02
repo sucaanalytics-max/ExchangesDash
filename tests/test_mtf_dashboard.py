@@ -235,11 +235,12 @@ class Summary(unittest.TestCase):
         out = js("mtfSummary(DATA)", pts(*self.POINTS))
         v = [x for _, x in self.POINTS]
         w = out["w"]
-        for key, xs in (("last5", v[-5:]), ("prev5", v[-10:-5]), ("last45", v[-45:]), ("last20", v[-20:])):
+        for key, xs in (("last5", v[-5:]), ("prev5", v[-10:-5]), ("last45", v[-45:]), ("last20", v[-20:]), ("last10", v[-10:])):
             self.assertAlmostEqual(w[key]["value"], self.avg(xs))
             self.assertEqual(w[key]["days"], len(xs))
         self.assertAlmostEqual(w["wow"], self.avg(v[-5:]) / self.avg(v[-10:-5]) - 1)
-        self.assertAlmostEqual(w["vs45"], self.avg(v[-5:]) / self.avg(v[-45:]) - 1)
+        for key, n in (("vs45", 5), ("vs45of10", 10), ("vs45of20", 20)):
+            self.assertAlmostEqual(w[key], self.avg(v[-n:]) / self.avg(v[-45:]) - 1)
         self.assertEqual([x["day"] for x in out["d"]], ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
         mondays = [(d, x) for d, x in self.POINTS if date.fromisoformat(d).weekday() == 0]
         mon = out["d"][0]

@@ -183,8 +183,12 @@
 
     <!-- TAB: Commodities, under the MCX view, between VIX and Valuation Model -->
     <section class="tab-content" id="tab-commodities">
-      <!-- Silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
-      <div id="mcxCommodityLedger" class="mcl"></div>
+      <!-- First on the tab: silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
+      <div id="mcxCommodityLedger" class="rx mcl"></div>
+      <!-- The coming options expiries (drawMexStrips in js/19-mcx-expiry-strip.js), here and on the Competition tab -->
+      <div class="rx mex-slot"></div>
+      <!-- Every commodity in one table and what moved MCX (drawMcxCommodityOverview in js/19-mcx-commodity-overview.js) -->
+      <div id="mcxCommodityOverview" class="rx"></div>
       <!-- Top commodities by month, MCX and NSE (buildMcxTopCommodities in js/19-mcx-top-commodities.js) -->
       <div id="mcxTopCommodities" class="rx"></div>
     </section>
@@ -306,6 +310,7 @@
 
     <!-- TAB: Competition, NSE's share of commodity derivatives against MCX, under the MCX view (js/19-mcx-competition.js) -->
     <section class="tab-content" id="tab-competition">
+      <div class="rx mex-slot"></div>
       <div id="competitionContent"></div>
     </section>
 
@@ -329,7 +334,11 @@
 <script src="./js/18-valuation-inputs.js"></script>
 <script src="./js/18-valuation-save.js"></script>
 <script src="./js/19-mcx-commodity-ledger.js"></script>
+<script src="./js/19-mcx-commodity-overview.js"></script>
+<script src="./js/19-mcx-commodity-split.js"></script>
+<script src="./js/19-mcx-competition-cycle.js"></script>
 <script src="./js/19-mcx-competition.js"></script>
+<script src="./js/19-mcx-expiry-strip.js"></script>
 <script src="./js/19-mcx-top-commodities.js"></script>
 <script src="./js/20-reports.js"></script>
 <script src="./js/21-vix.js"></script>
@@ -351,6 +360,7 @@
 <script src="./js/33-brokers-pat.js"></script>
 <script src="./js/34-brokers-valuation.js"></script>
 <script src="./js/35-brokers-clients.js"></script>
+<script src="./js/36-brokers-inputs.js"></script>
 <script src="./js/40-mtf.js"></script>
 <script src="./js/99-init.js"></script>
 </body>

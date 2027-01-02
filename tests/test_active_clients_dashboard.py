@@ -9,7 +9,8 @@ import unittest
 from helpers import DASHBOARD, NODE, js_eval, js_source
 
 HELPERS = ["acShift", "acGap", "acFyBase", "acIndex", "acPrev", "acDelta", "acShare", "acDiff", "acBefore",
-           "acHorizons", "acLeague", "acTotal", "acBridge", "acTopShare", "acOthers", "acStreak", "acYears", "AC_COLS", "acSort"]
+           "acHorizons", "acLeague", "acTotal", "acBridge", "acTopShare", "acOthers", "acStreak", "acYears", "AC_COLS", "acSort",
+           "mpAddMonths", "mpLedgerKeys", "AC_LEDGER", "acPeriods", "acLedger"]
 
 
 def js(expr, data=None):
@@ -67,6 +68,19 @@ class Changes(unittest.TestCase):
         self.assertIsNone(js("acLeague(DATA,'2026-09')[0].share", DOC))
         self.assertIsNone(js("acBridge(DATA,'2026-11','d12')", DOC))
 
+    def test_the_largest_gain_is_read_against_all_gains_not_the_net_change(self):
+        year = doc([("2025-11", 1000), ("2026-11", 1100)], A=[400, 570], B=[300, 430], C=[300, 100])
+        text = js_eval(HELPERS + ["acGrossHTML", "acShort", "acSigned", "acPct", "acNum", "escHtml"],
+                       "acGrossHTML(DATA,'2026-11')", year)
+        self.assertIn("2 added 300 clients and 1 lost 200", text)
+        self.assertIn("<b>A</b> added the most, 170: <b>57 % of all additions</b>", text)
+        self.assertIn("net change (+100) is after the losses", text)
+        self.assertEqual(js_eval(HELPERS + ["acGrossHTML"], "acGrossHTML(DATA,'2025-11')", year), "")
+        for end in (900, 1400):         # a fall, or new brokers' clients: the net change is no base to warn about
+            year["months"][1]["total"] = end
+            self.assertNotIn("net change", js_eval(HELPERS + ["acGrossHTML", "acShort", "acSigned", "acPct", "acNum",
+                                                              "escHtml"], "acGrossHTML(DATA,'2026-11')", year))
+
     def test_the_rest_absorbs_a_shown_broker_without_both_counts(self):
         shown = "['A','NEW'].map(k=>DATA.brokers.find(b=>b.key===k).clients)"
         self.assertEqual(js(f"acOthers(DATA,{shown},5,4)", DOC), {"now": 1180 - 620, "was": 1200 - 600})
@@ -104,8 +118,11 @@ class PublishedFile(unittest.TestCase):
         for i, m in enumerate(d["months"]):
             listed = sum(b["clients"][i] or 0 for b in d["brokers"])
             self.assertEqual(listed, m["listed"], m["month"])
+            if "total_about" in m:
+                self.assertIsNone(m["total"])
+                self.assertTrue(0.9 * m["total_about"]["value"] < listed < m["total_about"]["value"], m["month"])
             if m["source"] == "tradingqna":
-                self.assertEqual((m["basis"], m["total"]), ("list", None))
+                self.assertEqual((m["basis"], m["total"] is None), ("list", "total_url" not in m))
                 self.assertNotIn("total_rows_only", m)
             elif m["total"] is None:
                 self.assertEqual(m["total_rows_only"], listed)
@@ -116,6 +133,54 @@ class PublishedFile(unittest.TestCase):
             self.assertEqual(sum(p["net"] for p in b["parts"]) + b["rest"], b["total"]["net"])
         keys = {b["key"] for b in d["brokers"]}
         self.assertTrue(set(re.findall(r"\['([A-Z0-9 ]+)'", js_source("AC_LINES"))) <= keys)
+
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class PeriodLedger(unittest.TestCase):
+    # March only for two years, then every month from September 2025 to November 2026
+    MONTHS = ["2024-03", "2025-03"] + [f"{y}-{m:02}" for y, a, b in ((2025, 9, 12), (2026, 1, 11)) for m in range(a, b + 1)]
+    TOTALS = [500, 800] + [1000 + 10 * k for k in range(15)]
+    LEDGER = doc(list(zip(MONTHS, TOTALS)), A=[200, 300] + [400 + 5 * k for k in range(15)],
+                 NEW=[None] * 14 + [7, 8, 9])
+    AT = "(c => (i, j) => ({now: c[i], was: j == null ? null : c[j]}))"
+
+    def ledger(self, series="DATA.months.map(m=>m.total)", month="2026-11", picks="{fy:[],q:[],m:[]}", data=None):
+        return js(f"acLedger(DATA,'{month}',{self.AT}({series}),{picks})", data or self.LEDGER)
+
+    def test_periods_end_in_their_last_month_and_the_running_ones_at_the_month_picked(self):
+        p = js("acPeriods(DATA,'2026-11')", self.LEDGER)
+        self.assertEqual([x["key"] for x in p["fy"]], ["2024-03", "2025-03", "2026-03", "2027-03"])
+        self.assertEqual([x["key"] for x in p["q"]], ["2025-09", "2025-12", "2026-03", "2026-06", "2026-09", "2026-12"])
+        self.assertEqual(self.MONTHS[p["q"][-1]["i"]], "2026-11")
+        self.assertEqual(p["m"][0]["key"], "2025-09")          # monthly figures start; the lone Marches are not months
+        self.assertEqual(js("acPeriods(DATA,'2026-09').q.slice(-1)[0].key", self.LEDGER), "2026-09")
+
+    def test_each_row_has_its_end_its_net_and_the_top_row_against_it(self):
+        t = self.ledger()
+        at = dict(zip(self.MONTHS, self.TOTALS))
+        fy, fy1 = t["fy"]
+        self.assertEqual((fy["value"], fy["net"], fy["chg"]), (at["2026-11"], at["2026-11"] - at["2026-03"], None))
+        self.assertEqual((fy1["value"], fy1["net"]), (at["2026-03"], at["2026-03"] - 800))
+        self.assertAlmostEqual(fy1["chg"], at["2026-11"] / at["2026-03"] - 1)
+        self.assertEqual([r["key"] for r in t["q"]], ["2026-12", "2026-09", "2026-06", "2025-12"])
+        self.assertEqual([r["net"] for r in t["q"]], [20, 30, 30, 30])
+        self.assertEqual([r["key"] for r in t["m"]], ["2026-11", "2026-10", "2026-09", "2025-11"])
+
+    def test_picked_periods_hold_and_the_top_one_is_what_the_rest_are_measured_by(self):
+        t = self.ledger(picks="{fy:[],q:['2026-03'],m:[null,'2026-01']}")
+        self.assertEqual((t["q"][0]["key"], t["m"][1]["key"]), ("2026-03", "2026-01"))
+        at = dict(zip(self.MONTHS, self.TOTALS))
+        self.assertAlmostEqual(t["q"][1]["chg"], at["2026-03"] / at["2026-09"] - 1)
+        # a period after the month picked is not there to show: back to the default
+        self.assertEqual(self.ledger(month="2026-05", picks="{fy:[],q:[],m:['2026-09']}")["m"][0]["key"], "2026-05")
+
+    def test_a_count_not_published_leaves_a_dash_not_an_addition(self):
+        t = self.ledger("DATA.brokers[1].clients")
+        self.assertEqual([(r["value"], r["net"]) for r in t["m"]], [(9, 1), (8, 1), (7, None), (None, None)])
+        self.assertIsNone(t["q"][1]["net"])                    # first listed in the quarter
+        self.assertIsNone(t["fy"][0]["net"])
+        self.assertEqual([r.get("chg") for r in t["fy"]], [None, None])
 
 
 if __name__ == "__main__":

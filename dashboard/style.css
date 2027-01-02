@@ -3215,32 +3215,56 @@ a.rx-link { display: inline; }
 .rx-tri-adr strong { color: var(--rx-ink); font-size: 15px; }
 .rx-tri-h .rx-foot { margin-top: 3px; }
 .rx-tri-n { padding: 8px 14px 10px; }
-.rx-val-tri { width: 100%; align-self: start; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
-.rx-val-tri th, .rx-val-tri td { padding: 9px 12px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rx-rule); }
-.rx-val-tri th:first-child { width: 34%; padding-left: 14px; text-align: left; }
-.rx-val-tri th.rx-tri-w { width: 15%; }
-.rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 14px; }
-.rx-val-tri thead th { padding-top: 8px; padding-bottom: 8px; font-size: 12px; font-weight: 600; border-top: 1px solid var(--rx-rule); border-bottom-color: var(--rx-rule-2); }
-.rx-val-tri .rx-tri-bear { background: #FAEDEE; }
-.rx-val-tri .rx-tri-base { background: #FCF4E3; }
-.rx-val-tri .rx-tri-bull { background: #ECF5EE; }
-.rx-val-tri .rx-tri-w { color: var(--rx-muted); }
+/* the workbook's look (colours: the Excel valuation layout above): a 2px box round label to Bull, weights outside it */
+.rx-val-tri { width: calc(100% - 28px); margin: 0 14px 14px; align-self: start; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rx-val-tri th, .rx-val-tri td { padding: 8px 14px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rx-rule); }
+.rx-val-tri tr > :first-child { width: 36%; text-align: left; border-left: 2px solid var(--rx-xl-box); }
+.rx-val-tri tr > :nth-child(4) { border-right: 2px solid var(--rx-xl-box); }
+.rx-val-tri thead th { font-weight: 700; text-align: center; color: var(--rx-xl-head-ink); border-top: 2px solid var(--rx-xl-box); border-bottom-color: var(--rx-xl-box); }
+.rx-val-tri thead th:first-child { background: var(--rx-xl-sum); color: var(--rx-xl-sum-ink); }
+.rx-val-tri .rx-tri-bear { background: var(--rx-xl-bear); }
+.rx-val-tri .rx-tri-base { background: var(--rx-xl-base); }
+.rx-val-tri .rx-tri-bull { background: var(--rx-xl-bull); }
+.rx-val-tri .rx-tri-peach > :not(.rx-tri-w) { background: var(--rx-xl-peach); color: var(--rx-xl-fill-ink); }
+.rx-val-tri tbody tr:last-child > :not(.rx-tri-w) { border-bottom: 0; }
+.rx-val-tri .rx-tri-avg > * { font-weight: 700; }
+.rx-val-tri .rx-tri-avg > :not(.rx-tri-w) { background: var(--rx-xl-lilac); color: var(--rx-xl-fill-ink); border-top: 2px solid var(--rx-xl-box); }
+.rx-val-tri .rx-tri-up > * { white-space: nowrap; }
+.rx-val-tri .rx-tri-up > :not(.rx-tri-w) { border-bottom: 2px solid var(--rx-xl-box); }
+.rx-val-tri .rx-tri-up td { font-weight: 600; }
+.rx-val-tri tr > .rx-tri-w { width: 15%; padding-left: 12px; padding-right: 0; text-align: left; border: 0; background: none; color: var(--rx-muted); }
+.rx-val-tri thead .rx-tri-w { font-weight: 600; }
+.rx-val-tri .rx-tri-avg .rx-tri-w { color: var(--rx-ink); }
 .rx-val-tri .rx-tri-w.rx-dn { color: var(--rx-neg); }
 .rx-val-tri td.rx-val-wx { text-decoration: line-through; }
-.rx-val-tri tfoot th, .rx-val-tri tfoot td { background: #F1F1EE; border-bottom: 0; }
-.rx-val-tri .rx-tri-avg > * { border-top: 1px solid var(--rx-ink); font-size: 14.5px; }
-.rx-val-tri .rx-tri-avg > :not(.rx-tri-w), .rx-val-tri .rx-tri-up td { font-weight: 700; }
-.rx-val-tri .rx-tri-up > * { padding-top: 6px; padding-bottom: 10px; white-space: nowrap; }
+/* the ADR model block in Workings: how each row is worked out, beside the box */
+.rx-table.rx-xl.rx-xl-adr { font-size: 13.5px; }
+.rx-table.rx-xl.rx-xl-adr tr:not(.rx-xl-gap) > * { padding: 5px 14px; vertical-align: middle; line-height: 1.5; }
+.rx-table.rx-xl.rx-xl-adr thead th { font-size: 13.5px; }
+.rx-table.rx-xl.rx-xl-adr tbody .rx-xl-lab:not(.rx-xl-b) { border-bottom: 1px solid var(--rx-rule); }
+.rx-table.rx-xl.rx-xl-adr td:not(.rx-xl-w) { min-width: 88px; }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-lab { min-width: 168px; font-size: 13.5px; font-weight: 400; }
+.rx-table.rx-xl.rx-xl-adr :is(thead, .rx-xl-bold) .rx-xl-lab { font-weight: 700; }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-green .rx-xl-lab { background: var(--rx-xl-green); color: var(--rx-xl-fill-ink); }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-peach .rx-xl-lab { background: var(--rx-xl-peach); color: var(--rx-xl-fill-ink); }
+.rx-table.rx-xl.rx-xl-adr tr .rx-xl-w { min-width: 210px; white-space: normal; font-weight: 400; color: var(--rx-muted); }
+@media (max-width: 640px) {   /* the box fills a phone; how each row is worked out is a swipe away */
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr { font-size: 12.5px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr tr:not(.rx-xl-gap) > * { padding: 5px 7px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr td:not(.rx-xl-w) { min-width: 66px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-lab { min-width: 134px; font-size: 12.5px; background: var(--rx-surface); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-green .rx-xl-lab { background: var(--rx-xl-green); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-peach .rx-xl-lab { background: var(--rx-xl-peach); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr th.rx-xl-sum { background: var(--rx-xl-sum); color: var(--rx-xl-sum-ink); }
+}
 /* a panel under about 460 px: one column on a phone, or two beside the docked inputs (a container on the
    panel itself would switch subgrid off) */
 @container (max-width: 460px) or ((min-width: 652px) and (max-width: 932px)) {
-  .rx-val-tri { font-size: 12.5px; }
-  .rx-val-tri th, .rx-val-tri td { padding-left: 4px; padding-right: 5px; }
-  .rx-val-tri th:first-child { width: 37%; padding-left: 10px; }
-  .rx-val-tri th.rx-tri-w { width: 14%; }
-  .rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 10px; }
-  .rx-val-tri .rx-tri-avg > * { font-size: 13px; }
-  .rx-val-tri .rx-tri-up td { padding-left: 0; font-size: 12px; }
+  .rx-val-tri { width: calc(100% - 20px); margin: 0 10px 12px; font-size: 12.5px; }
+  .rx-val-tri th, .rx-val-tri td { padding: 7px 5px; }
+  .rx-val-tri tr > :first-child { width: 37%; padding-left: 6px; padding-right: 2px; white-space: nowrap; }
+  .rx-val-tri tr > .rx-tri-w { width: 14%; padding-left: 5px; }
+  .rx-val-tri .rx-tri-up td { padding-left: 0; font-size: 11.5px; }
   .rx-tri-h, .rx-tri-n { padding-left: 10px; padding-right: 10px; }
 }
 
@@ -3599,9 +3623,22 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
 .cc-top-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rx-muted); }
 .cc-top-pick[hidden] { display: none; }
 .rx-in.cc-top-sel { width: auto; text-align: left; cursor: pointer; }
-/* By underlying: NSE's figures for an underlying NSE didn't trade over the window (MCX only)
-   are real zeros, shown muted so the rows NSE competes in stand out; a real move keeps its colour */
-.rx-table tr.cc-nse-none td.cc-n:not(.rx-up):not(.rx-dn) { color: var(--rx-muted); }
+/* Competition tab: the window bar, the not-like-for-like line, the by-commodity and expiry-day tables */
+.cc-win { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px; }
+.cc-win .rx-meta { font-size: 12px; color: var(--rx-muted); }
+[data-cc="kpis"] .rx-kpis { border-width: 1px 0 0; }
+/* five tiles: a wrapped row stretches to fill, rather than leaving a grey gap */
+@media (min-width: 641px) {
+  [data-cc="kpis"] .rx-kpis, [data-cc="growkpis"] .rx-kpis { display: flex; flex-wrap: wrap; }
+  [data-cc="kpis"] .rx-kpi, [data-cc="growkpis"] .rx-kpi { flex: 1 1 180px; }
+}
+.cc-gap { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--rx-muted); }
+.cc-gap[hidden] { display: none; }
+.rx-table.cc-t thead tr + tr th:first-child { text-align: right; }
+.rx-table.cc-t .cc-div { border-left: 1px solid var(--rx-rule); }
+.rx-table.cc-t tr.cc-rest td { color: var(--rx-muted); }
+.cc-rest-n { display: inline-block; max-width: 30ch; white-space: normal; margin-right: 6px; line-height: 1.35; vertical-align: middle; }
+.cc-chip .rx-chip { white-space: normal; }
 /* Revenue at risk: the reading line, the substitution inputs */
 .cc-risk-read { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--rx-ink-2); }
 .cc-risk-read b { color: var(--rx-ink); font-weight: 600; }
@@ -3619,9 +3656,10 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   /* The daily chart's underlying and measure buttons: an even 3-column grid (6 and 3 buttons)
      instead of wrapping into ragged rows; the 1px gap shows the container's rule colour */
   .cc-ctl { flex-direction: column; }
-  .cc-ctl .rx-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rx-rule-2); }
-  .cc-ctl .rx-seg button { border-right: 0; white-space: normal; padding: 4px 6px; }
-  :where(.cc-ctl) div.rx-seg button { background: var(--rx-surface); }   /* below :hover and the pressed state */
+  .cc-win .rx-seg { width: 100%; }
+  .cc-win .rx-seg, .cc-ctl .rx-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rx-rule-2); }
+  .cc-win .rx-seg button, .cc-ctl .rx-seg button { border-right: 0; white-space: normal; padding: 4px 6px; }
+  :where(.cc-win, .cc-ctl) div.rx-seg button { background: var(--rx-surface); }   /* below :hover and the pressed state */
 }
 
 /* Revenue Summary ₹ ADR | Contracts toggle (js/23-contracts-view.js) and the
@@ -3910,20 +3948,61 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
   --wadr-hol-bg: #3F3216;
   --wadr-hol-rule: #B8913F;
 }
-/* MCX's commodities (js/19-mcx-commodity-ledger.js): four .xl-period-table side by side, two by two
-   when narrower or on touch screens (16px selects), one under the other on phones */
-.mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panel below it */
-.mcl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-bottom: var(--space-2); }
-.mcl-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.mcl-head span { font-size: 12px; color: var(--color-text-muted); }
-.mcl-seg { margin-left: auto; }
+/* MCX's Commodities tab (js/19-mcx-commodity-overview.js, 19-mcx-commodity-ledger.js). One commodity's
+   .xl-period-table beside its charts, or the four tables side by side: two by two when narrower or on
+   touch screens (16px selects), one under the other on phones */
+.mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panels around it */
+.mcl:not(:empty), #mcxCommodityOverview:not(:empty) { margin-bottom: var(--space-4); }
 .mcl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.mcl-grid .xl-col-hdr td { padding-left: 4px; padding-right: 6px; }
 .mcl-scroll { overflow-x: auto; }
 .mcl .xl-period-table { width: 100%; border-right: 0; }
 .mcl-avg6 { color: var(--color-text-secondary); font-size: 11.5px; }
-@container mcl (max-width: 1279px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mco-detail { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.mco-h2 { margin-top: 18px; }
+@container mcl (max-width: 1099px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (pointer: coarse) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container mcl (max-width: 859px) { .mco-detail { grid-template-columns: minmax(0, 1fr); } }
 @container mcl (max-width: 719px) { .mcl-grid { grid-template-columns: minmax(0, 1fr); } }
+.mco-read { margin: 0; font-size: 13px; line-height: 1.55; color: var(--rx-ink-2); max-width: 100ch; }
+/* Volume or price, in the same panel (19-mcx-commodity-split.js) */
+.mcv-grid { margin-top: 0; }
+.mcv-was { display: block; font-size: 11.5px; font-weight: 400; color: var(--rx-muted); white-space: nowrap; }
+.rx-table.mcv-t tbody td { height: auto; padding-top: 5px; padding-bottom: 5px; vertical-align: top; }
+/* The strip of coming options expiries (19-mcx-expiry-strip.js) */
+.mex-slot:not(:empty) { margin-bottom: var(--space-4); }
+.mex > .rx-foot { max-width: none; border-top: 1px solid var(--rx-rule); padding-top: 7px; }
+.mex-l { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1px; background: var(--rx-rule); }
+.mex-i { flex: 1 1 150px; background: var(--rx-surface); padding: 9px 14px 10px; display: flex; flex-direction: column; min-width: 0; }
+.mex-n { font-size: 12px; color: var(--rx-ink-2); display: flex; align-items: center; gap: 6px; }
+.mex-ex { font-style: normal; font-weight: 600; font-size: 10.5px; padding: 0 5px; border: 1px solid var(--rx-rule); color: var(--rx-muted); }
+.mex-nse { color: var(--rx-model-ink); border-color: var(--rx-model-rule); background: var(--rx-model-bg); }
+.mex-d { font-size: 17px; font-weight: 600; margin-top: 2px; }
+.mex-w { font-size: 12px; color: var(--rx-muted); }
+.mex-w b { font-weight: 600; color: var(--rx-ink-2); }
+.mex-near { box-shadow: inset 0 3px 0 var(--rx-model); }
+.mco-read b { color: var(--rx-ink); font-weight: 600; }
+/* A second header row's first column is a number: right-aligned like the figures under it */
+.rx-table.mco-t thead tr + tr th:first-child { text-align: right; }
+.rx-table.mco-t .mco-g { border-left: 1px solid var(--rx-rule); }
+.rx-table.mco-t .mco-up { color: var(--rx-pos); font-weight: 600; }
+.rx-table.mco-t .mco-dn { color: var(--rx-neg); font-weight: 600; }
+.rx-table.mco-t td.mco-when { color: var(--rx-muted); font-size: 12px; }
+.rx-table.mco-t tr.mco-on td:first-child { box-shadow: inset 3px 0 0 var(--rx-model); }
+.mco-open { font: inherit; color: var(--rx-model); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.mco-open:hover { text-decoration-color: currentColor; }
+.mco-open[aria-pressed="true"] { font-weight: 600; }
+.mco-open:focus-visible { outline: 2px solid var(--rx-model); outline-offset: 2px; }
+.mco-spark { display: block; margin-left: auto; }
+@media (max-width: 640px) {
+  .rx-table.mco-t .mco-nar { display: none; }
+  .rx-table.mco-t th, .rx-table.mco-t td { padding-left: 5px; padding-right: 5px; }
+  #mcxCommodityLedger .rx-pb { padding-left: 6px; padding-right: 6px; }
+}
+@media (pointer: coarse) {
+  #mcxCommodityOverview .mco-t tbody td { height: 40px; padding-top: 0; padding-bottom: 0; }
+  .mco-open { min-height: 40px; }
+}
 /* Early vs late in the month, the full panel (js/29-month-phase.js) */
 #monthPhasePanel .mp-detail-h { margin-top: 14px; border-top: 1px solid var(--rx-rule); padding-top: 12px; }
 #monthPhasePanel .mp-detail-h h3, #monthPhasePanel .mp-sub-h h3 { margin: 0; font-size: 13px; font-weight: 600; }

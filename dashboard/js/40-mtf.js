@@ -234,8 +234,8 @@ function mtfPeriodRows(points, gran) {
 //   m   the selected month (sel.m, else the latest) and up to 5 before it, each with
 //       mom = vs the month before; avg6 = the last MTF_AVG6M_DAYS reporting days to
 //       the selected month's last day, mo6m = the month vs avg6
-//   w   as of the latest day: last 5, previous 5, last 45 and last 20 reporting days;
-//       wow = last 5 vs previous 5, vs45 = last 5 vs last 45
+//   w   as of the latest day: last 5, previous 5, last 10, last 20 and last 45 reporting days;
+//       wow = last 5 vs previous 5; vs45 / vs45of10 / vs45of20 = last 5 / 10 / 20 vs last 45
 //   d   per weekday: its latest day and the average of its last 3 / last 10 days
 //       (the latest included); do3 / do10 = the latest vs those averages
 // Period rows also carry prevFirst / lyFirst (first day of the period compared
@@ -269,8 +269,9 @@ function mtfSummary(points, sel = {}) {
   const m = { key: mSel.label, rows: months, avg6, mo6m: chg(row(mSel), avg6) };
 
   const last5 = win(points.slice(-5)), prev5 = win(points.slice(-10, -5));
-  const last45 = win(points.slice(-45)), last20 = win(points.slice(-20));
-  const w = { last5, prev5, last45, last20, wow: chg(last5, prev5), vs45: chg(last5, last45) };
+  const last45 = win(points.slice(-45)), last20 = win(points.slice(-20)), last10 = win(points.slice(-10));
+  const w = { last5, prev5, last45, last20, last10, wow: chg(last5, prev5),
+    vs45: chg(last5, last45), vs45of10: chg(last10, last45), vs45of20: chg(last20, last45) };
 
   const weekday = iso => new Date(iso + 'T00:00:00Z').getUTCDay();   // 1 = Monday
   const d = MTF_WEEKDAYS.map((day, i) => {
@@ -663,16 +664,17 @@ function mtfSummaryHTML(view, s) {
     + tr(false, `<td class="mtf-sum-muted" title="${escHtml(`The last ${MTF_AVG6M_DAYS} reporting days to the month's last day`)}">${avg6Label}</td><td>${mtfXlVal(m.avg6)}</td><td></td><td></td>`);
 
   const { w } = s;
+  const vs45 = (lbl, x, v) => tr(false, `<td>${lbl}</td><td>${mtfXlVal(x)}</td><td></td>${mtfXlChg(v, w.last45 && mark(w.last45.first, x.last))}`);
   const wRows = tr(true, `<td>Last 5 trading days</td><td>${mtfXlVal(w.last5)}</td>${
     mtfXlChg(w.wow, w.prev5 && mark(w.prev5.first, w.last5.last))}${mtfXlChg(w.vs45, w.last45 && mark(w.last45.first, w.last5.last))}`)
-    + plain('Previous 5 trading days', w.prev5) + plain('Last 20 trading days', w.last20) + plain('Last 45 trading days', w.last45);
+    + plain('Previous 5 trading days', w.prev5) + vs45('Last 10 trading days', w.last10, w.vs45of10) + vs45('Last 20 trading days', w.last20, w.vs45of20) + plain('Last 45 trading days', w.last45);
 
   const period = `<table class="xl-period-table">
       <colgroup><col class="xl-col-period"><col class="xl-col-val"><col class="xl-col-chg1"><col class="xl-col-chg2"></colgroup>
       <tbody class="xl-sec">${hdr([['Financial Year'], ['Avg (In Cr)', 'Average book over the FY’s reporting days'], ['YoY', 'vs the previous financial year'], ['']])}${fy}</tbody>
       <tbody class="xl-sec">${hdr([['Quarter&gt;&gt;'], ['Val (In Cr)'], ['QoQ', 'vs the previous quarter'], ['YoY', 'vs the same quarter last year']])}${qRows}</tbody>
       <tbody class="xl-sec">${hdr([['Month&gt;&gt;'], ['Val (In Cr)'], ['MoM', 'vs the previous month'], ['vs 6M', `vs the average of the last 6 months (${MTF_AVG6M_DAYS} reporting days)`]])}${mRows}</tbody>
-      <tbody class="xl-sec">${hdr([['Week&gt;&gt;'], ['Val (In Cr)'], ['WoW', 'Last 5 trading days vs the 5 before'], ['vs 45D', 'Last 5 trading days vs the last 45']])}${wRows}</tbody>
+      <tbody class="xl-sec">${hdr([['Week&gt;&gt;'], ['Val (In Cr)'], ['WoW', 'Last 5 trading days vs the 5 before'], ['vs 45D', 'Last 5, 10 and 20 trading days, each vs the last 45']])}${wRows}</tbody>
     </table>`;
 
   const days = s.d.filter(x => x.latest).map(x => {

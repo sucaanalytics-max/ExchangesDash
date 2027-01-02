@@ -171,9 +171,9 @@ function setCompactChartLayout(chart, width) {
     Object.entries(opts.scales || {}).forEach(([id, s]) => {
       if (s && s.title && s.title.display) { s.title.display = false; saved.titles.push(id); }
     });
-    // Horizontal axis: no rotated labels and at most 6 of them
+    // Horizontal axis: no rotated labels and at most 6 of them (all of them with ticks.keepAll)
     const x = opts.scales && opts.scales.x;
-    if (x && x.type !== 'linear' && x.type !== 'logarithmic') {
+    if (x && x.type !== 'linear' && x.type !== 'logarithmic' && !(x.ticks && x.ticks.keepAll)) {
       const t = x.ticks || (x.ticks = {});
       saved.ticks.push({ id: 'x', maxRotation: t.maxRotation, maxTicksLimit: t.maxTicksLimit, autoSkip: t.autoSkip });
       t.maxRotation = 0;
