@@ -156,7 +156,10 @@ def session_payload(rows):
         nxt = read[i + 1]["total_revenue"] if i + 1 < len(read) else None
         if (m <= 20 and s["predicted_eod"] > 30) or (m <= 30 and nxt is not None and s["total_revenue"] > nxt * 1.01):
             continue
-        # What has traded cannot fall: a lower later reading is a partial answer
+        # What has traded cannot fall: one lower reading is a partial answer, but when the
+        # next one is lower too, the earlier higher reading was the wrong one
+        while samples and nxt is not None and max(s["total_revenue"], nxt) < samples[-1]["total_revenue"] * 0.99:
+            samples.pop()
         if samples and s["total_revenue"] < samples[-1]["total_revenue"] * 0.99:
             continue
         samples.append(s)

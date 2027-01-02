@@ -137,7 +137,8 @@ function liveStatus(hourly, latest) {
 
 // The same for MCX (mcx_live_hourly.json): its session runs to close_ist (23:30, or 23:55
 // while the US is on standard time) unless the relay says it has closed, and its readings
-// arrive about every 15 min, copied up to 15 min later
+// arrive about every 15 min, copied up to 15 min later. cut: the session has ended but its last
+// reading is from more than MCX_STALE_MINUTES before the close, so it is not the day's total
 const MCX_STALE_MINUTES = 45;
 function mcxLiveStatus(hourly, now = Date.now()) {
   const ist = new Date(now + 330 * 60000), wd = ist.getUTCDay(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
@@ -147,7 +148,9 @@ function mcxLiveStatus(hourly, now = Date.now()) {
   const age = isFinite(t) ? Math.round((ist.getTime() - t) / 60000) : null;
   const [h, m] = String((hourly && hourly.close_ist) || '23:30').split(':').map(Number);
   const open = isToday && !hourly.session_closed && wd >= 1 && wd <= 5 && mins >= 540 && mins < h * 60 + m;
-  return { kind: !open ? 'closed' : age != null && age <= MCX_STALE_MINUTES ? 'live' : 'stale', isToday, age };
+  const close = hourly ? Date.parse(`${hourly.date}T00:00:00Z`) + (h * 60 + m) * 60000 : NaN;
+  const cut = !open && !!hourly && !hourly.session_closed && close - t > MCX_STALE_MINUTES * 60000;
+  return { cut, kind: !open ? 'closed' : age != null && age <= MCX_STALE_MINUTES ? 'live' : 'stale', isToday, age };
 }
 
 // Day type the band starts on: the session's own type once 3 complete archived
@@ -239,7 +242,7 @@ function liveCardModel(hourly, history, dailyAll, status) {
   const pct = v => v == null || !scale ? null : v / scale * 100;
   return {
     ...base,
-    kind: st.kind, age: st.age,
+    kind: st.kind, age: st.age, cut: !!st.cut,
     time: (latest.captured_ist || '').slice(11, 16),
     elapsed: at,
     booked, pred, predModel, predSource, poolType,

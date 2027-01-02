@@ -1291,7 +1291,19 @@ class LiveCards(unittest.TestCase):
         self.assertEqual((closed["state"], closed["rev"]["booked"], closed["rev"]["pred"], closed["ctr"]["pred"]), ("over", 43.0, None, None))
         actual = self.bar("nse", self.card(status=self.CLOSED, daily=[{"date": "2026-10-26", "total_rev": 75.0}]), {**ctr, "actual": 11.4})
         self.assertEqual((actual["state"], actual["rev"]["booked"], actual["ctr"]["booked"]), ("final", 75.0, 11.4))
-        self.assertTrue(self.bar("bse", self.card(dict(self.POLL, options_revenue=0.0, cash_revenue=0.4)))["partial"])
+        # BSE with cash only: no projection from it, in the cell or its hover text
+        cash = js_eval(["liveBarReading"], "(globalThis.liveCardTip = (ex, m) => String(m.pred), liveBarReading('bse', DATA, null))",
+                       self.card(dict(self.POLL, options_revenue=0.0, cash_revenue=0.4)))
+        self.assertEqual((cash["partial"], cash["rev"]["pred"], cash["rev"]["tip"]), (True, None, "null"))
+        # a count from an earlier poll than the revenue is not shown beside it, unless it is the actual close
+        old = {**ctr, "elapsed": 220, "time": "12:40"}
+        late = self.bar("bse", self.card(), old)
+        self.assertEqual((late["ctr"], late["noCtr"]), (None, "No contract count in the latest poll; the last one was at 12:40 IST"))
+        self.assertEqual(self.bar("bse", self.card(), {**old, "actual": 11.4})["ctr"]["booked"], 11.4)
+        self.assertIsNotNone(self.bar("nse", self.card(), {**ctr, "elapsed": 285})["ctr"])
+        # MCX readings that stopped well before the close
+        cut = self.bar("mcx", self.card(status={**self.CLOSED, "cut": True}))
+        self.assertEqual((cut["state"], cut["time"], cut["rev"]["pred"]), ("cut", "14:00", None))
         # contracts of another session, or none in the polls: a dash, not a figure
         self.assertIsNone(self.bar("nse", self.card(), {**ctr, "sessDate": "2026-10-23"})["ctr"])
         self.assertIsNone(self.bar("nse", self.card(), {"kind": "nocontracts", "sessDate": "2026-10-26"})["ctr"])
@@ -1317,7 +1329,51 @@ class LiveCards(unittest.TestCase):
         self.assertIn(">—</span>", over)          # contracts not published: a dash
         self.assertNotIn("Projected", over)
         self.assertIn("Cash only so far", cell("bse", {"state": "live", "time": "15:40", "partial": True, "date": "2027-01-01", "rev": x(0.4, 0.5), "ctr": None}))
+        # late and cash only: both are said
+        both = cell("bse", {"state": "stale", "time": "13:10", "age": 50, "partial": True, "date": "2027-01-01", "rev": x(0.4, None), "ctr": None,
+                            "noCtr": "No contract count in the latest poll"})
+        for want in (">Delayed, 13:10, cash only<", "lb-state--warn", "Cash revenue only", 'title="No contract count in the latest poll"'):
+            self.assertIn(want, both)
+        cut = cell("mcx", {"state": "cut", "time": "15:00", "date": "2027-01-04", "rev": x(5.0, None), "ctr": None})
+        self.assertIn(">Last read 15:00, 4 Jan<", cut)
+        self.assertIn("lb-state--warn", cut)
+        self.assertNotIn("Session over", cut)
         self.assertIn("No live feed", cell("mcx", None))
+
+    def bar_run(self, nse, revenue, rows, ctr_rows=()):
+        """updateLatestRevBanner's reading of NSE: `nse` its card, `revenue` /api/revenue's
+        answer, `rows` the daily file, `ctr_rows` its contracts."""
+        names = ["liveBarReading", "liveBarDayContracts", "liveBarLastDay", "updateLatestRevBanner", "normalizeTradeDateJS"]
+        script = "\n".join(js_source(n) for n in names) + f"""
+            const DATA = {json.dumps({"nse": nse, "revenue": revenue, "rows": rows, "ctr": list(ctr_rows)})};
+            let BANNER_AT = 0, BANNER_SEQ = 0; const LIVE_BAR = {{}}, LIVE_CARD_EXCHANGES = ['nse'];
+            globalThis.document = {{ getElementById: () => ({{}}) }};
+            globalThis.fetch = async () => ({{ ok: true, json: async () => DATA.revenue }});
+            const fetchLiveCardFiles = async () => {{}}, liveCardFor = () => DATA.nse, liveContractsCardFor = () => null;
+            const liveCardTip = () => 'tip', istDateOf = () => '2026-10-26', renderLiveBar = () => {{}};
+            const rawFor = () => ({{ daily_all: DATA.rows }}), todayRatesData = async () => rawFor();
+            const contractsDailyRows = rs => DATA.ctr.filter(c => rs.some(r => r.date === c.date));
+            updateLatestRevBanner().then(() => process.stdout.write(JSON.stringify(LIVE_BAR.nse)));"""
+        out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_carried_forward_reading_of_today_is_not_the_session_over(self):
+        late = self.card(status={"kind": "stale", "isToday": True, "age": 40})
+        rows = [{"date": "2026-10-23", "total_rev": 70.0}]
+        direct = lambda **kw: {"nse": {"has_data": True, "total_revenue": 41.0, "trade_date": "26-Oct-2026", **kw}}
+        got = self.bar_run(late, direct(stale_since="2026-10-26T05:30:00Z"), rows)
+        self.assertEqual((got["state"], got["time"], got["rev"]["booked"]), ("stale", "14:00", 43.0))
+        self.assertIsNotNone(got["rev"]["pred"])
+        got = self.bar_run(late, direct(), rows)                                  # a fresh direct read still wins
+        self.assertEqual((got["state"], got["rev"]["booked"]), ("live", 41.0))
+
+    def test_finished_day_takes_its_contracts_from_the_daily_file(self):
+        rows = [{"date": "2026-10-26", "total_rev": 75.0}]
+        done = self.card(status=self.CLOSED, daily=rows)
+        self.assertIsNone(self.bar_run(done, {}, rows)["ctr"])
+        got = self.bar_run(done, {}, rows, [{"date": "2026-10-26", "total_rev": 11.4}])
+        self.assertEqual((got["state"], got["rev"]["booked"], got["ctr"]["booked"]), ("final", 75.0, 11.4))
 
     def test_mcx_status(self):
         def st(now, closed=False, close="23:55", at="2027-01-04T20:15:00"):
@@ -1330,6 +1386,13 @@ class LiveCards(unittest.TestCase):
         self.assertEqual(st("2027-01-04T18:10:00Z", at=late), "live")          # 23:40, US on standard time
         self.assertEqual(st("2027-01-04T18:10:00Z", at=late, close="23:30"), "closed")
         self.assertEqual(st("2027-01-04T18:40:00Z", at=late), "closed")        # after midnight
+        def cut(at, closed=False, now="2027-01-04T18:40:00Z"):
+            h = {"date": "2027-01-04", "close_ist": "23:55", "session_closed": closed, "samples": [{"captured_ist": at}]}
+            return js_eval(["MCX_STALE_MINUTES", "mcxLiveStatus"], f"mcxLiveStatus(DATA, Date.parse('{now}'))", h)["cut"]
+        self.assertTrue(cut("2027-01-04T15:00:00"))                            # the readings stopped at 15:00
+        self.assertFalse(cut(late))
+        self.assertFalse(cut("2027-01-04T15:00:00", closed=True))              # the relay said that it had closed
+        self.assertFalse(cut("2027-01-04T15:00:00", now="2027-01-04T10:00:00Z"))   # still open: delayed, not cut
         self.assertEqual(js_eval(["MCX_STALE_MINUTES", "mcxLiveStatus"], "mcxLiveStatus(null)")["kind"], "closed")
 
     def test_trade_date_forms(self):

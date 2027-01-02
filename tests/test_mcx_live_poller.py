@@ -58,6 +58,13 @@ class Payload(unittest.TestCase):
         self.assertTrue(poller.session_payload([reading(895, 1.0, session_closed=True)])["session_closed"])
         self.assertIsNone(poller.session_payload([]))
 
+    def test_one_high_reading_does_not_block_the_rest(self):
+        rows = [reading(165, 0.3), reading(180, 0.72), reading(195, 0.34), reading(210, 0.36)]
+        self.assertEqual(self.booked(*rows), [3.75, 4.25, 4.5])            # the 9.0 goes once two later ones are lower
+        self.assertEqual(self.booked(*rows[:3]), [3.75, 9.0])              # one lower reading: not yet known which is wrong
+        # a partial answer after the high one does not take the good readings before it
+        self.assertEqual(self.booked(rows[0], rows[1], reading(195, 0.02), rows[3]), [3.75, 4.5])
+
     def test_opening_artifact_left_out(self):
         # the previous session's totals just after the open: a huge projection, or more than the next reading
         huge = reading(10, 1.0, fut_rev_cr=10.0, opt_rev_cr=45.0)

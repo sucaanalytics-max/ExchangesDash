@@ -35,32 +35,41 @@ const LIVE_BAR = {};       // exchange → its reading (liveBarReading), once re
 // The figures are the live cards' (liveCardFor / liveContractsCardFor,
 // 10-revenue-summary.js), so the bar, the Live Predictor and the phone view agree.
 // A reading is { state, time, date, rev, ctr, note, tip }: state 'live' | 'stale' (a late
-// poll in market hours) | 'over' (the session's last poll) | 'final' (its actual close, or
-// the last day in the daily file); rev and ctr are { booked, pred, tip } (pred null once
+// poll in market hours) | 'over' (the session's last poll) | 'cut' (MCX: the readings stopped
+// well before the close) | 'final' (its actual close, or the last day in the daily file); rev and ctr are { booked, pred, tip } (pred null once
 // the session is over). Revenue is at standard rates.
 // ========================
 function liveBarReading(ex, rev, ctr, orDelayed) {
   if (rev.kind !== 'live' && rev.kind !== 'closed' && !(orDelayed && rev.kind === 'stale')) return null;
   const open = rev.kind !== 'closed' && rev.actual == null;
-  const has = ctr && ctr.sessDate === rev.sessDate && (ctr.actual ?? ctr.booked) != null;
+  // Polls without a count are left out of the contracts card: one older than the revenue is not shown beside it
+  const old = !!ctr && ctr.actual == null && ctr.elapsed < rev.elapsed;
+  const has = ctr && !old && ctr.sessDate === rev.sessDate && (ctr.actual ?? ctr.booked) != null;
   const seg = name => (rev.segs.find(s => s[0] === name) || [])[1];
+  // BSE posts options premium later than cash: a cash-only poll is partial, and no basis for a full day
+  const partial = ex === 'bse' && open && !seg('Options') && seg('Cash') > 0;
   return {
-    state: rev.actual != null ? 'final' : open ? rev.kind : 'over',
-    time: rev.time, date: rev.sessDate, age: rev.age,
-    // BSE posts options premium later than cash: a cash-only poll is partial
-    partial: ex === 'bse' && open && !seg('Options') && seg('Cash') > 0,
-    rev: { booked: rev.actual ?? rev.booked, pred: open ? rev.pred : null, tip: liveCardTip(ex, rev) },
+    state: rev.actual != null ? 'final' : open ? rev.kind : rev.cut ? 'cut' : 'over',
+    time: rev.time, date: rev.sessDate, age: rev.age, partial,
+    noCtr: old ? `No contract count in the latest poll; the last one was at ${ctr.time} IST` : null,
+    rev: { booked: rev.actual ?? rev.booked, pred: open && !partial ? rev.pred : null,
+      tip: liveCardTip(ex, partial ? { ...rev, pred: null, range: null, outsideRange: null } : rev) },
     ctr: has ? { booked: ctr.actual ?? ctr.booked, pred: open && ctr.actual == null ? ctr.pred : null, tip: liveCardTip(ex, ctr) } : null,
   };
+}
+
+// The official contracts of one daily row (null when it has none)
+function liveBarDayContracts(ex, row) {
+  const c = row && contractsDailyRows([row], ex)[0];
+  return c ? { booked: c.total_rev, pred: null, tip: 'The official count, from the daily data' } : null;
 }
 
 // The last day in the exchange's daily file (null without one)
 function liveBarLastDay(ex, data) {
   const rows = (data && (data.daily_all || data.daily)) || [], last = rows[rows.length - 1];
   if (!last) return null;
-  const c = contractsDailyRows([last], ex)[0];
   return { state: 'final', date: last.date, rev: { booked: last.total_rev, pred: null, tip: 'The last full day in the daily data' },
-    ctr: c ? { booked: c.total_rev, pred: null, tip: 'The last full day in the daily data' } : null };
+    ctr: liveBarDayContracts(ex, last) };
 }
 
 async function updateLatestRevBanner() {
@@ -89,8 +98,10 @@ async function updateLatestRevBanner() {
       const data = res.ok ? await res.json() : {};
       ['nse', 'bse'].forEach(ex => {
         const r = data[ex], date = r && normalizeTradeDateJS(r.trade_date);
-        if (got[ex] || !r || !r.has_data) return;
-        const live = !r.stale_since && date === istDateOf();
+        const today = date === istDateOf();
+        // Today's figure carried forward after a failed read is no better than the delayed poll below
+        if (got[ex] || !r || !r.has_data || (r.stale_since && today)) return;
+        const live = !r.stale_since && today;
         got[ex] = { state: live ? 'live' : 'over', date, partial: live && !!r.options_pending,
           rev: { booked: r.total_revenue, pred: null, tip: 'Read from the exchange directly: the live polls are late, so there is no projection' }, ctr: null };
       });
@@ -99,12 +110,15 @@ async function updateLatestRevBanner() {
   // …else the delayed poll (BSE's site often refuses the direct read)
   fromCards(true);
 
-  // 3. The daily file's last day when it is later than a finished reading, or there is none
+  // 3. The daily file's last day when it is later than a finished reading, or there is none;
+  // else the finished day's official contracts when its polls had no count
   await Promise.all(LIVE_CARD_EXCHANGES.map(async ex => {
     const r = got[ex];
     if (r && (r.state === 'live' || r.state === 'stale')) return;
-    const day = liveBarLastDay(ex, r ? rawFor(ex) : await todayRatesData(ex));
+    const data = r ? rawFor(ex) : await todayRatesData(ex);
+    const day = liveBarLastDay(ex, data);
     if (day && (!r || day.date > r.date)) got[ex] = day;
+    else if (r && !r.ctr) r.ctr = liveBarDayContracts(ex, ((data && data.daily_all) || []).find(x => x.date === r.date));
   }));
   if (seq !== BANNER_SEQ) return;   // a newer refresh has started
   Object.assign(LIVE_BAR, got);
@@ -113,11 +127,12 @@ async function updateLatestRevBanner() {
 
 const LIVE_BAR_STATE = {
   live: r => (r.time ? `Live ${r.time}` : 'Live'), stale: r => `Delayed, ${r.time}`,
-  over: r => `Session over, ${fmtTradeDate(r.date)}`, final: r => `Full day, ${fmtTradeDate(r.date)}`,
+  over: r => `Session over, ${fmtTradeDate(r.date)}`, cut: r => `Last read ${r.time}, ${fmtTradeDate(r.date)}`, final: r => `Full day, ${fmtTradeDate(r.date)}`,
 };
 const LIVE_BAR_STATE_TIP = {
   live: () => 'Latest poll', stale: r => `The last poll is ${r.age != null ? `${r.age} min old` : 'late'}`,
   over: r => `${r.time ? `Last poll ${r.time} IST. ` : ''}The official close comes with the evening data`,
+  cut: r => `The readings stopped at ${r.time} IST, before the close: not the full day. The official close comes with the evening data`,
   final: () => 'The official close, from the daily data',
 };
 
@@ -127,10 +142,11 @@ function liveBarCellHTML(ex, r) {
   if (!r) return `<div class="lb-cell lb-cell--${ex}"><span class="lb-head"><i></i>${name}<span class="lb-state">No live feed</span></span></div>`;
   const open = r.state === 'live' || r.state === 'stale';
   const row = (cls, label, x, dp) => `<span class="lb-label lb-${cls}" title="${x ? x.tip : ''}">${label}</span>
-    <span class="lb-v lb-${cls}" title="${x ? x.tip : 'Not published yet'}">${x ? fmtNum(x.booked, dp) : '—'}</span>
+    <span class="lb-v lb-${cls}" title="${x ? x.tip : r.noCtr || 'Not published yet'}">${x ? fmtNum(x.booked, dp) : '—'}</span>
     <span class="lb-p lb-${cls}"${x ? ` title="${x.tip}"` : ''}>${open ? (x && x.pred != null ? fmtNum(x.pred, dp) : '—') : ''}</span>`;
-  const state = r.partial ? '<span class="lb-state lb-state--warn" title="Cash revenue only: BSE has not posted options premium for this session yet">Cash only so far</span>'
-    : `<span class="lb-state${r.state === 'stale' ? ' lb-state--warn' : ''}" title="${LIVE_BAR_STATE_TIP[r.state](r)}">${LIVE_BAR_STATE[r.state](r)}</span>`;
+  const label = LIVE_BAR_STATE[r.state](r), tip = LIVE_BAR_STATE_TIP[r.state](r);
+  const state = r.partial ? `<span class="lb-state lb-state--warn" title="${tip}. Cash revenue only: BSE has not posted options premium for this session yet">${r.state === 'stale' ? `${label}, cash only` : 'Cash only so far'}</span>`
+    : `<span class="lb-state${r.state === 'stale' || r.state === 'cut' ? ' lb-state--warn' : ''}" title="${tip}">${label}</span>`;
   return `<div class="lb-cell lb-cell--${ex} lb--${r.state}">
     <span class="lb-head"><i></i>${name}${state}</span><span class="lb-col">Booked</span><span class="lb-col">${open ? 'Projected' : ''}</span>
     ${row('rev', 'Revenue, ₹ Cr', r.rev, 1)}

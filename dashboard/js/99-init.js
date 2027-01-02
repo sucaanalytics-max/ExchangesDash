@@ -18,6 +18,7 @@ async function init() {
   setInterval(() => { if (glanceActive() && !document.hidden) renderGlance(); }, 5 * 60 * 1000);
   preloadMarketData().then(() => {
     if ((currentExchange === 'all' || currentExchange === 'nsebse') && shownExchange === currentExchange) rebuildAll();
+    else if (BANNER_AT) updateLatestRevBanner();   // drawn before BSE's and MCX's official closes were here
   });
   initValuationShared();   // open pages follow valuation inputs saved by someone else
   // Loads NSE and opens its first tab; a failure shows the overlay's Retry
