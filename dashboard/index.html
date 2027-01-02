@@ -183,12 +183,12 @@
 
     <!-- TAB: Commodities, under the MCX view, between VIX and Valuation Model -->
     <section class="tab-content" id="tab-commodities">
+      <!-- First on the tab: silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
+      <div id="mcxCommodityLedger" class="rx mcl"></div>
       <!-- The coming options expiries (drawMexStrips in js/19-mcx-expiry-strip.js), here and on the Competition tab -->
       <div class="rx mex-slot"></div>
       <!-- Every commodity in one table and what moved MCX (drawMcxCommodityOverview in js/19-mcx-commodity-overview.js) -->
       <div id="mcxCommodityOverview" class="rx"></div>
-      <!-- Silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
-      <div id="mcxCommodityLedger" class="rx mcl"></div>
       <!-- Top commodities by month, MCX and NSE (buildMcxTopCommodities in js/19-mcx-top-commodities.js) -->
       <div id="mcxTopCommodities" class="rx"></div>
     </section>

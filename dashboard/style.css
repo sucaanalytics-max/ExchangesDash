@@ -3927,14 +3927,15 @@ th[aria-sort="ascending"] .mtf-bk-sort::after { content: " ↑"; }
    .xl-period-table beside its charts, or the four tables side by side: two by two when narrower or on
    touch screens (16px selects), one under the other on phones */
 .mcl { max-width: 1320px; container: mcl / inline-size; }   /* as wide as the .rx panels around it */
-#mcxCommodityOverview:not(:empty) + .mcl { margin-top: var(--space-4); }
+.mcl:not(:empty), #mcxCommodityOverview:not(:empty) { margin-bottom: var(--space-4); }
 .mcl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.mcl-grid .xl-col-hdr td { padding-left: 4px; padding-right: 6px; }
 .mcl-scroll { overflow-x: auto; }
 .mcl .xl-period-table { width: 100%; border-right: 0; }
 .mcl-avg6 { color: var(--color-text-secondary); font-size: 11.5px; }
 .mco-detail { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
 .mco-h2 { margin-top: 18px; }
-@container mcl (max-width: 1279px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container mcl (max-width: 1099px) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (pointer: coarse) { .mcl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container mcl (max-width: 859px) { .mco-detail { grid-template-columns: minmax(0, 1fr); } }
 @container mcl (max-width: 719px) { .mcl-grid { grid-template-columns: minmax(0, 1fr); } }
