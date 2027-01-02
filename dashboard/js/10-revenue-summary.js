@@ -764,6 +764,11 @@ function defaultMonthIdxs(nM) {
   return [0, 1, 2].map(k => Math.max(0, nM - 1 - k));
 }
 
+// A trailing average against the last 45 days' ("vs 45D"); null without both
+function rsVs45(value, avg45) {
+  return value == null || !avg45 ? null : (value - avg45) / avg45;
+}
+
 // ── Segment block template ────────────────────────────────────────────────────
 function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
   const s   = segData;
@@ -789,6 +794,9 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
   const fl20 = tailFlags(-20, undefined, segKey), fl45 = tailFlags(-45, undefined, segKey);
   const flDow = mergeFlags(dayFull.map(d => weekdayFlags(d, 1, segKey)));
   const chgOrNA = (val, ...flags) => anyModelled(...flags) ? CMP_MODELLED_SPAN : wireChg(val);
+  // Last 10 and 20 Days against the last 45, as the file's wo10w is for Last 5 Days
+  const vs45 = v => chgOrNA(rsVs45(v, w50.value), fl45);
+  const avg10 = tailAvg(-10, undefined, segKey);
   const tdOrNA = (val, ...flags) => anyModelled(...flags) ? CMP_MODELLED_TD : wireDeltaTd(val);
 
   // Expiry-day counts column (views with NSE or BSE; MCX has no expiry rule)
@@ -811,8 +819,8 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
   const wRows = [
     `<tr class="xl-r-cur"><td>${lastFiveLabel(l5Title)}${lastFiveChip(l5List, l5Title)}</td><td>${xlValPlain(wl5.value, 2)}${flagTags(fl5)}</td><td>${chgOrNA(wl5.wow, fl5, flp5)}</td><td>${chgOrNA(wl5.wo10w, fl45)}</td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-5, undefined, segKey)))}</tr>`,
     `<tr><td>Prev 5 Days</td><td>${xlValPlain(wp5.value, 2)}${flagTags(flp5)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10, -5)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, -5, segKey)))}</tr>`,
-    `<tr><td>Last 10 Days</td><td>${xlValPlain(tailAvg(-10, undefined, segKey), 2)}${flagTags(fl10)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, undefined, segKey)))}</tr>`,
-    `<tr><td>Last 20 Days</td><td>${xlValPlain(w20.value, 2)}${flagTags(fl20)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-20)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-20, undefined, segKey)))}</tr>`,
+    `<tr><td>Last 10 Days</td><td>${xlValPlain(avg10, 2)}${flagTags(fl10)}</td><td></td><td>${vs45(avg10)}</td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-10)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-10, undefined, segKey)))}</tr>`,
+    `<tr><td>Last 20 Days</td><td>${xlValPlain(w20.value, 2)}${flagTags(fl20)}</td><td></td><td>${vs45(w20.value)}</td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-20)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-20, undefined, segKey)))}</tr>`,
     `<tr><td>Last 45 Days</td><td>${xlValPlain(w50.value, 2)}${flagTags(fl45)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioTail(-45)))}${expTd('', showExp && expiryCountHTML(tailExpiryCounts(-45, undefined, segKey)))}</tr>`,
     `<tr><td>Mon–Fri Avg (Latest)</td><td>${xlValPlain(dowLatestAvg, 2)}${flagTags(flDow)}</td><td></td><td></td>${ratioTd('', showRatio && rsRatioHTML(rsRatioLatestWeekdays()))}${expTd('', showExp && expiryCountHTML(latestWeekdaysExpiryCounts(segKey)))}</tr>`,
   ].join('');
@@ -935,7 +943,7 @@ function xlSegmentBlock(segData, label, segKey, fyOpts, qOpts, mOpts) {
           </tbody>
 
           <tbody class="xl-sec">
-            <tr class="xl-col-hdr"><td>Week&gt;&gt;</td><td>Val (${u.short})</td><td>WoW</td><td title="Last 5 days vs the last 45 days">vs 45D</td>${ratioHdr}${expHdr}</tr>
+            <tr class="xl-col-hdr"><td>Week&gt;&gt;</td><td>Val (${u.short})</td><td>WoW</td><td title="Last 5, 10 and 20 days, each vs the last 45 days">vs 45D</td>${ratioHdr}${expHdr}</tr>
             ${wRows}
           </tbody>
         </table>
@@ -1065,8 +1073,8 @@ function rsPhoneSummary(ex, raw, enr, segKey) {
     { label: 'Last 5 Days', value: l5.value, flags: f5, cur: true, l5: true,
       chg: naWow ? null : l5.wow, na: naWow, chg2: na45 ? null : l5.wo10w, na2: na45 },
     { label: 'Prev 5 Days', value: p5.value, flags: fp5 },
-    { label: 'Last 10 Days', value: w10, flags: f10 },
-    { label: 'Last 20 Days', value: w20, flags: f20 },
+    { label: 'Last 10 Days', value: w10, flags: f10, chg2: na45 ? null : rsVs45(w10, w45.value), na2: na45 },
+    { label: 'Last 20 Days', value: w20, flags: f20, chg2: na45 ? null : rsVs45(w20, w45.value), na2: na45 },
     { label: 'Last 45 Days', value: w45.value, flags: f45 },
     { label: 'Mon–Fri Avg (Latest)', value: monFriAvg, flags: mergeFlags(WEEKDAYS.map(d => wdFlags(d, 1))) },
   ];

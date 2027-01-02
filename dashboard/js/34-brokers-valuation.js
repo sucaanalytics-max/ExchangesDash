@@ -558,7 +558,7 @@ async function buildBrokersValuation() {
     drawStrip();
     const m = c.m, v = c.v;
     if (!m) { q('[data-val-tables]').innerHTML = ''; q('[data-val-how]').innerHTML = ''; return; }
-    const rows = [['reg', 'Regression', v.w0], ['ratio', 'Ratio', v.w1], ['adr', 'ADR (PAT model)', v.w2]];
+    const rows = [['reg', 'Regression', v.w0], ['ratio', 'Ratio Analysis', v.w1], ['adr', 'ADR (PAT model)', v.w2]];
     const panel = (t, title, sub, aria, cls = '') => valuationTriPanel({ title, adr: t.adr, sub, rows, t, cmp: c.close, aria, cls, note: brkValTriNote(t, c) });
     const vs45 = v.adr == null ? '' : `${rxSignedPct(v.adr / c.dmaNow.dma - 1, 1)} vs the 45 DMA`;
     const asPublished = v.adr != null && valuationSameInput(v.adr, c.adr0);

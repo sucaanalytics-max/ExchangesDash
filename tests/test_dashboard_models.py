@@ -889,19 +889,26 @@ class ValuationData(unittest.TestCase):
         self.assertEqual((no_share["fitWhy"], no_share["ratioWhy"]), ("no share-price file",) * 2)
         self.assertIsNone(empty)
 
-    def test_adr_model_steps(self):
-        # The Workings' ADR model rows: the workbook's figures for an FY28 ADR of 28.56
+    def test_excel_block_cells(self):
+        # The workbook's ADR model block, for an FY28 ADR of 28.56
         expr = """(() => {
           const d = valuationDefaultsFrom(DATA.file).ex.bse;
-          return valuationAdrSteps(valuationAdrModel(d, 28.5637935609276, 40.7884), d, 3920, 2028, 40.7884);
+          const a = valuationAdrModel(d, 28.5637935609276, 40.7884);
+          return { rows: valuationExcelRows(a, d, 2028, 40.7884).map(r => [r.label, r.how]), cells: valuationExcelCells(a, d, 3920) };
         })()"""
-        got = js_eval(VALUATION_JS + ["fmtNum", "rxSignedPct", "valuationPct", "valuationFactor", "valuationTrio", "valuationFYShort", "valuationAdrSteps"],
-                      expr, {"file": _valuation_inputs_16nov()})
-        self.assertEqual([(r[0], r[2]) for r in got], [
-            ("FY28 average ADR", "28.56"), ("Transaction income", "7,055"), ("Total income", "9,419"), ("PAT", "4,804"), ("EPS, ₹", "117.77"),
-            ("Target at FY28 end", "4,711 / 5,300 / 5,889"), ("vs CMP", "+20 % / +35 % / +50 %"),
-            ("Target at FY27 end", "3,992 / 4,491 / 4,990"), ("Target today", "3,663 / 4,120 / 4,578")])
-        self.assertEqual([got[i][1] for i in (2, 3, 7, 8)], ["+ other income 2,364", "× 51 % margin", "÷ 1.18", "÷ 1.09"])
+        got = js_eval(VALUATION_JS + ["fmtNum", "rxSignedPct", "valuationPct", "valuationFactor", "valuationExcelRows", "valuationExcelCells"], expr, {"file": _valuation_inputs_16nov()})
+        self.assertEqual([r[0] for r in got["rows"]], ["ADR FY 28", "Other Income", "Total Income", "PAT Margin", "EPS", "PE",
+                                                       "Price Target FY 28", "Upside", "Discount 18 %", "Target Price FY 27",
+                                                       "Discount 9 %", "Target Price Current"])
+        self.assertEqual([got["rows"][i][1] for i in (2, 3, 4)], ["ADR × 247 sessions + other income", "PAT ₹4,804 Cr", "PAT ÷ 40.79 Cr shares"])
+        c = got["cells"]
+        self.assertEqual((c["adrFY"][0], c["oi"][0], c["total"][0], c["margin"][0], c["eps"][0]),
+                         ("28.56", "2,364", "9,419", "51 %", "117.77"))
+        self.assertEqual(c["fwd"], ["4,711", "5,300", "5,889"])
+        self.assertEqual(c["up"], ["+20 %", "+35 %", "+50 %"])   # FY28 targets vs CMP 3,920
+        self.assertEqual((c["d1"][1], c["d2"][1]), ("÷ 1.18", "÷ 1.09"))
+        self.assertEqual(c["mid"], ["3,992", "4,491", "4,990"])
+        self.assertEqual(c["now"], ["3,663", "4,120", "4,578"])
         # Discounts and margins with decimals keep them (the workbook's 6.75 % since Nov 2026)
         got = js_eval(["fmtNum", "valuationPct", "valuationFactor"], "[valuationPct(6.75), valuationFactor(6.75), valuationPct(58.5), valuationFactor(18), valuationPct(51)]")
         self.assertEqual(got, ["6.75 %", "1.0675", "58.5 %", "1.18", "51 %"])
@@ -912,9 +919,9 @@ class ValuationData(unittest.TestCase):
                        "valuationTriPanel({ title: '45 DMA', adr: 20, sub: '', rows: [['reg','Regression',25],['ratio','Ratio',25],['adr','ADR model',50]], t: DATA, cmp: 1000, aria: 'x' })", t)
         text = lambda row: [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
         self.assertEqual([text(r) for r in re.findall(r"<tr.*?</tr>", html, re.S)], [
-            ["₹ per share, today", "Weight", "Bear", "Base", "Bull"],
-            ["Regression", "25 %", "1,000", "1,200", "1,400"], ["Ratio", "25 %", "—", "—", "—"], ["ADR model", "50 %", "900", "1,100", "1,300"],
-            ["Weighted average", "100 %", "950", "1,150", "1,350"], ["Upside vs CMP", "", "−5.0 %", "+15.0 %", "+35.0 %"]])
+            ["₹ per share, today", "Bear", "Base", "Bull", "Weight"],
+            ["Regression", "1,000", "1,200", "1,400", "25 %"], ["Ratio", "—", "—", "—", "25 %"], ["ADR model", "900", "1,100", "1,300", "50 %"],
+            ["Weighted average", "950", "1,150", "1,350", "100 %"], ["Upside vs CMP", "−5.0 %", "+15.0 %", "+35.0 %", ""]])
         self.assertIn("rx-val-wx", html)   # a method without a value: its weight is struck through
 
     def test_sell_side_means(self):

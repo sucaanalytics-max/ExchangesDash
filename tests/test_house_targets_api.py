@@ -78,7 +78,7 @@ def table_average(html):
              or re.search(r'aria-label="45 DMA triangulation".*?</table>', html, re.S)).group(0)
     row = next(r for r in re.findall(r"<tr.*?</tr>", table, re.S) if "eighted average" in r)
     cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
-    return [int(c.replace(",", "").replace("₹", "")) for c in cells[1:4]]
+    return [int(c.replace(",", "").replace("₹", "")) for c in cells[:3]]
 
 
 @unittest.skipUnless(NODE, "node not installed")

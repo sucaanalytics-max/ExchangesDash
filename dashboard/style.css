@@ -3214,32 +3214,56 @@ a.rx-link { display: inline; }
 .rx-tri-adr strong { color: var(--rx-ink); font-size: 15px; }
 .rx-tri-h .rx-foot { margin-top: 3px; }
 .rx-tri-n { padding: 8px 14px 10px; }
-.rx-val-tri { width: 100%; align-self: start; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
-.rx-val-tri th, .rx-val-tri td { padding: 9px 12px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rx-rule); }
-.rx-val-tri th:first-child { width: 34%; padding-left: 14px; text-align: left; }
-.rx-val-tri th.rx-tri-w { width: 15%; }
-.rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 14px; }
-.rx-val-tri thead th { padding-top: 8px; padding-bottom: 8px; font-size: 12px; font-weight: 600; border-top: 1px solid var(--rx-rule); border-bottom-color: var(--rx-rule-2); }
-.rx-val-tri .rx-tri-bear { background: #FAEDEE; }
-.rx-val-tri .rx-tri-base { background: #FCF4E3; }
-.rx-val-tri .rx-tri-bull { background: #ECF5EE; }
-.rx-val-tri .rx-tri-w { color: var(--rx-muted); }
+/* the workbook's look (colours: the Excel valuation layout above): a 2px box round label to Bull, weights outside it */
+.rx-val-tri { width: calc(100% - 28px); margin: 0 14px 14px; align-self: start; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rx-val-tri th, .rx-val-tri td { padding: 8px 14px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--rx-rule); }
+.rx-val-tri tr > :first-child { width: 36%; text-align: left; border-left: 2px solid var(--rx-xl-box); }
+.rx-val-tri tr > :nth-child(4) { border-right: 2px solid var(--rx-xl-box); }
+.rx-val-tri thead th { font-weight: 700; text-align: center; color: var(--rx-xl-head-ink); border-top: 2px solid var(--rx-xl-box); border-bottom-color: var(--rx-xl-box); }
+.rx-val-tri thead th:first-child { background: var(--rx-xl-sum); color: var(--rx-xl-sum-ink); }
+.rx-val-tri .rx-tri-bear { background: var(--rx-xl-bear); }
+.rx-val-tri .rx-tri-base { background: var(--rx-xl-base); }
+.rx-val-tri .rx-tri-bull { background: var(--rx-xl-bull); }
+.rx-val-tri .rx-tri-peach > :not(.rx-tri-w) { background: var(--rx-xl-peach); color: var(--rx-xl-fill-ink); }
+.rx-val-tri tbody tr:last-child > :not(.rx-tri-w) { border-bottom: 0; }
+.rx-val-tri .rx-tri-avg > * { font-weight: 700; }
+.rx-val-tri .rx-tri-avg > :not(.rx-tri-w) { background: var(--rx-xl-lilac); color: var(--rx-xl-fill-ink); border-top: 2px solid var(--rx-xl-box); }
+.rx-val-tri .rx-tri-up > * { white-space: nowrap; }
+.rx-val-tri .rx-tri-up > :not(.rx-tri-w) { border-bottom: 2px solid var(--rx-xl-box); }
+.rx-val-tri .rx-tri-up td { font-weight: 600; }
+.rx-val-tri tr > .rx-tri-w { width: 15%; padding-left: 12px; padding-right: 0; text-align: left; border: 0; background: none; color: var(--rx-muted); }
+.rx-val-tri thead .rx-tri-w { font-weight: 600; }
+.rx-val-tri .rx-tri-avg .rx-tri-w { color: var(--rx-ink); }
 .rx-val-tri .rx-tri-w.rx-dn { color: var(--rx-neg); }
 .rx-val-tri td.rx-val-wx { text-decoration: line-through; }
-.rx-val-tri tfoot th, .rx-val-tri tfoot td { background: #F1F1EE; border-bottom: 0; }
-.rx-val-tri .rx-tri-avg > * { border-top: 1px solid var(--rx-ink); font-size: 14.5px; }
-.rx-val-tri .rx-tri-avg > :not(.rx-tri-w), .rx-val-tri .rx-tri-up td { font-weight: 700; }
-.rx-val-tri .rx-tri-up > * { padding-top: 6px; padding-bottom: 10px; white-space: nowrap; }
+/* the ADR model block in Workings: how each row is worked out, beside the box */
+.rx-table.rx-xl.rx-xl-adr { font-size: 13.5px; }
+.rx-table.rx-xl.rx-xl-adr tr:not(.rx-xl-gap) > * { padding: 5px 14px; vertical-align: middle; line-height: 1.5; }
+.rx-table.rx-xl.rx-xl-adr thead th { font-size: 13.5px; }
+.rx-table.rx-xl.rx-xl-adr tbody .rx-xl-lab:not(.rx-xl-b) { border-bottom: 1px solid var(--rx-rule); }
+.rx-table.rx-xl.rx-xl-adr td:not(.rx-xl-w) { min-width: 88px; }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-lab { min-width: 168px; font-size: 13.5px; font-weight: 400; }
+.rx-table.rx-xl.rx-xl-adr :is(thead, .rx-xl-bold) .rx-xl-lab { font-weight: 700; }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-green .rx-xl-lab { background: var(--rx-xl-green); color: var(--rx-xl-fill-ink); }
+.rx-table.rx-xl.rx-xl-adr .rx-xl-peach .rx-xl-lab { background: var(--rx-xl-peach); color: var(--rx-xl-fill-ink); }
+.rx-table.rx-xl.rx-xl-adr tr .rx-xl-w { min-width: 210px; white-space: normal; font-weight: 400; color: var(--rx-muted); }
+@media (max-width: 640px) {   /* the box fills a phone; how each row is worked out is a swipe away */
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr { font-size: 12.5px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr tr:not(.rx-xl-gap) > * { padding: 5px 7px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr td:not(.rx-xl-w) { min-width: 66px; }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-lab { min-width: 134px; font-size: 12.5px; background: var(--rx-surface); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-green .rx-xl-lab { background: var(--rx-xl-green); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr .rx-xl-peach .rx-xl-lab { background: var(--rx-xl-peach); }
+  .rx-scroll .rx-table.rx-xl.rx-xl-adr th.rx-xl-sum { background: var(--rx-xl-sum); color: var(--rx-xl-sum-ink); }
+}
 /* a panel under about 460 px: one column on a phone, or two beside the docked inputs (a container on the
    panel itself would switch subgrid off) */
 @container (max-width: 460px) or ((min-width: 652px) and (max-width: 932px)) {
-  .rx-val-tri { font-size: 12.5px; }
-  .rx-val-tri th, .rx-val-tri td { padding-left: 4px; padding-right: 5px; }
-  .rx-val-tri th:first-child { width: 37%; padding-left: 10px; }
-  .rx-val-tri th.rx-tri-w { width: 14%; }
-  .rx-val-tri th:last-child, .rx-val-tri td:last-child { padding-right: 10px; }
-  .rx-val-tri .rx-tri-avg > * { font-size: 13px; }
-  .rx-val-tri .rx-tri-up td { padding-left: 0; font-size: 12px; }
+  .rx-val-tri { width: calc(100% - 20px); margin: 0 10px 12px; font-size: 12.5px; }
+  .rx-val-tri th, .rx-val-tri td { padding: 7px 5px; }
+  .rx-val-tri tr > :first-child { width: 37%; padding-left: 6px; padding-right: 2px; white-space: nowrap; }
+  .rx-val-tri tr > .rx-tri-w { width: 14%; padding-left: 5px; }
+  .rx-val-tri .rx-tri-up td { padding-left: 0; font-size: 11.5px; }
   .rx-tri-h, .rx-tri-n { padding-left: 10px; padding-right: 10px; }
 }
 

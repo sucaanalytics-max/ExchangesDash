@@ -122,9 +122,9 @@ function mclTableHTML(model, name) {
     <tbody class="xl-sec">${hdr(['Quarter&gt;&gt;', '₹ Cr', '% chg', ''])}${picker('q', 'quarter', model.q)}</tbody>
     <tbody class="xl-sec">${hdr(['Month&gt;&gt;', '₹ Cr', '% chg', ''])}${picker('m', 'month', m)}${
       tr(false, `<span class="mcl-avg6">${AVG_6M_LABEL}</span>`, m.avg6.value, wireChg(m.avg6.chg))}</tbody>
-    <tbody class="xl-sec">${hdr(['Week&gt;&gt;', '₹ Cr', 'WoW', '<span title="Last 5 days vs the last 45 days">vs 45D</span>'])}${
+    <tbody class="xl-sec">${hdr(['Week&gt;&gt;', '₹ Cr', 'WoW', '<span title="Last 5, 10 and 20 days, each vs the last 45 days">vs 45D</span>'])}${
       tr(true, lastFiveLabel(l5Title) + lastFiveChip(l5, l5Title), w.last5.value, wireChg(w.last5.wow), wireChg(w.last5.wo10w))}${
-      tr(false, 'Prev 5 Days', w.prev5)}${tr(false, 'Last 10 Days', w.last10)}${tr(false, 'Last 20 Days', w.last20)}${
+      tr(false, 'Prev 5 Days', w.prev5)}${tr(false, 'Last 10 Days', w.last10, '', wireChg(rsVs45(w.last10, w.last45)))}${tr(false, 'Last 20 Days', w.last20, '', wireChg(rsVs45(w.last20, w.last45)))}${
       tr(false, 'Last 45 Days', w.last45)}${tr(false, '<span title="The latest Monday to Friday, averaged">Mon–Fri Avg</span>', w.monFri)}</tbody>
   </table>`;
 }

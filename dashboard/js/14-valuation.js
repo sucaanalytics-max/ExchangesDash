@@ -639,23 +639,24 @@ function valuationStripHTML(tiles) {
   return tiles.map(t => `<div${t.on ? ' class="is-on" aria-current="true"' : ''}><strong>${t.name}</strong><span class="rx-vs-v">${t.value}</span>${t.up ? `<span class="rx-vs-u">${t.up}</span>` : ''}${t.sub ? `<span class="rx-vs-s">${t.sub}</span>` : ''}</div>`).join('');
 }
 
-// One 3 × 3 table: each method's weight and its Bear / Base / Bull, then the weighted average and
-// its upside vs CMP. t: a triangulation (valuationModel's or brkValModel's); rows: [[key in t.vals,
+// One 3 × 3 table in the workbook's look: coloured Bear / Base / Bull heads, Ratio on peach, the weighted
+// average on lilac, a 2px box, and each method's weight outside it on the right. The CIO reads this
+// structure: keep it. t: a triangulation (valuationModel's or brkValModel's); rows: [[key in t.vals,
 // label, weight in %], …]; adr and sub: the head's right and second line; note: the line under it
 function valuationTriPanel({ title, adr, sub, rows, t, cmp, aria, note = '', cls = '' }) {
   const n0 = x => valuationNum(x) ? fmtNum(x, 0) : '—';
   const avg = t.avg || [null, null, null], ok = Math.abs(t.wTotal - 100) < 1e-9;
   const body = rows.map(([k, label, w]) => {
     const vals = t.vals[k], out = t.dropped.includes(k);
-    return `<tr><th scope="row">${label}</th><td class="rx-tri-w${out ? ' rx-val-wx' : ''}"${out ? ' title="No value: its weight is shared by the others"' : ''}>${valuationPct(w)}</td>${[0, 1, 2].map(i => `<td>${vals ? n0(vals[i]) : '—'}</td>`).join('')}</tr>`;
+    return `<tr${k === 'ratio' ? ' class="rx-tri-peach"' : ''}><th scope="row">${label}</th>${[0, 1, 2].map(i => `<td>${vals ? n0(vals[i]) : '—'}</td>`).join('')}<td class="rx-tri-w${out ? ' rx-val-wx' : ''}"${out ? ' title="No value: its weight is shared by the others"' : ''}>${valuationPct(w)}</td></tr>`;
   }).join('');
   return `<section class="rx-panel rx-tri ${cls}">
     <div class="rx-tri-h"><div><h2>${title}</h2><span class="rx-tri-adr">ADR <strong>₹${fmtNum(adr, 2)} Cr</strong></span></div><p class="rx-foot">${sub}</p></div>
     <table class="rx-val-tri" aria-label="${escHtml(aria)}">
-      <thead><tr><th scope="col">₹ per share, today</th><th scope="col" class="rx-tri-w">Weight</th><th scope="col" class="rx-tri-bear">Bear</th><th scope="col" class="rx-tri-base">Base</th><th scope="col" class="rx-tri-bull">Bull</th></tr></thead>
+      <thead><tr><th scope="col">₹ per share, today</th><th scope="col" class="rx-tri-bear">Bear</th><th scope="col" class="rx-tri-base">Base</th><th scope="col" class="rx-tri-bull">Bull</th><th scope="col" class="rx-tri-w">Weight</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr class="rx-tri-avg"><th scope="row">Weighted average</th><td class="rx-tri-w${ok ? '' : ' rx-dn'}">${valuationPct(t.wTotal)}</td>${avg.map(x => `<td>${n0(x)}</td>`).join('')}</tr>
-        <tr class="rx-tri-up"><th scope="row">Upside vs CMP</th><td></td>${avg.map(x => `<td>${valuationUpHTML(x, cmp)}</td>`).join('')}</tr></tfoot>
+      <tfoot><tr class="rx-tri-avg"><th scope="row">Weighted average</th>${avg.map(x => `<td>${n0(x)}</td>`).join('')}<td class="rx-tri-w${ok ? '' : ' rx-dn'}">${valuationPct(t.wTotal)}</td></tr>
+        <tr class="rx-tri-up"><th scope="row">Upside vs CMP</th>${avg.map(x => `<td>${valuationUpHTML(x, cmp)}</td>`).join('')}<td class="rx-tri-w"></td></tr></tfoot>
     </table>
     ${note ? `<p class="rx-foot rx-tri-n">${note}</p>` : '<span></span>'}
   </section>`;
@@ -688,11 +689,11 @@ function valuationSteps(rows) {
   return `<table class="rx-vsteps"><tbody>${rows.map(([a, how, x, bold]) => `<tr${bold ? ' class="is-sum"' : ''}><th scope="row">${a}</th><td>${how}</td><td>${x}</td></tr>`).join('')}</tbody></table>`;
 }
 
-// items: [{ key, title, line, result, body }]; bases: [[value, label, sub], …], none = no switch
+// items: [{ key, title, line, result, body, open (until someone closes it) }]; bases: [[value, label, sub], …], none = no switch
 function valuationHowHTML(items, bases, basis) {
   return `<section class="rx-panel rx-val-how"><div class="rx-ph"><h2>Workings</h2>${bases.length > 1 ? `<div class="rx-ph-right"><div class="rx-seg rx-val-basis" role="group" aria-label="ADR the workings use">${bases.map(([b, l, sub]) =>
     `<button type="button" data-how-basis="${b}" aria-pressed="${b === basis}">${l}<small>${sub}</small></button>`).join('')}</div></div>` : ''}</div>
-    ${items.map(i => `<details data-how="${i.key}"${VALUATION_HOW.open[i.key] ? ' open' : ''}><summary><svg class="rx-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>${i.title}</strong><span>${i.line}</span><b>${i.result || ''}</b></summary><div class="rx-val-in">${i.body}</div></details>`).join('')}
+    ${items.map(i => `<details data-how="${i.key}"${(VALUATION_HOW.open[i.key] ?? i.open) ? ' open' : ''}><summary><svg class="rx-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>${i.title}</strong><span>${i.line}</span><b>${i.result || ''}</b></summary><div class="rx-val-in">${i.body}</div></details>`).join('')}
   </section>`;
 }
 
@@ -739,20 +740,67 @@ function valuationPaint(el, html) {
 
 const valuationTrio = a => (a ? a.map(x => fmtNum(x, 0)).join(' / ') : '—');
 
-// The ADR model step by step, from valuationAdrModel's result (fy: the target FY, 2028)
-function valuationAdrSteps(a, v, cmp, fy, shares, sharesNote = '') {
-  const y1 = valuationFYShort(fy), y0 = valuationFYShort(fy - 1);
+// The workbook's ADR model block: its rows, with how each is worked out (shown beside the box).
+// a: valuationAdrModel's result for the target FY `fy` (2028)
+function valuationExcelRows(a, v, fy, shares, sharesNote = '') {
+  const y1 = `FY ${String(fy).slice(-2)}`, y0 = `FY ${String(fy - 1).slice(-2)}`;
   return [
-    [`${y1} average ADR`, 'mean of its four quarters', fmtNum(a.adrFY, 2)],
-    ['Transaction income', `× ${fmtNum(v.days, 0)} sessions`, fmtNum(a.txn, 0)],
-    ['Total income', `+ other income ${fmtNum(a.oi, 0)}`, fmtNum(a.total, 0)],
-    ['PAT', `× ${valuationPct(a.margin)} margin`, fmtNum(a.pat, 0)],
-    ['EPS, ₹', `÷ ${fmtNum(shares, 2)} Cr shares${sharesNote ? ` ${sharesNote}` : ''}`, valuationNum(a.eps) ? fmtNum(a.eps, 2) : '—'],
-    [`Target at ${y1} end`, `× P/E ${a.pe.map(x => fmtNum(x, Number.isInteger(x) ? 0 : 1)).join(' / ')}`, a.eps != null ? valuationTrio(a.fwd) : '—'],
-    ['vs CMP', `${y1}-end target, not discounted`, a.eps != null && cmp ? a.fwd.map(x => rxSignedPct(x / cmp - 1, 0)).join(' / ') : '—'],
-    [`Target at ${y0} end`, `÷ ${valuationFactor(v.d1)}`, a.eps != null ? valuationTrio(a.mid) : '—'],
-    ['Target today', `÷ ${valuationFactor(v.d2)}`, a.eps != null ? valuationTrio(a.now) : '—', true],
+    { key: 'adrFY', label: `ADR ${y1}`, block: 0, bold: true, how: 'mean of its four quarters' },
+    { key: 'oi', label: 'Other Income', block: 0, how: '₹ Cr, fixed input' },
+    { key: 'total', label: 'Total Income', block: 0, how: `ADR × ${fmtNum(v.days, 0)} sessions + other income` },
+    { key: 'margin', label: 'PAT Margin', block: 0, how: `PAT ₹${fmtNum(a.pat, 0)} Cr` },
+    { key: 'eps', label: 'EPS', block: 0, how: `PAT ÷ ${fmtNum(shares, 2)} Cr shares${sharesNote ? ` ${sharesNote}` : ''}` },
+    { key: 'pe', label: 'PE', block: 0, tint: 'green', how: '' },
+    { key: 'fwd', label: `Price Target ${y1}`, block: 0, bold: true, boxed: true, how: 'EPS × PE' },
+    { key: 'up', label: 'Upside', block: 0, tint: 'peach', how: 'vs CMP, not discounted' },
+    { key: 'd1', label: `Discount ${valuationPct(v.d1)}`, block: 1, how: `back to ${y0} end` },
+    { key: 'mid', label: `Target Price ${y0}`, block: 1, bold: true, how: '' },
+    { key: 'd2', label: `Discount ${valuationPct(v.d2)}`, block: 2, how: 'back to today' },
+    { key: 'now', label: 'Target Price Current', block: 2, bold: true, how: 'the ADR model row above' },
   ];
+}
+
+// Cell text, [bear, base, bull] per row key: ADR and EPS to 2 decimals, ₹ whole, upside (the
+// target FY's end against CMP) whole %
+function valuationExcelCells(a, v, cmp) {
+  const n0 = x => valuationNum(x) ? fmtNum(x, 0) : '—';
+  const each = f => [0, 1, 2].map(f);
+  return {
+    adrFY: each(() => fmtNum(a.adrFY, 2)),
+    oi: each(() => n0(a.oi)),
+    total: each(() => n0(a.total)),
+    margin: each(() => valuationPct(a.margin)),
+    eps: each(() => valuationNum(a.eps) ? fmtNum(a.eps, 2) : '—'),
+    pe: each(i => `${fmtNum(a.pe[i], Number.isInteger(a.pe[i]) ? 0 : 1)}×`),
+    fwd: each(i => n0(a.fwd[i])),
+    up: each(i => a.fwd[i] != null && cmp ? rxSignedPct(a.fwd[i] / cmp - 1, 0) : '—'),
+    d1: each(() => `÷ ${valuationFactor(v.d1)}`),
+    mid: each(i => n0(a.mid[i])),
+    d2: each(() => `÷ ${valuationFactor(v.d2)}`),
+    now: each(i => n0(a.now[i])),
+  };
+}
+
+function valuationExcelTable(rows, cells, cmp, aria) {
+  // the box edges a row's cells carry: top of a later block, bottom of a block or of a boxed row
+  const edge = i => {
+    const r = rows[i], prev = rows[i - 1], next = rows[i + 1];
+    return (prev && prev.block !== r.block ? ' rx-xl-t' : '') + (!next || next.block !== r.block || next.boxed || r.boxed ? ' rx-xl-b' : '');
+  };
+  const heads = ['Bear', 'Base', 'Bull'].map((s, i) => `<th scope="col" class="rx-xl-h rx-xl-${s.toLowerCase()} rx-xl-t${i === 2 ? ' rx-xl-r' : ''}">${s}</th>`).join('');
+  const body = rows.map((r, i) => {
+    const e = edge(i);
+    const cls = [r.tint ? `rx-xl-${r.tint}` : '', r.bold ? 'rx-xl-bold' : ''].filter(Boolean).join(' ');
+    const tds = cells[r.key].map((txt, j) => {
+      const c = `${e}${j === 2 ? ' rx-xl-r' : ''}`.trim();
+      const html = r.key === 'up' && txt !== '—' ? `<span class="${txt[0] === '+' ? 'rx-up' : 'rx-dn'}">${txt}</span>` : txt;
+      return `<td${c ? ` class="${c}"` : ''}>${html}</td>`;
+    }).join('');
+    const gap = e.includes('rx-xl-t') ? '<tr class="rx-xl-gap" aria-hidden="true"><td colspan="5"></td></tr>' : '';
+    return `${gap}<tr${cls ? ` class="${cls}"` : ''}><th scope="row" class="rx-xl-lab${e}">${r.label}</th>${tds}<td class="rx-xl-w">${r.how}</td></tr>`;
+  }).join('');
+  return `<div class="rx-scroll"><table class="rx-table rx-xl rx-xl-adr" aria-label="${escHtml(aria)}">
+    <thead><tr><th scope="col" class="rx-xl-lab rx-xl-h rx-xl-sum rx-xl-t">CMP ${rxRupee(cmp)}</th>${heads}<th scope="col" class="rx-xl-w">How</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 // The workings at one table's ADR (basis 'dma' or 'est')
@@ -790,9 +838,10 @@ function valuationWorkings(ex, c, v, m, basis) {
     adrUsed, today(t.vals.ratio)]) : `<p class="rx-foot">No ratio: ${escHtml(c.ratioWhy)}.</p>`;
   const base = k => (t.vals[k] ? rxRupee(t.vals[k][1]) : '—');
   return [
-    { key: 'adr', title: 'ADR model', result: base('adr'),
+    // its own key: open from the start here, the brokers' PAT row ('adr') is not
+    { key: 'adr-xl', open: true, title: 'ADR model', result: base('adr'),
       line: valuationNum(a.eps) ? `${fy1} EPS ₹${fmtNum(a.eps, 1)} × P/E ${fmtNum(v.pe1, Number.isInteger(v.pe1) ? 0 : 1)}, discounted to today` : 'needs a share count',
-      body: `<p class="rx-foot">ADR path, ₹ Cr a session. Starts at the ${name} as ${path.path[0].label}’s ADR, grows ${valuationPct(v.g)} a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).${fee} Shaded quarters make ${fy1}.</p>${quarters}${valuationSteps(valuationAdrSteps(a, v, c.cmp, path.fy, shares, sharesChip(ex)))}` },
+      body: `<p class="rx-foot">ADR path, ₹ Cr a session. Starts at the ${name} as ${path.path[0].label}’s ADR, grows ${valuationPct(v.g)} a quarter (${fmtPct(Math.pow(1 + v.g / 100, 4) - 1)} a year).${fee} Shaded quarters make ${fy1}.</p>${quarters}${valuationExcelTable(valuationExcelRows(a, v, path.fy, shares, sharesChip(ex)), valuationExcelCells(a, v, c.cmp), c.cmp, `ADR model ${fy1} from the ${name}, Bear / Base / Bull`)}` },
     { key: 'reg', title: 'Regression', result: base('reg'), line: fit ? `₹${fmtNum(fit.intercept, 0)} + ${fmtNum(fit.slope, 1)} × ADR ${fmtNum(t.adr, 2)}` : 'no fit', body: reg },
     { key: 'ratio', title: 'Ratio', result: base('ratio'), line: ratio ? `${fmtNum(ratio.mean, 1)} × ADR ${fmtNum(t.adr, 2)}` : 'no price history', body: rat },
   ];
@@ -823,7 +872,7 @@ function valuationTabHTML(ex, defaults, c0, analysts) {
   const y1 = valuationFYShort(m.path.fy), y0 = valuationFYShort(m.path.fy - 1), qShort = `Q${c.start.q} ${valuationFYShort(c.start.fy)}`;
   const estShort = valuationFYQuarterShort(m.estQ);
   const step = t => (valuationStepped(t) ? ` ${fmtNum(t.adr, 2)} with the ${valuationStepText(t, v)}.` : '');
-  const rows = [['reg', 'Regression', v.w0], ['ratio', 'Ratio', v.w1], ['adr', 'ADR model', v.w2]];
+  const rows = [['reg', 'Regression', v.w0], ['ratio', 'Ratio Analysis', v.w1], ['adr', 'ADR model', v.w2]];
   const panel = (t, title, adr, sub, aria, cls = '') => valuationTriPanel({ title, adr, sub, rows, t, cmp, aria, cls, note: valuationTriNote(t, c) });
   const dmaSub = `Last ${c.n45} sessions.${flagTags(c.flags)}${step(m.dma)}`;
   // An estimate whose quarter is not recorded is taken as the quarter now trading
