@@ -472,7 +472,7 @@ html, body {
 .lb-head { display: flex; align-items: center; gap: 7px; min-width: 0; text-align: left; }
 .lb-head i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9AA0A6; }
 .lb--live .lb-head i { background: #1F9D47; }
-.lb--stale .lb-head i { background: var(--color-warning); }
+.lb--stale .lb-head i, .lb--cut .lb-head i { background: var(--color-warning); }
 .lb-name { font-size: 12px; letter-spacing: .05em; }
 .lb-state, .lb-col { font-size: 11px; color: #62656D; }
 .lb-state { overflow: hidden; text-overflow: ellipsis; }
@@ -514,6 +514,7 @@ html, body {
   .lb-head { align-items: baseline; }
   .lb-head i { align-self: center; }
   .lb-col, .lb-label { display: none; }
+  .lb-state--warn { white-space: normal; }   /* "Delayed, 13:10, cash only" takes two lines */
   .lb-p { color: #62656D; }
   .lb-cell--vix { display: flex; gap: 10px; }
   .lb-vix { font-size: 14px; }
