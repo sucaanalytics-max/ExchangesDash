@@ -8,7 +8,7 @@ from helpers import NODE, js_eval
 from test_dashboard_models import VALUATION_JS, _valuation_inputs_file, js_eval_async
 
 SAVE_JS = VALUATION_JS + ["VALUATION_INPUT_LABELS", "VALUATION_BASE_KEY", "valuationWithShared", "valuationSavedAt", "readValuationBase", "valuationBaseAfter", "setValuationBase",
-                          "writeValuationBase", "writeValuationOverrides", "valuationSplitEdits", "dropSupersededEdits", "valuationSaveInputs", "valuationSaveBlock"]
+                          "writeValuationBase", "writeValuationOverrides", "valuationSplitEdits", "dropSupersededEdits", "valuationSaveInputs", "valuationSaveBlock", "VALUATION_KINDS", "VALUATION_EXCHANGE_KIND", "valuationKind"]
 T1, T2 = "2026-12-20T10:00:00+00:00", "2026-12-21T10:00:00+00:00"
 
 
@@ -212,7 +212,7 @@ class WhatTheTabsSay(unittest.TestCase):
 @unittest.skipUnless(NODE, "node not installed")
 class Loading(unittest.TestCase):
     BODY = """
-      globalThis.VALUATION_DEFAULTS_CACHE = null; globalThis.VALUATION_DEFAULTS_LOADING = null; globalThis.VALUATION_FILE = null; globalThis.VALUATION_SHARED = null; globalThis.VALUATION_SHARED_AT = 0;
+      globalThis.VALUATION_DEFAULTS_CACHE = null; globalThis.VALUATION_DEFAULTS_LOADING = null; globalThis.VALUATION_FILE = null; globalThis.VALUATION_SHARED = null; globalThis.VALUATION_SHARED_AT = 0; globalThis.VALUATION_SHARED_LOADING = null;
       globalThis.dropSupersededEdits = () => {};
       let files = 0, reads = 0, answer = { error: 'HTTP 502' };
       globalThis.fetchDataFile = async () => { files++; return { json: DATA.file }; };
@@ -224,9 +224,35 @@ class Loading(unittest.TestCase):
       return { first, reads, files, pe1: c.ex.bse.pe1, cached: c === d };"""
 
     def test_tabs_share_one_read_and_a_failed_one_is_retried(self):
-        got = js_eval_async(VALUATION_JS + ["valuationWithShared", "loadValuationDefaults", "loadValuationDefaultsNow"], self.BODY,
+        got = js_eval_async(VALUATION_JS + ["valuationWithShared", "loadValuationShared", "loadValuationDefaults", "loadValuationDefaultsNow"], self.BODY,
                             {"file": _valuation_inputs_file(), "s": shared(bse={"inputs": {"pe1": 48}, "updated_at": T1})})
         self.assertEqual(got, {"first": {"same": True, "reads": 1, "error": "HTTP 502"}, "reads": 2, "files": 1, "pe1": 48, "cached": True})
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class SavingOverAColleague(unittest.TestCase):
+    PANEL_JS = ["escHtml", "valuationPct", "fmtNum", "valuationInputText", "SHARE_EXCHANGE_NAMES", "valuationWho", "valuationWhen", "valuationSavePanel"]
+    BODY = """
+      const on = {}, pin = { value: 'a-test-pin', focus() {} };
+      const box = { isConnected: true, innerHTML: '', contains: () => false, querySelector: q => (q === '[data-save-pin]' ? pin : null), addEventListener: (k, f) => { on[k] = f; } };
+      Object.assign(globalThis, { document: { activeElement: null }, VALUATION_LATER: null, VALUATION_SHARED: DATA.s,
+        postValuationSave: async () => ({ status: 409, body: { current: DATA.theirs } }) });
+      const defaults = valuationWithShared(valuationDefaultsFrom(DATA.file), DATA.s);
+      // the tab's rebase draws nothing in the drawer, as the brokers' PAT Predictor's
+      const panel = valuationSavePanel(box, { ex: 'bse', defaults, inputs: d => valuationInputsFor(d, { bse: { pe1: 50 } }, 'bse'), lock: () => {}, rebase: () => {}, discard: () => {} });
+      panel.draw('confirm');
+      const before = box.innerHTML;
+      on.click({ target: { closest: q => q === '[data-save-go]' } });
+      await new Promise(r => setTimeout(r, 20));
+      return { before, after: box.innerHTML };"""
+
+    def test_the_panel_offers_both_ways_out(self):
+        got = js_eval_async(SAVE_JS + self.PANEL_JS, self.BODY,
+                            {"file": _valuation_inputs_file(), "s": shared(), "theirs": {"inputs": {"g": 9}, "updated_at": T2, "updated_by": "asha@tuskinvest.com"}})
+        self.assertIn("Save for everyone?", got["before"])
+        self.assertNotIn("Saving…", got["after"])
+        for want in ("asha saved", "data-save-theirs>", "data-save-go>Save mine over theirs"):
+            self.assertIn(want, got["after"])
 
 
 if __name__ == "__main__":

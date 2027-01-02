@@ -347,8 +347,9 @@ class ValuationFitMismatch(unittest.TestCase):
     are the engine's own published lines (fit and ∓ band), and the SD levels and data-from date are off."""
     NAMES = ["computeOLS", "brkValFit", "brkValFitCheck", "brkValEngineFit", "brkValRegression", "brkValRatio",
              "BRK_VAL_METHODS", "BRK_VAL_SCEN", "BRK_VAL_EDITABLE", "BRK_VAL_FIT_KEYS", "BRK_VAL_SD_BASE", "BRK_VAL_SD_BAND",
-             "valuationNum", "valuationIsoDate", "valuationSameInput", "brkValInputOk", "brkValDefaults", "brkValInputsFor",
-             "VALUATION_METHODS", "valuationTriangulate", "brkValModel", "brkValLatestDma", "brkValQuarter", "brkValContext"]
+             "valuationNum", "valuationIsoDate", "valuationSameInput", "valuationSameEstimate", "BRK_PAT_INPUTS", "BRK_INPUTS", "brkSameAt", "brkPublished",
+             "brkOverPublished", "brkValInputOk", "brkValDefaults", "brkValInputsFor", "VALUATION_METHODS", "valuationTriangulate", "brkValModel",
+             "brkValLatestDma", "brkValQuarter", "brkValQuarterFull", "brkValContext"]
     DAYS = [{"date": f"2026-0{m}-1{d}", "dma": x, "price": y} for (m, d, x, y) in (
         (1, 0, 20.0, 200.0), (1, 1, 21.0, 212.0), (1, 2, 22.0, 215.0), (2, 0, 23.0, 231.0), (2, 1, 24.0, 236.0), (2, 2, 25.0, 252.0))]
     # the published 'all' fit: Groww's of run 90c0d655, which these six days do not reproduce
@@ -414,7 +415,7 @@ class ValuationInputs(unittest.TestCase):
     """The drawer's inputs: defaults from the run, this browser's edits over them (brkValInputsFor), and the two
     triangulations (brkValModel, the exchanges' valuationTriangulate)."""
     NAMES = ["BRK_VAL_METHODS", "BRK_VAL_EDITABLE", "BRK_VAL_SD_BASE", "BRK_VAL_SD_BAND", "valuationNum", "valuationIsoDate",
-             "valuationSameInput", "brkValInputOk", "brkValDefaults", "brkValInputsFor", "brkValSetOverride",
+             "valuationSameInput", "valuationSameEstimate", "BRK_PAT_INPUTS", "BRK_INPUTS", "brkSameAt", "brkValInputOk", "brkValDefaults", "brkValInputsFor", "brkValSetOverride",
              "VALUATION_METHODS", "valuationTriangulate", "brkValRegression", "brkValRatio", "brkValModel"]
     X = {"weight": {"regression": {"value": 0.2}, "ratio": {"value": 0.3}, "adr": {"value": 0.5}},
          "common": {"adr_now": {"value": 22.7}}, "inputs": {}}
@@ -495,12 +496,6 @@ class ValuationPeWindows(unittest.TestCase):
 
 
 class Markup(unittest.TestCase):
-    def test_shared_state_lives_in_the_shell(self):
-        src = {n: (ROOT / "dashboard" / "js" / n).read_text() for n in ("30-brokers.js", "33-brokers-pat.js", "34-brokers-valuation.js")}
-        self.assertIn("const BRK_PAT_LIVE = {};", src["30-brokers.js"])
-        self.assertIn("BRK_PAT_LIVE[broker] =", src["33-brokers-pat.js"])
-        self.assertIn("BRK_PAT_LIVE[broker]", src["34-brokers-valuation.js"])
-
     def test_valuation_is_laid_out_as_the_exchanges(self):
         # The strip, the bar with its Edit button, two tables, the workings, the P/E charts last; the exchanges' own parts
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
@@ -513,14 +508,14 @@ class Markup(unittest.TestCase):
         self.assertLess(page.index("'45 DMA'"), page.index("'ADR estimate'"))
         self.assertNotIn("brkValWin", src)   # no Timeline above the tables: the drawer's data-from date instead
 
-    def test_valuation_inputs_are_in_a_drawer_saved_in_this_browser(self):
+    def test_valuation_inputs_are_in_a_drawer_with_the_save_panel(self):
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()
         self.assertIn("openRxDrawer(", src)
         self.assertIn("const BRK_VAL_STORAGE_KEY = 'brk_valuation_inputs_v1';", src)
         self.assertIn("localStorage.setItem(BRK_VAL_STORAGE_KEY", src)
         for k in ("adr", "w0", "w1", "w2", "regBase", "regBand", "ratBase", "ratBand", "from"):
             self.assertIn(f"'{k}'", src.split("const BRK_VAL_EDITABLE = ")[1].split("\n")[0])
-        self.assertIn("data-vd-reset", src)
+        self.assertIn("valuationSavePanel(", src)   # the exchanges' PIN save: tests/test_brokers_inputs.py
 
     def test_each_pe_chart_has_its_own_timeline(self):
         src = (ROOT / "dashboard" / "js" / "34-brokers-valuation.js").read_text()

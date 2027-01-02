@@ -185,7 +185,7 @@ class WhatIsSaved(unittest.TestCase):
         self.assertEqual((got["status"], got["headers"]["cache-control"]), (200, "no-store"))
         none = {"inputs": {}, "updated_at": None, "updated_by": None}
         self.assertEqual(got["body"], {"configured": True, "can_save": True, "saved": {
-            "bse": {"inputs": {"pe1": 47}, "updated_at": T0, "updated_by": "ravi@tuskinvest.com"}, "mcx": none, "nse": none}})
+            "bse": {"inputs": {"pe1": 47}, "updated_at": T0, "updated_by": "ravi@tuskinvest.com"}, "mcx": none, "nse": none, "ANGELONE": none, "GROWW": none}})
 
     def test_get_names_nobody_when_the_reader_is_not_known(self):
         got = run([GET, {**GET, "cookie": "none"}], rows=[row()], env={k: v for k, v in ENV.items() if k != "AUTH_REQUIRED"})
@@ -243,6 +243,28 @@ class WhatIsSaved(unittest.TestCase):
         self.assertEqual(got["out"][-1]["status"], 400)
         self.assertEqual((got["rows"], got["log"]), ([], []))
 
+    def test_a_brokers_inputs_are_saved_as_sent(self):
+        inputs = {"adr": 23.5, "adrQ": "Q4 FY 2027", "w0": 20, "w1": 30, "w2": 50, "regBase": -0.5, "ratBand": 2, "from": "2026-01-14",
+                  "g": 4, "gm": -3.5, "g29": 0, "pe0": 44.3, "pe1": 50, "pe2": 55.7, "disc": 20, "today": 5}
+        got = run([post(inputs, ex="GROWW"), post({**inputs, "g": 5}, ex="GROWW", base=None), GET], rows=[row()])
+        self.assertEqual([o["status"] for o in got["out"]], [200, 409, 200])
+        self.assertEqual(got["out"][0]["body"]["saved"]["inputs"], inputs)
+        self.assertEqual(got["out"][2]["body"]["saved"]["GROWW"]["inputs"], inputs)
+        self.assertEqual(got["out"][2]["body"]["saved"]["bse"]["inputs"], {"pe1": 47})   # its own row only
+        self.assertEqual(got["log"][0], {"exchange": "GROWW", "before": {}, "after": inputs, "changed_by": "asha@tuskinvest.com"})
+
+    def test_a_brokers_unusable_inputs_are_refused(self):
+        cases = [({"regBase": 0.7}, ["regBase"]), ({"ratBand": 0}, ["ratBand"]), ({"g": -100}, ["g"]), ({"pe0": 1, "pe1": 0, "pe2": 2}, ["pe1"]),
+                 ({"margin": 50}, ["margin"]), ({"d2": 5}, ["d2"]), ({"adr": 23}, ["adrQ"]), ({"from": "2999-01-01"}, ["from"]),
+                 ({"w0": 40}, ["w1", "w2"]), ({"pe1": 50}, ["pe0", "pe2"]), ({"w0": 40, "w1": 30, "w2": 50}, ["w0", "w1", "w2"]),
+                 ({"pe0": 60, "pe1": 50, "pe2": 55}, ["pe0", "pe1", "pe2"])]
+        got = run([post(i, ex="ANGELONE") for i, _ in cases] + [post({"g": 4}, ex=x) for x in ("MOSL", "angelone")] + [post({"regBase": 1})])
+        for (i, bad), o in zip(cases, got["out"]):
+            with self.subTest(inputs=i):
+                self.assertEqual((o["status"], o["body"]["bad"]), (400, bad))
+        self.assertEqual([o["body"]["bad"] for o in got["out"][-3:]], [["exchange"], ["exchange"], ["regBase"]])
+        self.assertEqual(got["rows"], [])
+
     def test_usable_inputs_are_accepted(self):
         good = [{"adr": None}, {"adr": 25.5, "adrQ": "Q4 FY 2027"}, {"w0": 0, "w1": 0, "w2": 100}, {"from": None}, {"d2": 0}, {"margin": 53.5, "fee": 0}, {"pe0": 45, "pe1": 45, "pe2": 45}, {}]
         for i in good:
@@ -271,6 +293,18 @@ class SameRulesAsTheDashboard(unittest.TestCase):
         self.assertEqual(js_api("m.ONLY"), js_eval(["VALUATION_ONLY"], "VALUATION_ONLY"))
         expr = "%s.flatMap(k => DATA.map(x => %s(k, x)))"
         self.assertEqual(js_api(expr % ("m.EDITABLE", "m.inputOk"), self.VALUES), js_eval(self.PAGE, expr % ("VALUATION_EDITABLE", "valuationInputOk"), self.VALUES))
+
+    def test_the_same_brokers_inputs_and_values(self):
+        page = ["valuationNum", "valuationIsoDate", "BRK_VAL_EDITABLE", "BRK_PAT_INPUTS", "BRK_INPUTS", "BRK_VAL_SD_BASE", "BRK_VAL_SD_BAND", "brkValInputOk"]
+        self.assertEqual(js_api("m.BROKER_EDITABLE"), js_eval(page, "BRK_INPUTS"))
+        self.assertEqual(js_api("m.BROKERS"), js_eval(["BRK_VIEWS"], "BRK_VIEWS.filter(v => v.pat).map(v => v.broker)"))
+        expr, values = "%s.flatMap(k => DATA.map(x => %s(k, x)))", self.VALUES + [0.5, -0.5, 2, -2, 2.5]
+        self.assertEqual(js_api(expr % ("m.BROKER_EDITABLE", "m.brokerInputOk"), values), js_eval(page, expr % ("BRK_INPUTS", "brkValInputOk"), values))
+
+    def test_the_database_takes_every_row(self):
+        for name in ("valuation_sync_schema.sql", "valuation_inputs_brokers.sql"):
+            sql = (DASHBOARD.parent / name).read_text()
+            self.assertEqual(sql.count("check (exchange in (%s))" % ", ".join(f"'{x}'" for x in ["bse", "mcx", "nse", *js_api("m.BROKERS")])), 2, name)
 
     def test_the_same_file_defaults(self):
         names = self.PAGE + ["VALUATION_EXCHANGES", "VALUATION_REG_BANDS", "parseFYQuarter", "valuationDefaultsFrom"]
