@@ -280,6 +280,14 @@ th[aria-sort="ascending"] .ac-sort::after { content: " ↑"; }
 .ac-mv .ac-name { width: 34%; }
 .ac-mv-bar { width: 34%; }
 .ac-mv-bar span { display: block; height: 10px; min-width: 1px; border-radius: 0 2px 2px 0; }
+/* Period ledger: Revenue Summary's .xl-period-table in the MCX commodity tables' grid (.mcl-grid) */
+.mcl .xl-period-table.ac-ledger { min-width: 0; }
+.xl-period-table.ac-ledger td { padding-left: 6px; padding-right: 6px; }
+.ac-l-per { width: 36%; }
+.ac-l-val, .ac-l-net { width: 20%; }
+.ac-l-chg { width: 24%; }
+.xl-seg-header .ac-open:hover { text-decoration: underline; text-underline-offset: 2px; }
+.xl-seg-header .ac-open:focus-visible { outline-color: #fff; }
 .ac-gross { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rx-ink-2); max-width: 110ch; }
 .ac-read { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; }
 .ac-about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; line-height: 1.5; }
