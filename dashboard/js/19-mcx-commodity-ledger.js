@@ -52,6 +52,19 @@ function mclRows(commodityDaily, mcxDaily, und) {
   });
 }
 
+// The quarter and month just begun: with under MCO_MIN_SESSIONS sessions a period can be picked but is not
+// what the tables open on, as one session against a full quarter reads as a collapse (the overview's
+// mcoPeriods waits the same way). { q, m } labels (null = not waiting) and n, the sessions so far. A new
+// financial year waits with its first quarter.
+function mclWaiting(agg, daily) {
+  const early = (list, name, field) => {
+    const label = list[list.length - 1][name], n = daily.filter(r => r[field] === label).length;
+    return list.length > 1 && n < MCO_MIN_SESSIONS ? { label, n } : null;
+  };
+  const q = early(agg.quarterly, 'quarter', 'fy_quarter'), m = early(agg.monthly, 'month', 'fy_month');
+  return q || m ? { q: q && q.label, m: m && m.label, n: (m || q).n } : null;
+}
+
 // One table's figures: each section's rows as [{ label, value, chg }] with the labels to choose from.
 // As in the Revenue Summary, % chg is the section's top row against that row. `picks` as mclPicks.
 function mclModel(rows, segKey, picks) {
@@ -59,7 +72,9 @@ function mclModel(rows, segKey, picks) {
   const daily = rows.filter(r => r[f] != null);   // averages divide by the sessions with a figure
   if (!daily.length) return null;
   const agg = contractsAggregates(daily);
-  const defs = rsDefaultRows(agg.quarterly, agg.monthly);
+  const waiting = mclWaiting(agg, daily);
+  const open = (list, label) => (label ? list.slice(0, -1) : list);
+  const defs = rsDefaultRows(open(agg.quarterly, waiting && waiting.q), open(agg.monthly, waiting && waiting.m));
   const qs = agg.quarterly.map(q => q.quarter), ms = agg.monthly.map(m => m.month), fys = rsFYList(agg.quarterly);
   const section = (key, labels, defaults, valueOf) => {
     const out = defaults.map((d, i) => {
@@ -125,6 +140,11 @@ function mclSegHTML(doc, rowsBy, segKey, mcxLast, show, cycle) {
   const rows = rowsBy[MCL_COMMODITIES[0]], f = getRevFieldObj(segKey).dField;
   const first = rows[0].date, last = rows[rows.length - 1].date;
   const out = rows.filter(r => r[f] == null).map(r => rxDate(r.date));
+  const withFigure = rows.filter(r => r[f] != null);
+  const wait = withFigure.length ? mclWaiting(contractsAggregates(withFigure), withFigure) : null;
+  const early = wait ? [wait.q, wait.m].filter(Boolean).map(mclShortLabel) : [];
+  const waitText = wait ? `${escHtml(early.join(' and '))} ${early.length > 1 ? 'have' : 'has'} ${wait.n} session${wait.n === 1 ? '' : 's'} so far, `
+    + `so the tables open on the periods before until the ${MCO_MIN_SESSIONS}th; pick ${early.length > 1 ? 'them' : 'it'} in a row to see ${early.length > 1 ? 'them' : 'it'} now. ` : '';
   const split = { total: 'futures revenue is split across commodities by futures notional, and its options revenue by options premium',
     options: 'options revenue is split across commodities by options premium',
     futures: 'futures revenue is split across commodities by futures notional' }[segKey];
@@ -133,7 +153,7 @@ function mclSegHTML(doc, rowsBy, segKey, mcxLast, show, cycle) {
     right: rxSeg('mclShow', names, show, 'Commodity') + rxSeg('mclSeg', MCL_SEGS, segKey, 'Segment'),
     body: `<div class="rx-pb">${show === 'all' ? `<div class="mcl-grid">${tables}</div>`
       : `<div class="mco-detail">${tables}${mcoDetailHTML(ccLabel(doc, show), cycle)}</div>`}</div>`,
-    foot: `MCX reports revenue by segment: each session's ${split}. A commodity includes all its contract sizes. `
+    foot: `${waitText}MCX reports revenue by segment: each session's ${split}. A commodity includes all its contract sizes. `
     + `Choosing a period changes that row for all four commodities. Data start ${rxDate(first)}, so ${escHtml(rows[0].fy)} and ${escHtml(rows[0].fy_quarter)} are part periods.`
     + `${out.length ? ` ${out.join(', ')} left out: MCX's file gives every option a premium of 0.` : ''}`
     + `${mcxLast > last ? ` MCX's commodity figures for ${rxDate(mcxLast)} are not in yet.` : ''}` });
