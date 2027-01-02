@@ -443,6 +443,7 @@ function valuationSavePanel(box, ctx) {
     conflict = { by: theirs.updated_by, at: theirs.updated_at,
       also: kind.keys().filter(k => !edited.includes(k) && !kind.same(k, before, now)).map(k => [k, kind.text(k, before), kind.text(k, now)]) };
     ctx.rebase(defaults);
+    mode = 'idle'; draw();   // here, not left to rebase: the PAT Predictor's drawer has no fields of its own to redraw
     focusPin();
   }
 

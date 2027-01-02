@@ -229,5 +229,31 @@ class Loading(unittest.TestCase):
         self.assertEqual(got, {"first": {"same": True, "reads": 1, "error": "HTTP 502"}, "reads": 2, "files": 1, "pe1": 48, "cached": True})
 
 
+@unittest.skipUnless(NODE, "node not installed")
+class SavingOverAColleague(unittest.TestCase):
+    PANEL_JS = ["escHtml", "valuationPct", "fmtNum", "valuationInputText", "SHARE_EXCHANGE_NAMES", "valuationWho", "valuationWhen", "valuationSavePanel"]
+    BODY = """
+      const on = {}, pin = { value: 'a-test-pin', focus() {} };
+      const box = { isConnected: true, innerHTML: '', contains: () => false, querySelector: q => (q === '[data-save-pin]' ? pin : null), addEventListener: (k, f) => { on[k] = f; } };
+      Object.assign(globalThis, { document: { activeElement: null }, VALUATION_LATER: null, VALUATION_SHARED: DATA.s,
+        postValuationSave: async () => ({ status: 409, body: { current: DATA.theirs } }) });
+      const defaults = valuationWithShared(valuationDefaultsFrom(DATA.file), DATA.s);
+      // the tab's rebase draws nothing in the drawer, as the brokers' PAT Predictor's
+      const panel = valuationSavePanel(box, { ex: 'bse', defaults, inputs: d => valuationInputsFor(d, { bse: { pe1: 50 } }, 'bse'), lock: () => {}, rebase: () => {}, discard: () => {} });
+      panel.draw('confirm');
+      const before = box.innerHTML;
+      on.click({ target: { closest: q => q === '[data-save-go]' } });
+      await new Promise(r => setTimeout(r, 20));
+      return { before, after: box.innerHTML };"""
+
+    def test_the_panel_offers_both_ways_out(self):
+        got = js_eval_async(SAVE_JS + self.PANEL_JS, self.BODY,
+                            {"file": _valuation_inputs_file(), "s": shared(), "theirs": {"inputs": {"g": 9}, "updated_at": T2, "updated_by": "asha@tuskinvest.com"}})
+        self.assertIn("Save for everyone?", got["before"])
+        self.assertNotIn("Saving…", got["after"])
+        for want in ("asha saved", "data-save-theirs>", "data-save-go>Save mine over theirs"):
+            self.assertIn(want, got["after"])
+
+
 if __name__ == "__main__":
     unittest.main()
