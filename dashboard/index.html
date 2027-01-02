@@ -183,6 +183,8 @@
 
     <!-- TAB: Commodities, under the MCX view, between VIX and Valuation Model -->
     <section class="tab-content" id="tab-commodities">
+      <!-- The coming options expiries (drawMexStrips in js/19-mcx-expiry-strip.js), here and on the Competition tab -->
+      <div class="rx mex-slot"></div>
       <!-- Every commodity in one table and what moved MCX (drawMcxCommodityOverview in js/19-mcx-commodity-overview.js) -->
       <div id="mcxCommodityOverview" class="rx"></div>
       <!-- Silver, gold, crude oil and natural gas period tables (buildMcxCommodityLedgers in js/19-mcx-commodity-ledger.js) -->
@@ -308,6 +310,7 @@
 
     <!-- TAB: Competition, NSE's share of commodity derivatives against MCX, under the MCX view (js/19-mcx-competition.js) -->
     <section class="tab-content" id="tab-competition">
+      <div class="rx mex-slot"></div>
       <div id="competitionContent"></div>
     </section>
 
@@ -332,8 +335,10 @@
 <script src="./js/18-valuation-save.js"></script>
 <script src="./js/19-mcx-commodity-ledger.js"></script>
 <script src="./js/19-mcx-commodity-overview.js"></script>
+<script src="./js/19-mcx-commodity-split.js"></script>
 <script src="./js/19-mcx-competition-cycle.js"></script>
 <script src="./js/19-mcx-competition.js"></script>
+<script src="./js/19-mcx-expiry-strip.js"></script>
 <script src="./js/19-mcx-top-commodities.js"></script>
 <script src="./js/20-reports.js"></script>
 <script src="./js/21-vix.js"></script>

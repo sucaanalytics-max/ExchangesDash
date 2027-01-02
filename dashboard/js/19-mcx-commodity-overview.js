@@ -311,6 +311,7 @@ function drawMcxCommodityOverview(doc, daily, onSeg, onOpen) {
   const label = key => (mcoCompare === 'm' ? ccMonthLabel(key) : key);
   const moves = mcoMoves(p), n = p.now.rows.length, dates = rows.map(r => r.date);
   const cycles = Object.fromEntries(MCL_COMMODITIES.map(u => [u, mcoCycleFor(u, mclSeg, dates, rows.map(r => r.by[u]))]));
+  const split = mcvSplit(p, doc.daily, daily, mclSeg);
   const nowHead = label(p.now.key), beforeHead = label(p.before.key);
   const beforeCol = p.part ? `${beforeHead}, first ${p.before.rows.length}` : beforeHead;
   const nowText = p.part ? `${nowHead} to date` : nowHead;
@@ -321,16 +322,20 @@ function drawMcxCommodityOverview(doc, daily, onSeg, onOpen) {
     right: rxSeg('mcoSeg', MCL_SEGS, mclSeg, 'Segment') + rxSeg('mcoCompare', MCO_COMPARE, mcoCompare, 'Compare by'),
     body: `<div class="rx-pb"><p class="mco-read">${mcoReadHTML(moves, cycles, nowText, beforeText, name)}</p></div>
       ${mcoTableHTML(rows, moves, cycles, nowHead, beforeCol, name)}
-      <div class="rx-pb"><h3 class="cc-top-h">What moved MCX <span class="rx-meta">from ${beforeText} to ${nowText}, ₹ Cr a session</span></h3>${rxCanvas('chartMcoMove')}</div>`,
+      <div class="rx-pb cc-top-grid mcv-grid"><div><h3 class="cc-top-h">What moved MCX <span class="rx-meta">from ${beforeText} to ${nowText}, ₹ Cr a session</span></h3>${rxCanvas('chartMcoMove')}</div>
+        <div>${mcvChartHTML(split)}</div></div>
+      ${mcvDetailHTML(split, p, mclSeg, name)}`,
     foot: `${mclSeg === 'futures' ? 'Futures do not follow the options expiry cycle, so "vs usual" is for Total and Options only.'
       : `"vs usual" allows for the expiry cycle: options revenue builds up to an expiry and falls after it, so "vs ${MCO_BASE}D" alone mostly shows where the expiry fell.`}${waiting}`,
     how: rxHow('How this is worked out', `<ul>
       <li><b>Split:</b> MCX reports revenue by segment. Each session's futures revenue is split across commodities by futures notional, its options revenue by options premium. Others: zinc, aluminium, lead, nickel, steel, electricity, agri and indices.</li>
       <li><b>Periods:</b> the latest month, quarter or financial year against the one before. One still under way is set against the same number of sessions from the start of the one before.</li>
       <li><b>vs usual:</b> the last ${MCO_LAST} sessions' average against the usual at the same distance from the nearest options expiry. At that distance in the last ${MCO_CYCLES} cycles, the same five-session average was some share of its ${MCO_BASE}-session average; the usual is the median share × today's ${MCO_BASE}-session average. Over May to December 2026 this strayed less from the actual figure than "vs ${MCO_BASE}D" for all four commodities, in Total and in Options. It is a comparison, not a forecast.</li>
+      ${MCV_HOW}
       <li><b>Expiry dates:</b> the full-size contracts' options, from MCX's files; natural gas's are two business days before its futures expiry. Mini contracts can expire on other days. Copper and Others have too little options trading for a cycle.</li>
     </ul>`) });
   mcoDrawSteps(mcoSteps(moves, beforeHead, nowHead, name));
+  mcvDraw(split, name);
   const again = (group, set) => rxOnSeg(root, group, v => {
     set(v);
     root.querySelector(`[data-rx-seg="${group}"] [data-value="${v}"]`)?.focus();

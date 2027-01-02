@@ -411,6 +411,7 @@ async function buildMcxCompetition() {
     return;
   }
   if (seq !== ccBuildSeq || currentExchange !== 'mcx') return;   // rebuilt or switched away while loading
+  drawMexStrips();
   const doc = CC_DATA.doc;
   const days = ccDays(doc);
   if (!days.length) {

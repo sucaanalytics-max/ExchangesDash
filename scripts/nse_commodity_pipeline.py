@@ -104,7 +104,8 @@ PARSER_VERSION = 2          # bump when a parser fix changes stored figures (2: 
 UNDERLYINGS = {
     "crude":       ("Crude oil",   ("CRUDEOIL", "CRUDEOILM"), ("CRUDEOIL", "CRUDEOILM")),
     "brent":       ("Brent crude", ("BRCRUDEOIL",), ()),
-    "natgas":      ("Natural gas", ("NATURALGAS", "NATGASMINI"), ("NATURALGAS", "NATGASMINI")),
+    "natgas":      ("Natural gas", ("NATURALGAS", "NATGASMINI"),
+                    ("NATURALGAS", "NATGASMINI", "NATGASLITE")),
     "natgas_ind":  ("Natural gas (India)", ("NATGASIND",), ()),
     "gold":        ("Gold",        ("GOLD", "GOLDM", "GOLD10G", "GOLD1G", "GOLDGUINEA", "GOLDPETAL", "GOLDTEN"),
                     ("GOLD", "GOLDM", "GOLDGUINEA", "GOLDPETAL", "GOLDTEN")),
@@ -127,6 +128,17 @@ MCX_SYMBOL = {s: k for k, (_, _, mcx) in UNDERLYINGS.items() for s in mcx}
 # (futures need none: TtlTrfVal is already the notional). Confirmed on every
 # traded row of a monthly sample from Sep 2024 to Nov 2026.
 OPTION_MULTIPLIER = {"CRUDEOIL": 100, "NATURALGAS": 1250, "SILVER": 30}
+
+# Units of the underlying per MCX lot, for the Commodities tab's split of a revenue change into volume
+# and price: a count of lots can't be used, since GOLD is 1 kg and GOLDM 100 g. Contracts × these
+# matched MCX's own published quantity on every session from 2 Sep 2024 to 31 Dec 2026.
+# A commodity's quantity is left out on a day when a symbol not listed here traded.
+MCX_LOT = {"CRUDEOIL": 100, "CRUDEOILM": 10,                                       # barrels
+           "NATURALGAS": 1250, "NATGASMINI": 250, "NATGASLITE": 500,                # mmBtu
+           "GOLD": 1, "GOLDM": 0.1, "GOLDTEN": 0.01, "GOLDGUINEA": 0.008, "GOLDPETAL": 0.001,   # kg
+           "SILVER": 30, "SILVERM": 5, "SILVERMIC": 1, "SILVER100": 0.1,           # kg
+           "COPPER": 2500}                                                         # kg
+MCX_UNITS = {"crude": "barrels", "natgas": "mmBtu", "gold": "kg", "silver": "kg", "copper": "kg"}
 
 NSE_INSTRUMENT = {"COF": "fut", "FUO": "opt", "COO": "opt"}
 MCX_INSTRUMENT = {"FUTCOM": "fut", "OPTFUT": "opt", "FUTIDX": "fut", "OPTIDX": "opt"}
@@ -244,6 +256,19 @@ def parse_bhavcopy(zip_bytes):
     return trade_date, compact(out), checks, sorted(expiring)
 
 
+def upcoming_expiries(zip_bytes, keep=4):
+    """{NSE symbol: its next `keep` options expiry dates after the file's TradDt}, from the contracts
+    the bhavcopy lists, traded or not (so a date NSE moves for a holiday is the moved one)."""
+    z = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    name = next(n for n in z.namelist() if n.lower().endswith(".csv"))
+    out = {}
+    for r in csv.DictReader(io.TextIOWrapper(z.open(name), encoding="utf-8-sig")):
+        xp, td = (r.get("XpryDt") or "").strip(), (r.get("TradDt") or "").strip()
+        if NSE_INSTRUMENT.get(r.get("FinInstrmTp")) == "opt" and xp > td:
+            out.setdefault((r.get("TckrSymb") or "").strip(), set()).add(xp)
+    return {s: sorted(d)[:keep] for s, d in sorted(out.items())}
+
+
 def fetch_nse(session, d):
     """(url, zip bytes or None, reason). None = not posted (404 / not a zip);
     FetchError = try again next run."""
@@ -321,6 +346,24 @@ def mcx_by_date(rows):
         if sum(c["notional_cr"] for u in unds.values() for c in u.values()) > 0:
             keep[d] = compact(unds, 2)
     return keep, sorted(s for s in unmapped if s)
+
+
+def mcx_quantities(rows):
+    """{date: {underlying: [futures, options]}}: the quantity MCX traded (MCX_UNITS), from contracts ×
+    MCX_LOT. An underlying is left out on a day when a symbol with no lot size traded."""
+    out, unknown = {}, set()
+    for r in rows:
+        d, inst, con = r.get("trading_date"), MCX_INSTRUMENT.get(r.get("instrument_type")), int(r.get("contracts") or 0)
+        und = mcx_underlying(r)
+        if not d or inst is None or con <= 0 or und not in MCX_UNITS:
+            continue
+        lot = MCX_LOT.get((r.get("commodity") or "").strip().upper())
+        if lot is None:
+            unknown.add((d, und))
+            continue
+        out.setdefault(d, {}).setdefault(und, [0.0, 0.0])[inst == "opt"] += con * lot
+    return {d: {u: [round(x, 3) if x % 1 else int(x) for x in (round(v, 3) for v in q)]
+                for u, q in sorted(unds.items()) if (d, u) not in unknown} for d, unds in out.items()}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -504,6 +547,9 @@ def load_store(path=None):
         if rec["parser"] < PARSER_VERSION:
             rec["stale"] = True
         nse[r["date"]] = rec
+    ahead = doc.get("nse_expiries") or {}
+    if ahead.get("as_of") in nse:
+        nse[ahead["as_of"]]["ahead"] = ahead["dates"]
     return nse, dict(doc.get("unavailable", {}))
 
 
@@ -563,6 +609,7 @@ def run_nse(session, store, unavailable, dates, mcx_dates, backfill, now_iso, to
             continue
         try:
             trade_date, nse, checks, xo = parse_bhavcopy(body)
+            ahead = upcoming_expiries(body)
         except Exception as e:  # a malformed file: retried next run
             errors.append(f"{key}: parse failed ({type(e).__name__}: {e})")
             print(f"  {key}: parse failed ({type(e).__name__}: {e})")
@@ -577,17 +624,20 @@ def run_nse(session, store, unavailable, dates, mcx_dates, backfill, now_iso, to
             store[key] = rec
             if unavailable.pop(key, None) is not None:
                 print(f"  {key}: now served")
+        store[key]["ahead"] = ahead
         for c in checks:
             print(f"  {key}: {c}")
     return changed, errors
 
 
-def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
+def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None, mcx_qty=None):
     """The published file. Each daily row: date, nse and mcx in compact form
     (mcx null until MCX's rows land), rev = [₹ Cr at today's rates, at the rule
     then in force], ru = revenue per underlying at today's rates for each side
     (mcx null until both MCX's rows and its reported revenue are in), and
-    session / checks / parser when they apply. `mcx_rev`: {date: (fut_rev,
+    mq (mcx_quantities, from `mcx_qty`), session / checks / parser when they
+    apply. nse_expiries = NSE's next options expiries, as the latest file read
+    lists them. `mcx_rev`: {date: (fut_rev,
     opt_rev)}, read from mcx_dashboard_data.json when not given."""
     if mcx_rev is None:
         mcx_rev = mcx_reported_revenue()
@@ -600,6 +650,8 @@ def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
         row = {"date": key, "nse": nse, "mcx": m, "rev": [revenue(nse), revenue(nse, key)],
                "ru": {"nse": {u: round(v, 6) for u, v in sorted(revenue_by_underlying(nse).items())},
                       "mcx": mcx_revenue_by_underlying(m, fr, orv)}}
+        if m and (mcx_qty or {}).get(key):
+            row["mq"] = mcx_qty[key]
         s = trading_calendar.special_session("mcx", key)
         if s:
             row["session"], row["session_note"] = s["type"], s["note"]
@@ -610,6 +662,7 @@ def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
         if rec.get("parser", 1) != 1:
             row["parser"] = rec["parser"]
         daily.append(row)
+    listed = [k for k in sorted(store) if store[k].get("ahead")]
     return {
         "updated_at": updated_at,
         "format": {"f": "futures [contracts, notional ₹ Cr]",
@@ -619,6 +672,9 @@ def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
                          "from fee_register, MCX's = its reported futures / options revenue for the day split "
                          "by each underlying's share of futures notional / options premium; in periods, summed "
                          "over ru_days",
+                   "mq": "MCX's traded quantity [futures, options] per underlying, contracts × lot size, in "
+                         + ", ".join(f"{u} {x}" for u, x in MCX_UNITS.items()),
+                   "nse_expiries": "NSE's next options expiry dates per symbol, as listed in its bhavcopy of as_of",
                    "xo": "underlyings with an NSE options contract expiring that day (bhavcopy XpryDt = "
                          "TradDt); absent on days read before parser 2",
                    "prem_days": "in periods: the sessions whose options premium is summed; a day whose MCX file "
@@ -635,6 +691,7 @@ def build_doc(store, unavailable, mcx, unmapped_mcx, updated_at, mcx_rev=None):
         "notes": NOTES,
         "unmapped_mcx": unmapped_mcx,
         "unavailable": dict(sorted(unavailable.items())),
+        "nse_expiries": {"as_of": listed[-1], "dates": store[listed[-1]]["ahead"]} if listed else None,
         "daily": daily,
         "monthly": periods(daily, "month"),
         "quarterly": periods(daily, "quarter"),
@@ -748,7 +805,9 @@ def main(session_factory=make_session, fetch=fetch_nse, mcx_fetch=fetch_mcx_rows
         failed = True
 
     try:
-        mcx, unmapped = mcx_by_date(mcx_fetch())
+        rows = mcx_fetch()
+        mcx, unmapped = mcx_by_date(rows)
+        qty = mcx_quantities(rows)
     except Exception as e:  # keep the previous file's MCX figures
         print(f"WARNING: mcx_commodity_daily not read ({type(e).__name__}: {e}); keeping the previous figures")
         try:
@@ -756,11 +815,12 @@ def main(session_factory=make_session, fetch=fetch_nse, mcx_fetch=fetch_mcx_rows
         except (OSError, ValueError):
             prev = {}
         mcx = {r["date"]: r["mcx"] for r in prev.get("daily", []) if r.get("mcx")}
+        qty = {r["date"]: r["mq"] for r in prev.get("daily", []) if r.get("mq")}
         unmapped = prev.get("unmapped_mcx", [])
     for s in unmapped:
         print(f"::warning::MCX commodity {s} matches no underlying in UNDERLYINGS")
 
-    doc = build_doc(store, unavailable, mcx, unmapped, now_iso)
+    doc = build_doc(store, unavailable, mcx, unmapped, now_iso, mcx_qty=qty)
     wrote = write_if_changed(OUT_PATH, doc)
     n = len(changed) if not wrote else max(len(changed), 1)
     NEW_DAYS_FILE.write_text(str(n))

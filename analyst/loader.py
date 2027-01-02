@@ -256,6 +256,9 @@ def _commodity_long(period_key):
                         # `xo` is omitted on days with no expiry, and unknown on days read before parser 2
                         known = side == "nse" and (p.get("parser") or 1) >= 2
                         row["nse_option_expiry"] = (und in expiring) if known else None
+                        # MCX's quantity in barrels / mmBtu / kg (`mq`); null for NSE, and with no lot size
+                        q = ((p.get("mq") or {}).get(und) if side == "mcx" else None) or [None, None]
+                        row["fut_qty"], row["opt_qty"] = q
                     else:
                         row["days"] = p.get("days")
                     out.append(row)
@@ -598,7 +601,7 @@ _reg("nse_forecast", f"{D}nse_enriched_data.json", _nse_forecast,
                      "year-on-year rate). Forecasts carry no one-offs."))
 
 _reg("nse_commodity_daily", f"{D}nse_commodity_daily.json", _commodity_long("daily"),
-     "NSE vs MCX commodity derivatives per day and underlying", "contracts / ₹ Cr",
+     "NSE vs MCX commodity derivatives per day and underlying", "contracts / ₹ Cr / quantity",
      caveats=_commodity_caveats)
 _reg("nse_commodity_monthly", f"{D}nse_commodity_daily.json", _commodity_long("monthly"),
      "NSE vs MCX commodity derivatives per month and underlying (days with both sides)",
@@ -606,6 +609,11 @@ _reg("nse_commodity_monthly", f"{D}nse_commodity_daily.json", _commodity_long("m
 _reg("nse_commodity_quarterly", f"{D}nse_commodity_daily.json", _commodity_long("quarterly"),
      "NSE vs MCX commodity derivatives per quarter and underlying", "contracts / ₹ Cr",
      date_key=None, caveats=_commodity_caveats)
+_reg("nse_option_expiries", f"{D}nse_commodity_daily.json",
+     lambda d: [{"symbol": s, "expiry": x, "as_of": d["nse_expiries"]["as_of"]}
+                for s, xs in ((d.get("nse_expiries") or {}).get("dates") or {}).items() for x in xs],
+     "NSE's next commodity options expiry dates per symbol, as its latest bhavcopy lists them", "dates",
+     date_key=None)
 _reg("nse_commodity_charges", f"{D}nse_commodity_daily.json", _commodity_charges,
      "NSE commodity transaction charges per day (memo; never in NSE total_rev)", "₹ Cr")
 
