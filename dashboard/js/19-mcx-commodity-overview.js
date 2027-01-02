@@ -300,7 +300,7 @@ function mcoDrawSteps(steps) {
 }
 
 // Fills #mcxCommodityOverview for the picked segment. onSeg(v) changes the segment everywhere on the
-// tab, onOpen(und) shows a commodity below.
+// tab, onOpen(und) shows a commodity in the period tables above.
 function drawMcxCommodityOverview(doc, daily, onSeg, onOpen) {
   const root = document.getElementById('mcxCommodityOverview');
   if (!root) return;

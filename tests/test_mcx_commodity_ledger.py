@@ -50,6 +50,10 @@ class CommodityLedger(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(got["total_rev"], want[und], places=6)
 
+    def test_month_labels_fit_four_tables_in_a_row(self):
+        self.assertEqual(js_eval(["mclShortLabel"], "DATA.map(mclShortLabel)", ["FY 2027 December", "FY 2027 May", "Q3 FY 2027", "FY 2027"]),
+                         ["FY 2027 Dec", "FY 2027 May", "Q3 FY 2027", "FY 2027"])
+
     def test_periods_and_changes(self):
         got = js_eval(MODEL_JS, """['total', 'futures'].map(s =>
             mclModel(mclRows(DATA.com, DATA.daily, 'gold'), s, { fy: [], q: [], m: [] }))""", DATA)

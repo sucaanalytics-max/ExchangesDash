@@ -1,5 +1,5 @@
 // dashboard/js/19-mcx-top-commodities.js — "Top commodities by month, MCX and NSE", on the MCX view's
-// Commodities tab, below the commodity period tables (19-mcx-commodity-ledger.js); moved from the
+// Commodities tab, last on it (the period tables of 19-mcx-commodity-ledger.js come first); moved from the
 // Competition tab on 1 Jan 2027. Reads data/nse_commodity_daily.json through the Competition tab's ccLoad and helpers.
 // index.html loads dashboard/js/*.js in name order as classic scripts sharing one global scope.
 
