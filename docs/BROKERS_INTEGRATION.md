@@ -81,7 +81,7 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   Revenue Summary's (30 Dec 2026): 2 financial years, 4 quarters and 3 months, each row with its own drop-down that
   stays in step across the panels, then Avg 6M and the six Week rows. Each value is the period's own published cell; the
   page derives only the `% chg` ((first row − this row) ÷ this row), Last 10 Days (the mean of the published last 5 and
-  previous 5), Mon–Fri Avg (the mean of the five published weekday figures) and the `Exp` counts (days on which NSE's or
+  previous 5), `vs 45D` for Last 10 and Last 20 Days (÷ the published last 45; the engine gives Last 5 Days' only), Mon–Fri Avg (the mean of the five published weekday figures) and the `Exp` counts (days on which NSE's or
   BSE's weekly index expiry fell, over the run's daily rows; Muhurat, DR-test and weekend sessions out, except
   for MTF, as in the engine's averages). `tests/test_brokers_summary.py` covers them. Another exception: when the reader
   edits the PAT Predictor's inputs (QoQ growth of broking ADR and of MTF ADR, two inputs since 13 Nov 2026, and

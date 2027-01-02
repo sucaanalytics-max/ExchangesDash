@@ -44,7 +44,7 @@ const BRK_TABLES = {
   M:  { table: 'Month', head: 'Month>>', val: 'Val (In Cr)', rows: 3 },
 };
 // Comparison columns of the as-of tables: [stored comparison name, column header, tooltip]
-const BRK_WEEK_COMPS = [['WoW', 'WoW', 'Last 5 trading days vs the 5 before'], ['vs last 45 days', 'vs 45D', 'Last 5 trading days vs the last 45']];
+const BRK_WEEK_COMPS = [['WoW', 'WoW', 'Last 5 trading days vs the 5 before'], ['vs last 45 days', 'vs 45D', 'Last 5, 10 and 20 trading days, each vs the last 45']];
 const BRK_WEEKDAY_COMPS = [['vs avg of last 3', 'Do 3D', 'vs the average of the last 3 such weekdays'], ['vs avg of last 10', 'Do 10D', 'vs the average of the last 10 such weekdays']];
 const BRK_CHG_TITLE = 'The first row vs this row: (first − this) ÷ this';
 const BRK_EXP_TITLE = 'Expiry days in the period: days on which NSE\'s or BSE\'s weekly index expiry fell';
@@ -367,15 +367,18 @@ function brkMeanRow(label, rows) {
 }
 
 // The exchanges' six Week rows, [window, row]. Last 10 Days is the mean of the published last 5 and previous 5;
-// Mon–Fri Avg (Latest) that of the five published weekday figures.
+// Mon–Fri Avg (Latest) that of the five published weekday figures. The engine publishes "vs last 45 days" for
+// Last 5 Days only: Last 10 and 20 Days' are worked out here, from the values shown.
 function brkWeekRows(panel, notes) {
   const asof = t => brkRows(BRK.summary.cells.filter(c => c.panel === panel && c.period_type === 'asof' && c.table_name === t), notes);
   const week = asof('Week'), days = asof('Weekday');
   const find = re => week.find(r => re.test(r.label));
   const l5 = find(/^Last 5 /i), p5 = find(/^Previous 5 /i);
   const as = (label, r) => ({ ...(r || brkMeanRow(label, [])), label });
-  return [['l5', as('Last 5 Days', l5)], ['p5', as('Prev 5 Days', p5)], ['l10', brkMeanRow('Last 10 Days', [l5, p5])],
-    ['l20', as('Last 20 Days', find(/^Last 20 /i))], ['l45', as('Last 45 Days', find(/^Last 45 /i))],
+  const l45 = as('Last 45 Days', find(/^Last 45 /i));
+  const vs45 = r => ({ ...r, comps: { ...r.comps, [BRK_WEEK_COMPS[1][0]]: brkRowChange(r.value, l45.value) } });
+  return [['l5', as('Last 5 Days', l5)], ['p5', as('Prev 5 Days', p5)], ['l10', vs45(brkMeanRow('Last 10 Days', [l5, p5]))],
+    ['l20', vs45(as('Last 20 Days', find(/^Last 20 /i)))], ['l45', l45],
     ['dow', brkMeanRow('Mon–Fri Avg (Latest)', BRK_WEEKDAYS.map(d => days.find(r => r.label === d)))]];
 }
 
