@@ -42,6 +42,11 @@ def week_value(html, label):
     return m.group(1)
 
 
+def week_vs45(html, label):
+    row = re.search(re.escape(label) + r"</td>.*?</tr>", html, re.S).group(0)
+    return chg_text(row.split("<td>")[3])
+
+
 def day_value(html, day):
     m = re.search(r"<td>" + day + r'</td>\s*<td class="wire-value">([^<]*)<', html)
     return m.group(1)
@@ -72,6 +77,11 @@ class Parity(unittest.TestCase):
                 tab = html[f"subtab-rev-{seg}"]
                 for row in m["week"]:
                     self.assertEqual(fixed(row['value'], 2), week_value(tab, row["label"]), row["label"])
+                w45 = next(r["value"] for r in m["week"] if r["label"] == "Last 45 Days")
+                for label in ("Last 10 Days", "Last 20 Days"):   # vs 45D, filled as Last 5 Days' is
+                    row = next(r for r in m["week"] if r["label"] == label)
+                    self.assertAlmostEqual(row["chg2"], row["value"] / w45 - 1, places=9)
+                    self.assertEqual(pct(row["chg2"]), week_vs45(tab, label), label)
                 for d in m["days"]:
                     self.assertEqual(fixed(d['latest'], 1), day_value(tab, d["day"]), d["day"])
         return model
