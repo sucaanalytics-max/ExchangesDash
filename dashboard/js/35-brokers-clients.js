@@ -14,6 +14,7 @@ const AC_MAX_AGE_MS = 15 * 60 * 1000;
 const AC_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const AC_TABS = {
   clients: { label: 'Active Clients', icon: 'users', title: 'NSE active clients by broker' },
+  ledger: { label: 'Period Ledger', icon: 'revenue', title: 'NSE active clients: financial years, quarters and months' },
   months: { label: 'Month by Month', icon: 'calendar', title: 'NSE active clients: additions and reductions by month' },
   analysis: { label: 'Analysis', icon: 'share', title: 'NSE active clients: who is gaining and losing' },
 };
@@ -27,7 +28,8 @@ const AC_MIN_BASE = 1000;
 
 // View state; `month` is the month on show (YYYY-MM)
 let AC = { doc: null, at: 0, month: null, sort: { key: 'clients', dir: -1 }, limit: 25, find: '', chartRange: '36',
-  measure: 'net', span: '12', rows: 25, over: 'd12', built: {} };
+  measure: 'net', span: '12', rows: 25, over: 'd12', built: {},
+  ledger: 6, picks: { fy: [], q: [], m: [] } };
 
 // ═══════════════════════════════════════════════════════════════
 // CALCULATIONS (pure; tests/test_active_clients_dashboard.py)
@@ -156,6 +158,43 @@ function acOthers(doc, shown, i, j) {
   return { now: left(i), was: j == null ? null : left(j) };
 }
 
+// ── Period ledger: Revenue Summary's period table for a count, which has an end and a net change
+// rather than an average. [section, heading, default rows as months back from the latest period]
+const AC_LEDGER = [['fy', 'Financial Year', [0, 12]], ['q', 'Quarter&gt;&gt;', [0, 3, 6, 12]], ['m', 'Month&gt;&gt;', [0, 1, 2, 12]]];
+
+// The periods on file up to `month`, oldest first: { fy, q, m } lists of { key (the period's last
+// month, which a running one has yet to reach), i (its last month on file), base (the month before it
+// began, -1 when not on file) }. Quarters and months start where NSE's monthly figures do
+function acPeriods(doc, month) {
+  const last = acIndex(doc, month), first = doc.months.findIndex((m, i) => i > 0 && acPrev(doc, i).gap <= 6);
+  const list = (len, from) => {
+    const out = new Map();
+    for (let i = from; i <= last; i++) {
+      const m = doc.months[i].month, left = len - 1 - (+m.slice(5) + 8) % len;   // months to the period's end
+      if (left && i < last) continue;
+      const key = acShift(m, left);
+      out.set(key, { key, i, base: acIndex(doc, acShift(key, -len)) });
+    }
+    return [...out.values()];
+  };
+  return { fy: list(12, 0), q: list(3, first), m: list(1, first) };
+}
+
+// One table of the ledger. `at(i, j)` gives { now, was } at doc.months[i] and [j] (now alone with j
+// null). Each section's rows: { key, i, value (at the period's end), net (over the period), chg (the
+// section's top row against this row, as in Revenue Summary; null for the top row) }
+function acLedger(doc, month, at, picks) {
+  const periods = acPeriods(doc, month);
+  return Object.fromEntries(AC_LEDGER.map(([sec, , steps]) => {
+    const by = new Map(periods[sec].map(p => [p.key, p])), keys = mpLedgerKeys(periods[sec], steps, picks[sec]);
+    const top = by.get(keys[0]);
+    return [sec, keys.map((key, n) => {
+      const { i, base } = by.get(key), step = base < 0 ? null : at(i, base), vs = n ? at(top.i, i) : null;
+      return { key, i, value: at(i, null).now, net: (step && acDelta(step.now, step.was)?.net) ?? null, chg: (vs && acDelta(vs.now, vs.was)?.pct) ?? null };
+    })];
+  }));
+}
+
 // Months in a row, up to doc.months[i], that a series moved the same way: { dir, n }; a month
 // that is missing ends the run
 function acStreak(doc, series, i) {
@@ -255,7 +294,7 @@ function acShow(tab) {
   const el = acSection(tab);
   if (!el) return;
   try {
-    ({ clients: acBuildClients, months: acBuildMonths, analysis: acBuildAnalysis })[tab](el);
+    ({ clients: acBuildClients, ledger: acBuildLedger, months: acBuildMonths, analysis: acBuildAnalysis })[tab](el);
     AC.built[tab] = true;
   } catch (err) {
     console.error(`Active clients ${tab} failed:`, err);
@@ -275,7 +314,7 @@ function acMonthPicker(id) {
     `<option value="${m}"${m === AC.month ? ' selected' : ''}>${acMonthLong(m)}</option>`).join('')}</select>`;
 }
 
-// Changing the month redraws this tab now and the other two when they are next shown
+// Changing the month redraws this tab now and the others when they are next shown
 function acOnMonth(el, id, tab) {
   el.querySelector('#' + id)?.addEventListener('change', e => {
     AC.month = e.target.value;
@@ -498,7 +537,84 @@ const AC_LIST_NOTE = '‡ from TradingQnA members’ copy of NSE’s list: large
 function acListMark(m) { return acIsList(m) ? '<span class="ac-dag" title="From a public copy of NSE’s list: larger brokers only">‡</span>' : ''; }
 
 // ═══════════════════════════════════════════════════════════════
-// TAB 2: MONTH BY MONTH
+// TAB 2: PERIOD LEDGER
+// ═══════════════════════════════════════════════════════════════
+
+function acPeriodLabel(sec, key) {
+  const [y, m] = key.split('-').map(Number), fy = m >= 4 ? y + 1 : y;
+  return sec === 'fy' ? `FY ${fy}` : sec === 'q' ? `Q${Math.floor((m + 8) % 12 / 3) + 1} FY ${fy}` : acMonthLong(key);
+}
+
+function acLakh(v) { return (v / 1e5).toFixed(2); }
+
+function acLedgerTable(name, rows, periods, { total = false } = {}) {
+  const doc = AC.doc, num = (v, cls = '') => `<span class="xl-num${cls && ` ${cls}`}">${v}</span>`;
+  const chip = v => (v == null ? '<span class="xl-chg xl-neu">—</span>'
+    : `<span class="xl-chg ${Math.abs(v) < 0.0005 ? 'xl-neu' : v > 0 ? 'xl-pos' : 'xl-neg'}">${acSignedPct(v).replace(' %', '%')}</span>`);
+  return `<table class="xl-period-table ac-ledger"><colgroup><col class="ac-l-per"><col class="ac-l-val"><col class="ac-l-net"><col class="ac-l-chg"></colgroup>${
+    AC_LEDGER.map(([sec, head]) => `<tbody class="xl-sec"><tr class="xl-col-hdr"><td>${head}</td><td>Lakh</td><td>Net</td><td>% chg</td></tr>${
+      rows[sec].map((r, n) => `<tr${n ? '' : ' class="xl-r-cur"'}><td><select class="xl-row-sel" data-ac-pick="${sec}" data-ac-row="${n}" aria-label="${escHtml(name)}, ${head.replace('&gt;&gt;', '').toLowerCase()} row ${n + 1}">${
+        periods[sec].slice().reverse().map(p => `<option value="${p.key}"${p.key === r.key ? ' selected' : ''}>${acPeriodLabel(sec, p.key)}</option>`).join('')}</select></td><td${
+        r.value == null ? '' : ` title="${acNum(r.value)} at ${rxDate(doc.months[r.i].as_of)}"`}>${num(total ? acTotalText(doc, r.i, acLakh) : r.value == null ? '—' : acLakh(r.value))}</td><td${
+        r.net == null ? '' : ` title="${acSigned(r.net)}"`}>${Math.abs(r.net) < 500 && r.net != null ? num('0.00') : num(acSigned(r.net, acLakh), acCls(r.net))}</td><td>${n ? chip(r.chg) : ''}</td></tr>`).join('')}</tbody>`).join('')}</table>`;
+}
+
+function acLedgerHTML() {
+  const doc = AC.doc, end = acIndex(doc, AC.month), periods = acPeriods(doc, AC.month), totals = doc.months.map(m => m.total);
+  const league = acLeague(doc, AC.month).slice(0, AC.ledger), of = new Map(doc.brokers.map(b => [b.key, b.clients]));
+  const series = league.map(r => of.get(r.key));
+  const counts = c => (i, j) => ({ now: c[i], was: j == null ? null : c[j] });
+  const tables = [{ name: 'NSE total', at: counts(totals), total: true }]
+    .concat(league.map((r, n) => ({ name: r.name, key: r.key, share: r.share, at: counts(series[n]) })),
+      { name: 'All other brokers', share: acShare(acOthers(doc, series, end, null).now, totals[end]), at: (i, j) => acOthers(doc, series, i, j) })
+    .map(t => ({ ...t, rows: acLedger(doc, AC.month, t.at, AC.picks) }));
+  const shown = Object.values(tables[0].rows).flat();
+  const running = ['fy', 'q'].filter(s => periods[s][periods[s].length - 1].key !== AC.month).map(s => acPeriodLabel(s, periods[s][periods[s].length - 1].key));
+  return {
+    html: `<div class="mcl"><div class="mcl-grid">${tables.map(t => `<div class="xl-segment"><div class="xl-seg-header">${
+      t.key ? `<button type="button" class="ac-open" data-ac-broker="${escHtml(t.key)}">${escHtml(t.name)}</button>` : t.name}${
+      t.share == null ? '' : `<span class="xl-seg-unit" title="Share of NSE’s total at ${acMonthLong(AC.month)}">${acPct(t.share, 2)} of NSE</span>`}</div><div class="mcl-scroll">${acLedgerTable(t.name, t.rows, periods, t)}</div></div>`).join('')}</div></div>`,
+    foot: `${running.length ? `${running.join(' and ')} ${running.length > 1 ? 'run' : 'runs'} to ${acMonthLong(AC.month)}. ` : ''}Net = clients added less lost from the end of the period before. % chg = the top row of each section against that row: by default the periods before, and the same quarter and month a year earlier. Choosing a period changes that row in every table. — not published: the broker is not in that month’s list, or there is no exchange total. A broker missing from a period counts in “All other brokers” there, and at both ends of a change.${
+      shown.some(r => doc.months[r.i].total == null && doc.months[r.i].total_about) ? ' ≈ a rounded total others reported.' : ''}`,
+  };
+}
+
+function acBuildLedger(el) {
+  el.innerHTML = `<div class="rx">
+    <div class="rx-bar" role="toolbar" aria-label="Period ledger controls">
+      <div class="rx-grp">${acMonthPicker('acMonth4')}</div>
+      <div class="rx-grp"><span class="rx-lbl">Brokers</span>${rxSeg('acLedgerN', [['6', '6'], ['10', '10'], ['22', '22']], AC.ledger, 'Largest brokers shown')}</div>
+      <p class="rx-foot">${AC_SOURCE}</p>
+    </div>
+    ${rxPanel({ title: 'Period ledger', meta: 'active clients at the period’s end · lakh', body: '<div class="rx-pb" data-ac-el="ledger"></div>', foot: '<span data-ac-el="ledgernote"></span>' })}
+  </div>`;
+  const box = el.querySelector('[data-ac-el="ledger"]');
+  const draw = () => {
+    const t = acLedgerHTML();
+    box.innerHTML = t.html;
+    el.querySelector('[data-ac-el="ledgernote"]').textContent = t.foot;
+  };
+  draw();
+  acOnMonth(el, 'acMonth4', 'ledger');
+  rxOnSeg(el, 'acLedgerN', v => { AC.ledger = +v; draw(); });
+  box.onchange = e => {
+    const s = e.target.closest('select[data-ac-pick]');
+    if (!s) return;
+    const { acPick: sec, acRow: row } = s.dataset, all = () => [...box.querySelectorAll(`select[data-ac-pick="${sec}"][data-ac-row="${row}"]`)];
+    const at = all().indexOf(s), picks = AC.picks[sec].slice();
+    picks[+row] = s.value;
+    AC.picks = { ...AC.picks, [sec]: picks };
+    draw();
+    all()[at]?.focus();
+  };
+  box.onclick = e => {
+    const b = e.target.closest('[data-ac-broker]');
+    if (b) acOpenBroker(b.dataset.acBroker);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TAB 3: MONTH BY MONTH
 // ═══════════════════════════════════════════════════════════════
 
 const AC_MEASURES = [['net', 'Net additions'], ['pct', '% change'], ['clients', 'Clients'], ['share', 'Share']];
@@ -589,7 +705,7 @@ function acBuildMonths(el) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// TAB 3: ANALYSIS
+// TAB 4: ANALYSIS
 // ═══════════════════════════════════════════════════════════════
 
 const AC_OVER = [['d1', 'Month'], ['d3', '3 months'], ['fy', 'Since March'], ['d12', 'A year']];
