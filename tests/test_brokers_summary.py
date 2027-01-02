@@ -5,7 +5,7 @@ import unittest
 
 from helpers import NODE, js_eval
 
-CONSTS = ["BRK_MIN_OPEN_DAYS", "BRK_TABLES", "BRK_WEEKDAYS", "BRK_FY_MONTHS"]
+CONSTS = ["BRK_MIN_OPEN_DAYS", "BRK_TABLES", "BRK_WEEK_COMPS", "BRK_WEEKDAYS", "BRK_FY_MONTHS"]
 FUNCS = ["brkDefaultKey", "brkDefaultRows", "brkRows", "brkPeriodRow", "brkRowChange", "brkMeanRow", "brkWeekRows",
          "brkPctInt", "brkPct", "brkChgClass", "brkPanelSegments", "brkPanelDays", "brkPeriodsOf", "brkPeriodOrder",
          "brkExpDates", "brkExpiryCount"]
@@ -63,19 +63,25 @@ class Rows(unittest.TestCase):
         self.assertEqual(page("[0.154, -0.004, 0.004, -0.27].map(v => [brkPct(v), brkChgClass(v)])"),
                          [["15%", "pos"], ["0%", "neu"], ["0%", "neu"], ["-27%", "neg"]])
 
-    def week(self, friday=5.0):
+    def week(self, friday=5.0, shown="[w, r.label, r.value, r.regime]"):
         days = [("Monday", 1.0), ("Tuesday", 2.0), ("Wednesday", 3.0), ("Thursday", 4.0), ("Friday", friday)]
         cells = [cell("asof", "x", "Week", "Last 5 trading days", 20.0, "WoW", 0.25, regime="estimate"),
                  cell("asof", "x", "Week", "Previous 5 trading days", 16.0),
                  cell("asof", "x", "Week", "Last 45 trading days", 15.0), cell("asof", "x", "Week", "Last 20 trading days", 17.0)]
         cells += [cell("asof", "x", "Weekday", d, v) for d, v in days]
-        return page("brkWeekRows('F&O', []).map(([w, r]) => [w, r.label, r.value, r.regime])", {"cells": cells})
+        return page(f"brkWeekRows('F&O', []).map(([w, r]) => {shown})", {"cells": cells})
 
     def test_week_rows(self):
         self.assertEqual(self.week(), [
             ["l5", "Last 5 Days", 20, "estimate"], ["p5", "Prev 5 Days", 16, "actual"], ["l10", "Last 10 Days", 18, "estimate"],
             ["l20", "Last 20 Days", 17, "actual"], ["l45", "Last 45 Days", 15, "actual"],
             ["dow", "Mon–Fri Avg (Latest)", 3, "actual"]])
+
+    def test_ten_and_twenty_days_against_the_last_45(self):
+        out = dict(self.week(shown="[w, r.comps['vs last 45 days'] ?? null]"))
+        self.assertAlmostEqual(out["l10"], 18 / 15 - 1)
+        self.assertAlmostEqual(out["l20"], 17 / 15 - 1)
+        self.assertEqual([out[k] for k in ("p5", "l45", "dow")], [None] * 3)
 
     def test_a_missing_weekday_leaves_no_average(self):
         self.assertEqual(self.week(friday=None)[-1], ["dow", "Mon–Fri Avg (Latest)", None, None])
