@@ -227,7 +227,7 @@ function brkValModel(ctx, v) {
 }
 
 // Everything one broker's valuation reads from its published rows (X: brkValIndex) and this browser's inputs:
-// { defaults, v, edited, bounds, fit, fitAll, fitOff, dmaNow, adr0, adrQ, close, closeOn, adrLeg, adrFy, patOn, patWhose, patDesc, m }.
+// { defaults, v, edited, held (edits switched off with the page's fit), bounds, fit, fitAll, fitOff, dmaNow, adr0, adrQ, close, closeOn, adrLeg, adrFy, patOn, patWhose, patDesc, m }.
 // pst: the broker's PAT model (brkPatState), or null when none of its inputs is changed; saved: the inputs saved for
 // everyone (brkSavedRow's use), over the run's. defaults: both, what everyone sees; adr0: the run's own ADR.
 function brkValContext(X, runAsOf, overrides, broker, pst, saved = {}) {
@@ -247,19 +247,24 @@ function brkValContext(X, runAsOf, overrides, broker, pst, saved = {}) {
     adr0: published ? published.adr : null, adrQ: brkValQuarter(runAsOf), qFull: brkValQuarterFull(runAsOf), close, closeOn, adrLeg, adrFy, patOn,
     // whose PAT inputs they are, and what
     patWhose: patOn && (inUse.edited.some(k => BRK_PAT_INPUTS.includes(k)) ? 'you edited' : 'saved for everyone'), patDesc: patOn ? pat.desc : '', S };
-  if (!defaults) return { ...out, v: null, edited: [], fit: null, m: null };
-  let { v, edited } = inUse, fit;
+  if (!defaults) return { ...out, v: null, edited: [], held: [], fit: null, m: null };
+  let { v, edited } = inUse, held = [], fit;
   // The page's fit does not reproduce the engine's: Regression and Ratio are the engine's own lines, and the
   // inputs that act on the page's fit (SD levels, data-from date) are off, their saved edits kept for later
   const fitLocked = out.fitOff.length > 0;
   if (fitLocked) {
     v = { ...v, regBase: 0, regBand: 1, ratBase: 0, ratBand: 1, from: null };
-    edited = edited.filter(k => !BRK_VAL_FIT_KEYS.includes(k));
+    held = edited.filter(k => BRK_VAL_FIT_KEYS.includes(k));
+    edited = edited.filter(k => !held.includes(k));
     fit = brkValEngineFit(X.inputs.all, X.common);
   } else fit = v.from ? brkValFit(X.days, v.from) : fitAll;
   const m = out.dmaNow ? brkValModel({ fit, adr45: out.dmaNow.dma, adrLeg }, v) : null;
-  return { ...out, v, edited, fit, fitLocked, m };
+  return { ...out, v, edited, held, fit, fitLocked, m };
 }
+
+// An ADR typed as the published one is shown (2 decimals) is the published one: kept to the paisa it would be an
+// estimate of its own, and a saved one could never go back to following the runs
+const brkValAdrTyped = (x, published) => (x !== null && published != null && Math.abs(x - Math.round(published * 100) / 100) < 1e-9 ? published : x);
 
 function brkValIndex(rows) {
   const sum = {}, inputs = {}, common = {}, weight = {}, series = {}, pe = [], bands = {}, pbDays = {}, pbBands = {}, pbBook = {};
@@ -447,7 +452,7 @@ function brkValTiles(list, shownId) {
     }
     if (!avg) return { ...tile, sub: escHtml(d.error || (d.c ? 'no method has a value' : 'loading…')) };
     return { ...tile, value: rxRupee(avg[1]), up: d.c.close ? valuationUpHTML(avg[1], d.c.close) : '',
-      sub: `${d.c.close ? `CMP ${fmtNum(d.c.close, 0)}` : 'no close yet'}${d.c.m.estIsDma ? ', at the 45 DMA' : ''}` };
+      sub: `${d.c.close ? `CMP ${fmtNum(d.c.close, 0)}` : 'no close yet'}${d.c.m.estIsDma ? ', at the 45 DMA' : ''}${d.pst && !d.pst.D ? `, <span title="The PAT model: ${escHtml(d.pst.why)}. The ADR method is the run’s published target.">PAT inputs not applied</span>` : ''}` };
   }));
 }
 
@@ -653,7 +658,8 @@ async function buildBrokersValuation() {
   valuationBindParts(el, render);
 
   // The drawer: bound once per section, reads the current build's context
-  el._brkValCtx = { broker, name: BRK_BROKER.name, onChange: render, ctxOf, sharedDefaults,
+  el._brkValCtx = { broker, name: BRK_BROKER.name, onChange: render, ctxOf, sharedDefaults, patLoaded: () => !!pst && pst.loaded,
+    stale: edited => brkStaleDefaults(broker, mode, sharedDefaults().file.ex[broker], edited, { valuation: val.run, pat: pst && BRK.pat && BRK.pat.run }),
     // onto a colleague's save, on a conflict (the save panel)
     rebase: async (d, redraw) => {
       shared = { ...d, saved: { ...shared.saved, ...d.saved } };
@@ -682,7 +688,7 @@ async function buildBrokersValuation() {
   peKeys.forEach((k0, i) => rxOnSeg(root, `brkVal-pe${i}`, k => { chartWin[`pe${i}`] = k; drawPe(`pe${i}`, k); }));
   if (pbWin) brkValPbWire(root, X, st);
 
-  await brkValStrip(q('[data-val-strip]'), broker, () => ({ X, c: ctxOf() }), () => BRK.val === val && root.isConnected, f => { drawStrip = f; });
+  await brkValStrip(q('[data-val-strip]'), broker, () => ({ X, c: ctxOf(), pst }), () => BRK.val === val && root.isConnected, f => { drawStrip = f; });
 }
 
 // Fills the strip: this broker now (own() → { X, c }), the others once loaded, at the inputs saved for each.
@@ -694,7 +700,7 @@ async function brkValStrip(strip, broker, own, live, onDraw = () => {}) {
     const o = others[b.id];
     if (!o || !o.X) return { ...b, c: null, error: o && o.error };
     const has = Object.keys(o.X.sum).length;
-    return { ...b, X: o.X, c: has ? brkValContext(o.X, o.run?.as_of_date, brkValReadOverrides(), b.id, o.pst, brkSavedRow(b.id, VALUATION_SHARED).use) : null, error: has ? '' : 'no valuation published' };
+    return { ...b, X: o.X, pst: o.pst, c: has ? brkValContext(o.X, o.run?.as_of_date, brkValReadOverrides(), b.id, o.pst, brkSavedRow(b.id, VALUATION_SHARED).use) : null, error: has ? '' : 'no valuation published' };
   };
   const draw = () => { strip.innerHTML = brkValTiles(BRK_VAL_BROKERS.map(of), broker); };
   onDraw(draw);
@@ -776,9 +782,9 @@ function brkValInputShown(v, key) {
 }
 
 // Opens the drawer on one broker's inputs. ctx: { broker, name, onChange (re-renders the tab), ctxOf, sharedDefaults and rebase (for
-// the save panel), dock (where the panel sits on a wide screen), onOpenClose }
+// the save panel), stale (whether a newer run changes the defaults: brkStaleDefaults), patLoaded, dock (where the panel sits on a wide screen), onOpenClose }
 function openBrkValDrawer(ctx) {
-  const { broker, name, onChange, ctxOf, sharedDefaults, rebase, dock, onOpenClose } = ctx;
+  const { broker, name, onChange, ctxOf, sharedDefaults, rebase, stale, patLoaded, dock, onOpenClose } = ctx;
   const c0 = ctxOf();
   if (!c0.defaults) return;
   const qLabel = c0.adrQ || 'This quarter';
@@ -806,7 +812,8 @@ function openBrkValDrawer(ctx) {
   const fields = () => el.querySelectorAll('[data-vd]');
   const panel = valuationSavePanel(q('[data-vd-save]'), {
     ex: broker, defaults: sharedDefaults(),
-    inputs: d => { const c = ctxOf(undefined, d.saved[broker].use); return { v: c.v, edited: c.edited }; },
+    inputs: d => { const c = ctxOf(undefined, d.saved[broker].use); return { v: c.v, edited: c.edited, held: [...c.held, ...brkHeldEdits(broker, c.v, true, patLoaded())] }; },
+    stale,
     lock: on => { const c = ctxOf(); fields().forEach(i => { i.disabled = on || (c.fitLocked && BRK_VAL_FIT_KEYS.includes(i.dataset.vd)); }); },
     rebase: d => rebase(d, () => { if (!el.isConnected) return; fields().forEach(showInUse); update(); }),
     discard: () => {
@@ -846,7 +853,7 @@ function openBrkValDrawer(ctx) {
   const set = (key, value) => {
     const c = ctxOf();
     if (!brkValInputOk(key, value, c.bounds)) return;
-    overrides = brkValSetOverride(overrides, c.defaults, broker, key, value, c.qFull);
+    overrides = brkValSetOverride(overrides, c.defaults, broker, key, key === 'adr' ? brkValAdrTyped(value, c.adr0) : value, c.qFull);
     save();
   };
 
