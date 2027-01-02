@@ -35,6 +35,7 @@ const VALUATION_NOTES = {};        // { bse: { kind: 'saved' | 'dropped' | 'fail
 // broker (registered in VALUATION_KINDS by js/36-brokers-inputs.js, by broker id).
 //   defaults / default1 / short: what the unsaved defaults are called; keys: its inputs in order;
 //   over(file, shared) → valuationWithShared's answer; send: what a save stores; block: why not
+//   (held, a broker's only: edits a save leaves out and keeps in this browser)
 const VALUATION_KINDS = {};
 const VALUATION_EXCHANGE_KIND = {
   name: ex => SHARE_EXCHANGE_NAMES[ex] || ex,
@@ -202,7 +203,8 @@ function showValuationChecks() {
 }
 
 // Looks for a newer save. With a drawer open the numbers under it are left alone: the inputs
-// drawer says a newer save is there, and it is applied once the drawer closes.
+// drawer says a newer save is there, and it is applied once the drawer closes. The brokers' PAT
+// Predictor has its inputs on the tab, so edits under way there hold it in the same way (brkPatHolds).
 async function refreshValuationShared() {
   if (document.hidden || !VALUATION_SHARED || Date.now() - VALUATION_SHARED_AT < VALUATION_RECHECK_MS) return;
   VALUATION_SHARED_AT = Date.now();
@@ -210,9 +212,14 @@ async function refreshValuationShared() {
   const shared = await fetchValuationShared();
   showValuationChecks();
   if (saves !== VALUATION_SAVES) return;
-  if (!rxDrawerOpen()) { await applyValuationShared(shared); return; }
+  if (!rxDrawerOpen() && !brkPatHolds(shared)) {
+    if (!shared.error) VALUATION_LATER = null;
+    await applyValuationShared(shared);
+    return;
+  }
   if (shared.error) return;
   VALUATION_LATER = shared;
+  if (!rxDrawerOpen()) { BRK_PAT_TAB.onNewer(); return; }
   const d = VALUATION_DRAWER;
   if (d && !VALUATION_SHARED.error && valuationSavedAt(shared, d.ex) !== valuationSavedAt(VALUATION_SHARED, d.ex)) d.onNewer(shared.saved[d.ex]);
 }
@@ -236,7 +243,7 @@ async function rebuildValuationTabs() {
 }
 
 function initValuationShared() {
-  const look = () => { if (VALUATION_LATER && !rxDrawerOpen()) applyValuationLater(); else refreshValuationShared(); };
+  const look = () => { if (VALUATION_LATER && !rxDrawerOpen() && !brkPatHolds(VALUATION_LATER)) applyValuationLater(); else refreshValuationShared(); };
   document.addEventListener('visibilitychange', look);
   window.addEventListener('focus', look);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.nav-item[data-tab]')) look(); });
@@ -321,22 +328,29 @@ function valuationSaveError(status, body) {
   return { text: body.error || `Not saved (HTTP ${status}).` };
 }
 
-// Puts one exchange's row, as the server gave it, in use here; its edits in this browser go
-function useSavedRow(ex, row) {
+// Puts one exchange's row, as the server gave it, in use here; its edits in this browser go, but
+// for the held ones, which the save left out: they sit on this save from now on
+function useSavedRow(ex, row, held = []) {
   const s = VALUATION_LATER || VALUATION_SHARED;
   VALUATION_LATER = null;
   VALUATION_SAVES++;
   VALUATION_SHARED = { ...s, saved: { ...s.saved, [ex]: row } };
   VALUATION_DEFAULTS_CACHE = null;
-  const kind = valuationKind(ex), o = kind.read();
+  const kind = valuationKind(ex), o = kind.read(), mine = o[ex] || {};
   delete o[ex];
+  kind.write(o);
+  const kept = held.filter(k => k in mine);
+  if (!kept.length) return;
+  o[ex] = Object.fromEntries(kept.map(k => [k, mine[k]]));
+  if ('adr' in o[ex] && mine.adrQ) o[ex].adrQ = mine.adrQ;
   kind.write(o);
 }
 
-// The drawer's last section. box: its element; ctx: { ex, defaults, inputs(defaults) → { v, edited }
-// now, discard() → drops the edits, lock(on) → holds the inputs while a save is on its way,
-// rebase(defaults) → moves the drawer and the tab behind it onto newer saved inputs }. Returns
-// { draw } for the drawer to call after each edit, and onNewer for a save seen meanwhile.
+// The drawer's last section. box: its element; ctx: { ex, defaults, inputs(defaults) → { v, edited,
+// held } now, discard() → drops the edits, lock(on) → holds the inputs while a save is on its way,
+// rebase(defaults) → moves the drawer and the tab behind it onto newer saved inputs, stale(edited) →
+// why the defaults are out of date, or null (a broker's) }. Returns { draw } for the drawer to call
+// after each edit, onNewer for a save seen meanwhile, and meet to open on a save already seen.
 //   idle     → the edits, Save for everyone, Discard my edits, who saved last
 //   confirm  → each change, old → new, and the PIN
 //   conflict → someone saved meanwhile: the drawer moves onto theirs with my edits on top, so what
@@ -366,10 +380,10 @@ function valuationSavePanel(box, ctx) {
   }
 
   function draw() {
-    const { v, edited } = ctx.inputs(defaults), keys = toSave(edited), off = busy ? ' disabled' : '';
+    const { v, edited, held = [] } = ctx.inputs(defaults), keys = toSave(edited), off = busy ? ' disabled' : '';
     const why = defaults.sharedOff ? 'saving for everyone is not set up on this site yet'
       : defaults.sharedError ? 'the saved inputs did not load; reload the page first'
-        : !defaults.can_save ? 'the save PIN is not set up yet' : kind.block(v, edited);
+        : !defaults.can_save ? 'the save PIN is not set up yet' : kind.block(v, edited, held);
     if (mode === 'confirm' && (!keys.length || why)) mode = 'idle';
     const err = error ? `<div class="rx-save-err" role="alert">${escHtml(error)}</div>` : '';
     const pin = `<label class="rx-save-pin">PIN <input class="rx-in" type="password" inputmode="numeric" autocomplete="off" maxlength="100" data-save-pin data-1p-ignore data-lpignore="true"${off}></label>`;
@@ -390,15 +404,16 @@ function valuationSavePanel(box, ctx) {
     } else {
       html = `${edited.length ? `<div>${rxChip(`Not saved, only you see this: ${edited.map(k => kind.label(k)).join(', ')}`, 'edit')}</div>` : ''}${err}
         <div class="rx-save-btns"><button type="button" class="rx-btn rx-btn--primary" data-save-open${!keys.length || why ? ' disabled' : ''}>Save for everyone</button>
-          ${edited.length ? '<button type="button" class="rx-btn" data-save-discard>Discard my edits</button>' : ''}</div>
+          ${edited.length || held.length ? '<button type="button" class="rx-btn" data-save-discard>Discard my edits</button>' : ''}</div>
         ${why ? `<p class="rx-foot">Cannot save: ${escHtml(why)}.</p>` : ''}`;
     }
     if (newer && !conflict) html = `${rxAlert(`<strong>${valuationWho(newer.updated_by)} saved new ${name} inputs</strong> (${valuationWhen(newer.updated_at)}). They replace your edits when you close this drawer, unless you save yours over them.`, 'info')}${html}`;
+    if (held.length) html += `<p class="rx-foot">Switched off for now, so not part of a save: ${held.map(k => kind.label(k)).join(', ')}. ${conflict ? 'Saving yours keeps' : 'A save keeps'} ${held.length === 1 ? 'this edit' : 'these edits'} in your browser.</p>`;
     if (!defaults.sharedError) html += `<p class="rx-foot">${lastSaved()}</p>`;
     // A redraw replaces the control in use: focus stays in the drawer, or its Escape and Tab stop working
-    const held = box.contains(document.activeElement);
+    const focused = box.contains(document.activeElement);
     box.innerHTML = html;
-    if (held) (box.querySelector('[data-save-pin]:enabled, button:enabled') || box).focus({ preventScroll: true });
+    if (focused) (box.querySelector('[data-save-pin]:enabled, button:enabled') || box).focus({ preventScroll: true });
   }
 
   const focusPin = () => { const p = box.querySelector('[data-save-pin]'); if (p) p.focus(); };
@@ -406,8 +421,8 @@ function valuationSavePanel(box, ctx) {
 
   // One row, saved by me or taken from a colleague, in use on the whole page. The drawer goes at
   // once (one opened again meanwhile too: it holds the inputs from before)
-  function finish(saved, note) {
-    useSavedRow(ex, saved);
+  function finish(saved, note, held) {
+    useSavedRow(ex, saved, held);
     if (note) VALUATION_NOTES[ex] = note;
     if (box.isConnected || VALUATION_DRAWER) closeRxDrawer();
     rebuild();
@@ -417,10 +432,12 @@ function valuationSavePanel(box, ctx) {
     if (busy) return;
     const p = box.querySelector('[data-save-pin]'), pin = p ? p.value.trim() : '';
     if (!pin) { error = 'Enter the PIN'; draw(); focusPin(); return; }
-    const { v, edited } = ctx.inputs(defaults);
+    const { v, edited, held = [] } = ctx.inputs(defaults);
     busy = true; error = ''; draw(); ctx.lock(true);   // nothing typed now could be part of this save
-    const { status, body } = await postValuationSave({ exchange: ex, inputs: kind.send(row(), v, edited, defaults.file.ex[ex]), base_updated_at: row().updated_at, pin });
-    if (status === 200 && body.saved) { finish(body.saved, { kind: 'saved', at: body.saved.updated_at }); return; }
+    const stale = ctx.stale ? await ctx.stale(edited) : null;
+    const { status, body } = stale ? { status: 412, body: { error: stale } }
+      : await postValuationSave({ exchange: ex, inputs: kind.send(row(), v, edited, defaults.file.ex[ex]), base_updated_at: row().updated_at, pin });
+    if (status === 200 && body.saved) { finish(body.saved, { kind: 'saved', at: body.saved.updated_at }, held); return; }
     busy = false; ctx.lock(false);
     if (status === 409 && body.current) { meet(body.current); return; }
     const err = valuationSaveError(status, body);
@@ -438,8 +455,8 @@ function valuationSavePanel(box, ctx) {
     VALUATION_LATER = { ...s, saved: { ...s.saved, [ex]: theirs } };
     if (!box.isConnected) { if (!rxDrawerOpen()) applyValuationLater(); return; }
     defaults = { ...kind.over(defaults.file, { saved: { ...defaults.saved, [ex]: theirs }, can_save: true }), error: null };
-    const now = defaults.ex[ex], { edited } = ctx.inputs(defaults);
-    if (!edited.length) { finish(theirs, { kind: 'saved', at: theirs.updated_at }); return; }   // they saved the same values
+    const now = defaults.ex[ex], { edited, held } = ctx.inputs(defaults);
+    if (!edited.length) { finish(theirs, { kind: 'saved', at: theirs.updated_at }, held); return; }   // they saved the same values
     conflict = { by: theirs.updated_by, at: theirs.updated_at,
       also: kind.keys().filter(k => !edited.includes(k) && !kind.same(k, before, now)).map(k => [k, kind.text(k, before), kind.text(k, now)]) };
     ctx.rebase(defaults);
@@ -462,5 +479,6 @@ function valuationSavePanel(box, ctx) {
     // (to: 'confirm' opens it on the PIN)
     draw(to = 'idle') { if (busy) return; mode = to; error = ''; draw(); },
     onNewer(r) { newer = r; if (!busy && mode === 'idle') draw(); },
+    meet,
   };
 }

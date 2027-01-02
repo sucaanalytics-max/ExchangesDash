@@ -110,10 +110,16 @@ The shell lives in `dashboard/js/00-core.js` ("BROKERS MODE"). It handles the re
   published `adr_now`. `tests/test_broker_pat.py` checks these on a published Groww run. The inputs of both tabs
   are saved for everyone with the exchanges' PIN and panel (since 2 Jan 2027, `36-brokers-inputs.js`): one set per broker,
   in the `valuation_inputs` row of its broker id, read in three layers: the run's published defaults, the saved row over
-  them, then this browser's own unsaved edits (`brk_valuation_inputs_v1`). A save holds only what differs from the
-  published defaults, so the rest keeps following each run; the three weights, and the three P/Es, are saved together or
+  them, then this browser's own unsaved edits (`brk_valuation_inputs_v1`). A save adds this browser's edits to what is saved,
+  and an edit back to the published default (an ADR estimate: as shown, to 2 decimals) takes that input out again, so it
+  follows each run; a saved input nobody edited stays, even if equal to this run's default. Before it is sent, the page
+  re-reads the latest run and refuses a save whose defaults have changed since the page loaded (`brkStaleDefaults`). Edits
+  that are switched off (the page's fit or the PAT model does not reproduce the engine's) are left out of a save, named in
+  the panel and kept in the browser. The three weights, and the three P/Es, are saved together or
   not at all; a saved ADR estimate carries its quarter (`adrQ`) and is flagged once that quarter is over. A newer save
-  drops the browser's older edits of that broker and says so (`brk_valuation_inputs_base_v1`). The engine never reads a
+  drops the browser's older edits of that broker and says so (`brk_valuation_inputs_base_v1`); while there are edits on the
+  PAT Predictor tab on show, it waits and the tab offers "Use theirs" or saving over it (`brkPatHolds`). The strip marks a
+  broker whose PAT inputs cannot be applied. The engine never reads a
   save. A new PAT-model broker needs its id in `BROKERS` (`dashboard/api/valuation-inputs.js`) and in both tables' checks. Motilal Oswal has a Valuation
   tab without a PAT model (`val: true` in `BRK_VIEWS`): it shows only the consolidated P/B the engine publishes in
   `sb_valuation_lines` (sections `pb`, `pb_bands`, `pb_book`), with mean ± 1 / 2 SD bands per period (3M, 6M, 1Y, 2Y, 3Y,

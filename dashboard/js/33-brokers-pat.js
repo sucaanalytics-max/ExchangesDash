@@ -354,24 +354,24 @@ async function buildBrokersPat() {
 // ── The inputs in use, for this tab and the Valuation Model's ADR method ──
 
 // What a PAT run (the /api/brokers?view=pat answer) gives the inputs: { D: its defaults by input key
-// (BRK_PAT_INPUTS; rates in %), live(v), why }. live(v), at inputs v: the target prices today, { targets:
+// (BRK_PAT_INPUTS; rates in %), live(v), why, loaded }. live(v), at inputs v: the target prices today, { targets:
 // { bear, base, bull }, fy, desc }, or null when they are the published ones. Without a usable run D is null
 // and why says so.
 const BRK_PAT_STATES = new WeakMap();
 function brkPatState(pat) {
-  if (!pat) return { D: null, live: () => null, why: 'it did not load' };
+  if (!pat) return { D: null, live: () => null, why: 'it did not load', loaded: false };
   if (!BRK_PAT_STATES.has(pat)) BRK_PAT_STATES.set(pat, brkPatStateOf(pat));
   return BRK_PAT_STATES.get(pat);
 }
 function brkPatStateOf(pat) {
-  const off = why => ({ D: null, live: () => null, why });
+  const off = why => ({ D: null, live: () => null, why, loaded: true });
   if (!pat.run || !pat.rows.length) return off('none is published');
   const { kit } = brkPatKit(pat.rows);
   if (!kit) return off('the run does not publish its inputs');
   if (brkPatCheck(kit, pat.rows).length) return off('its published figures could not be reproduced on this page');
   if (kit.fy3) BRK_PAT_Y3 = brkPatShort(kit.fy3);
   const fyT = brkPatTargetFy(kit, pat.rows), D = brkPatDefaults(kit);
-  return { D, why: '', live: v => {
+  return { D, why: '', loaded: true, live: v => {
     const keys = BRK_PAT_INPUTS.filter(k => k in D && (fyT === kit.fy3 || !/29$/.test(k)));   // FY29's rates alone don't move FY28's target
     if (keys.every(k => brkSameAt(k, v, D))) return null;
     const x = brkPatInp(kit, v), re = patRecompute(kit, x.g, x.pe, x.disc, x.today, x.gm, x.g29, x.gm29);
@@ -506,6 +506,7 @@ function brkPatPredictor(el, pat, summary, kit) {
           <input id="brkPatToday-${BRK_BROKER.view}" class="rx-in rx-xl-in" type="number" step="0.5" inputmode="decimal" data-pin="today"><div class="rx-tags"><span class="rx-foot">%</span></div></div>
         <p class="rx-foot">Broking and MTF QoQ growth: in the build-up · P/E: in the PE row. EPS = PAT ÷ <span data-pv="${escHtml(fy2)}|shares|" data-f="rs2"></span> Cr shares = ₹<span data-pv="${escHtml(fy2)}|eps|base" data-f="rs2"></span>; close ₹<span data-pv="${escHtml(fy2)}|close|" data-f="rs2"></span>.${v3 ? ` ${escHtml(s3)} EPS = ₹<span data-pv="${escHtml(fy3)}|eps|base" data-f="rs2"></span>, at ${escHtml(s2)}'s P/E.` : ''}</p>
         <p class="rx-foot brk-pat-state" data-pat-state role="status" aria-live="polite"></p>
+        <p class="rx-foot" data-pat-newer></p>
         <div class="rx-save-btns"><button type="button" class="rx-btn rx-btn--primary" data-pat-save>Save for everyone</button>
           <button type="button" class="rx-btn" data-pat-discard>Discard my edits</button>
           <button type="button" class="rx-btn" data-pat-reset>Use the published inputs</button></div>
@@ -638,10 +639,13 @@ function brkPatPredictor(el, pat, summary, kit) {
     q('state').textContent = locked ? 'Inputs switched off.'
       : edited ? `Showing ${mine.length ? 'your inputs, not saved: only you see them' : 'the inputs saved for everyone'} (${growthText(st)}); recalculated lines are tinted. ${pst.live(use) ? "The Valuation Model tab's ADR method uses them too." : `${s3}'s rates don't move ${s2}'s target, so the Valuation Model tab is unchanged.`}`
         : mine.length ? 'Showing the published inputs, not the ones saved for everyone: only you see this.' : 'Showing the published figures.';
+    const newer = brkPatHeldNote(broker) && VALUATION_LATER.saved[broker];   // also at the top of the tab, which may be off screen
+    q('newer').innerHTML = newer ? `<strong>${valuationWho(newer.updated_by)} saved new inputs.</strong> Save compares them with yours; leaving this tab takes theirs.` : '';
     q('saved').textContent = row.updated_at ? `${BRK_BROKER.name}'s inputs last saved by ${String(row.updated_by || 'someone').split('@')[0]}, ${valuationWhen(row.updated_at)}.${all > mine.length ? ' Your unsaved Valuation Model edits are saved with these.' : ''}`
       : all > mine.length ? 'Your unsaved Valuation Model edits are saved with these.' : '';
   };
-  const notes = () => { root.querySelector('[data-pat-notes]').innerHTML = valuationSharedNotes(brkSharedDefaults(broker, { ex: { [broker]: P } }, VALUATION_SHARED), broker); };
+  const notes = () => { root.querySelector('[data-pat-notes]').innerHTML = brkPatHeldNote(broker) + valuationSharedNotes(brkSharedDefaults(broker, { ex: { [broker]: P } }, VALUATION_SHARED), broker); };
+  BRK_PAT_TAB = { id: broker, root, edits: () => !locked && mine.length > 0, onNewer: () => { notes(); paint(); } };
   notes();
   setInputs();
   paint();
@@ -660,6 +664,7 @@ function brkPatPredictor(el, pat, summary, kit) {
     if (Object.keys(x).length) o[broker] = x; else delete o[broker];
     brkValWriteOverrides(o);
     again();
+    if (VALUATION_LATER && !brkPatHolds(VALUATION_LATER)) applyValuationLater();   // nothing of mine left to hold it for
   };
   const again = () => { readInputs(); setInputs(); paint(); };
   const dropPat = o => { BRK_PAT_INPUTS.forEach(k => delete o[k]); return o; };
@@ -669,8 +674,13 @@ function brkPatPredictor(el, pat, summary, kit) {
     Object.keys(P).forEach(k => { if (!brkSameAt(k, P, base)) o[k] = P[k]; });
     return o;
   }));
-  root.querySelector('[data-pat-save]').addEventListener('click', () => openBrkPatSave({ id: broker, pst, live: () => root.isConnected,
-    onChange: saved => { if (saved) base = { ...P, ...saved }; again(); notes(); } }));
+  const openSave = () => openBrkPatSave({ id: broker, pst, run: pat.run, live: () => root.isConnected,
+    onChange: saved => { if (saved) base = { ...P, ...saved }; again(); notes(); } });
+  root.querySelector('[data-pat-save]').addEventListener('click', openSave);
+  root.querySelector('[data-pat-notes]').addEventListener('click', e => {   // a newer save, held (brkPatHeldNote)
+    if (e.target.closest('[data-held-mine]')) openSave();
+    else if (e.target.closest('[data-held-theirs]')) applyValuationLater();
+  });
 }
 
 // ── The earlier layout, for a run published before the build-up rows ────────
